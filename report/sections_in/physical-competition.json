@@ -1,0 +1,554 @@
+{
+ "thread_key": "physical-competition",
+ "thread_title": "Physically simulated competitive agents, emergent behaviour and autocurricula",
+ "summary": "Pure competition in physics worlds produces recognisable tactics only when it is scaffolded. OpenAI's 1v1 MuJoCo games (Bansal et al., ICLR 2018) produced blocking, ducking, tackling, head-butt knockdowns and feints. They needed a dense exploration reward annealed to zero, past-opponent sampling, randomization curricula and policy ensembles; without the annealing, sumo agents just stood and drifted to the centre. Hide-and-seek (Baker et al., ICLR 2020) produced six strategy phases, box surfing among them, but phase four alone took 31.7B frames, and the agents exploited inaccuracies in the simulator.\n\nFor humanoids, most credible fighting and sports results since 2021 rest on a motion or skill prior. That prior is usually mocap imitation; the OP3 soccer work used pre-trained skill teachers instead. Examples:\n- Won et al. 2021: boxing and fencing, about 0.9e9 samples over 5\u20136 days on 12 dual-Xeon machines.\n- Tencent's Neural Categorical Priors: a discrete move codebook plus prioritized fictitious self-play.\n- MAAIP: interaction discriminators, 2B steps in 15 h on one GPU.\n- SMPLOlympics: AMP or PULSE priors, about 1e9 samples in 1\u20133 days on an RTX 3090.\n- DeepMind's 2v2 football: NPMP plus drill priors, 8e10 steps over six weeks on 4,096 CPU actors plus a TPU learner.\n- RoboStriker (2026): latent-space neural fictitious self-play on one RTX 4090, shown on two Unitree G1 robots.\n\nAblations keep showing the same pattern. Without priors, agents roll on the floor, flail, take wide leaning stances or collapse. With priors frozen too hard, fighters stand still.\n\nOn hardware, zero-shot sim-to-real has worked for:\n- 1v1 miniature-humanoid soccer\n- soccer from pixels\n- quadruped 1v1 and 2v1 soccer\n- table tennis against humans: 13 of 29 matches won, every beginner beaten, no advanced player beaten\n\nThese relied on domain randomization, random pushes, skill hierarchies and repeated real-data collection. Humanoid robot boxing now exists, but no hardware statistics have been published, and I found no RL sumo-robot paper.\n\nHow fights look to viewers is judged only qualitatively by the authors. I found no formal perceptual study. Exploitability is documented: opponents that lie down or kneel beat Bansal's self-play humanoids.\n\nTooling has moved to GPU simulators (MuJoCo MJX/Warp and Playground, Isaac Lab, Jax2D/Kinetix). These bring a 1e9-sample 1v1 fighter down to days on one GPU. Their weak spot is contact-heavy scenes with several bodies, and none ships a maintained two-humanoid fighting benchmark. Ready-made competitive physics environments are few:\n- HARL-A (Isaac Lab sumo and soccer)\n- dm_control soccer\n- Unity ML-Agents examples\n- OpenAI's original environments, archived in April 2026 with 2017-era dependencies\n\nOn communication: none of these physical-competition works gave agents a message channel. Passing, division of labour and role specialisation emerged implicitly. Explicit messaging, signalling or bluffing between physically simulated fighters is essentially untested in this literature.",
+ "works": [
+  {
+   "id": "physical-competition-1",
+   "title": "Control Strategies for Physically Simulated Characters Performing Two-player Competitive Sports",
+   "authors": "Jungdam Won, Deepak Gopinath, Jessica Hodgins",
+   "year": "2021",
+   "venue": "ACM TOG 40(4) Art. 146 / SIGGRAPH 2021",
+   "cite_url": "https://ai.meta.com/research/publications/control-strategies-for-physically-simulated-characters-performing-two-player-competitive-sports/",
+   "kind": "paper",
+   "what_they_did": "Two steps. First an imitation policy is learned from about 90 s of CMU boxing mocap (3 min with mirroring): an encoder-decoder with an autoregressive latent and a mixture-of-experts motor decoder (8 experts for boxing, 4 for fencing). Its motor decoder is then reused by two self-play policies trained on a sparse match reward plus closeness, facing and energy terms. DD-PPO, 480 Hz simulation, 30 Hz control.",
+   "key_results": "Boxers learned light footwork at range, jabs at mid-range, combos with blocks and evasion up close, and rope use when cornered. Fencing bouts end within about 5 s, usually one aggressive and one defensive fencer. 12 dual-Xeon machines: imitation about 1 day (2e8 tuples), competition 4-5 days (5e8-7e8) for boxing, 2-3 days for fencing. End-to-end fine-tuning gave wide, leaning stances; freezing all but the encoder left boxers standing in place.",
+   "relevance": "The closest published template for a physics fighter: an imitation prior, then self-play, about 1e9 samples. Its reward ablations and prior-freezing schedule show how to keep fights tactical yet human-looking.",
+   "check_status": "corrected",
+   "checker_corrections": "Boxing's match reward is not sparse. Its r_match is a dense per-step damage difference: contact force dealt minus force received, each clipped at 200 N. It is combined with closeness (w 0.2), facing (w 0.05), an energy term (w 0.001, active only when the fighters are more than 1 m apart), and binary fall/stuck penalties (w 30) with early termination. Fencing uses a sparse r_match (+1/-1/0 at bout end) plus closeness and fall/out-of-arena penalties. It has no facing or energy terms. Training schedule: encoder-only updates for 300-500 iterations, then alternating with end-to-end updates every 50th iteration. Ablations: encoder-only boxers could only stand in place and fell after small perturbations; end-to-end training gave extremely wide stances and too much leaning back. Everything else checks out: about 90 s of CMU boxing clips (about 3 min with mirroring); 8/4 experts; 480/30 Hz; DD-PPO via RLlib; 12 machines with 2x Xeon E5-2698 v4 each; imitation about 1 day / 2e8 tuples; boxing competition 4-5 days / 5e8-7e8; fencing 2-3 days / 2e8-3e8. I could not check the ACM article number: the ACM DL returned 403, and the author PDF shows a placeholder article number."
+  },
+  {
+   "id": "physical-competition-2",
+   "title": "Emergent Complexity via Multi-Agent Competition",
+   "authors": "Trapit Bansal, Jakub Pachocki, Szymon Sidor, Ilya Sutskever, Igor Mordatch",
+   "year": "2018",
+   "venue": "ICLR 2018",
+   "cite_url": "https://arxiv.org/abs/1710.03748",
+   "kind": "paper",
+   "what_they_did": "Four MuJoCo 1v1 games (Run to Goal, You Shall Not Pass, Sumo, Kick and Defend) with ant (8 actuated joints) and humanoid (17 actuated joints) bodies. Distributed PPO, 409,600 samples per iteration. A dense exploration reward is annealed to zero within 500 iterations (1000 for kick-and-defend), about 10-15% of training. Also used: random past-opponent sampling, a randomization curriculum, policy ensembles, and LSTMs for sumo.",
+   "key_results": "Emerged blocking, ducking, tackling, head-butt knockdowns, side-stepping charging opponents at the ring edge, and kicker feints. Without annealing, sumo agents just stood and drifted to the centre, and kickers carried the ball instead of kicking. Training against only the latest opponent was worst (delta=0.5 best for humanoid sumo). The sumo agent withstood wind longer than a walker (372 vs 179 steps at force 200).",
+   "relevance": "Direct precedent for sumo and ring-out games: copy the annealed exploration reward, past-opponent sampling and randomization curriculum. The code was archived in April 2026 with gym 0.9.1 and mujoco-py 0.5.7 dependencies, so plan to reimplement.",
+   "check_status": "confirmed",
+   "checker_corrections": "All checked items match:\n- 409,600 samples per iteration.\n- Exploration reward annealed over 500 iterations (1,000 for kick-and-defend), about 10-15% of training.\n- In the ablation the dense reward was never annealed. Sumo agents then just stand and move to the centre, and kickers carry the ball.\n- Opponent sampling: delta=0.5 best for humanoid sumo, delta=0 best for ant sumo, latest-only worst.\n- Wind test: 372+-146 vs 179+-54 steps at force 200.\n- 8 actuated joints (ant) and 17 (humanoid).\n- LSTMs for sumo and kick-and-defend.\n- Repo archived 8 Apr 2026 with gym 0.9.1, mujoco-py 0.5.7, TF 1.1.0 and Python 3.6.\n\nNotes: the paper reports no total sample count. The 'about 1e9' used elsewhere in the thread comes from Won et al. 2021 citing Bansal. 'Feints' is the paper's rapid left-right 'fooling' motion by the kicker."
+  },
+  {
+   "id": "physical-competition-3",
+   "title": "From Motor Control to Team Play in Simulated Humanoid Football",
+   "authors": "Siqi Liu, Guy Lever, Zhe Wang, Josh Merel, S. M. Ali Eslami, et al. (DeepMind)",
+   "year": "2022",
+   "venue": "Science Robotics 7(69), 2022 (arXiv 2021)",
+   "cite_url": "https://arxiv.org/abs/2105.12196",
+   "kind": "paper",
+   "what_they_did": "2v2 football with 56-DoF MuJoCo humanoids. About 1 h 45 min of football mocap is distilled into an NPMP low-level controller. RL drill experts (follow, dribble, shoot, kick-to-target) are distilled into priors. Then population-based self-play (16 players per population, 3 populations) is regularized toward the drill priors, with dense shaping rewards.",
+   "key_results": "8x10^10 steps, about six weeks on a 16-core TPUv2 learner, 128 inference servers and 4,096 CPU actors. Emerged get-up, dribbling, passing, off-ball positioning and division of labour above 0.85. Without drill priors, players rolled on the floor or fell on the ball and hit it with their hands. Extra team-shaping rewards cut ball-to-goal velocity by about 30%.",
+   "relevance": "Strongest evidence that 2v2 coordination emerges without explicit communication, but at compute far beyond one GPU. Argues for mid-level skill priors before team self-play.",
+   "check_status": "confirmed",
+   "checker_corrections": "Matches the primary source:\n- 56-DoF humanoids; about 1 h 45 min of mocap.\n- Follow, dribble, shoot and kick-to-target drills.\n- Populations of 16 in three independent experiments.\n- 8x10^10 steps, about six weeks.\n- 16-core TPU-v2 learner, 128 inference servers, 4,096 CPU actors.\n- Division of labour above 0.85.\n- Extra team-shaping rewards gave about 30% lower ball-to-goal velocity.\n\nNote: the no-drill-prior ablation kept the NPMP. In two of three runs the players rolled instead of running; in the third they fell on the ball and hit it with their hands. The Science Robotics citation is not on the arXiv page, and I did not open the journal page."
+  },
+  {
+   "id": "physical-competition-4",
+   "title": "RoboStriker: Latent-Space Strategic Games for Autonomous Humanoid Boxing (earlier version: Hierarchical Decision-Making for Autonomous Humanoid Boxing, arXiv 2601.22517)",
+   "authors": "Kangning Yin, Kaige Liu, Zhe Cao, Wentao Dong, Weishuai Zeng, et al., Weinan Zhang",
+   "year": "2026",
+   "venue": "arXiv (Jan and Aug 2026)",
+   "cite_url": "https://arxiv.org/abs/2608.16195",
+   "kind": "paper",
+   "what_they_did": "Boxing on the Unitree G1 (29 DoF). A motion tracker learns human boxing mocap, and the skills are distilled into a latent space bounded on a unit hypersphere. An AMP-regularized warm-up against a stationary opponent comes before latent-space neural fictitious self-play (LS-NFSP). Isaac Lab, 4,096 environments, one RTX 4090, 200 Hz physics, 50 Hz policy; deployed on two G1s.",
+   "key_results": "In simulated cross-play it won 100% against joint-space self-play, 92.5% against joint-space self-play with AMP, and 68.5-82.4% against other latent self-play variants. Joint-space self-play collapsed (landing rate 0.142, engagement 0.315). Hardware bouts are shown without trial counts or win rates; training time is not reported.",
+   "relevance": "The most recent analogue of an RL humanoid fighter trained on one consumer GPU. Lesson: let self-play choose among learned skills rather than raw joint targets.",
+   "check_status": "corrected",
+   "checker_corrections": "Cross-play win rates for RoboStriker (Table I):\n- 100% vs 29-DoF joint-space self-play.\n- 92.5% vs joint-space + AMP.\n- Against latent variants: 68.52% (fictitious SP), 76.24% (naive SP), 82.41% (without AMP) and 98.50% (SP without warm-up). The range is therefore 68.5-98.5%, not 68.5-82.4%.\n- Also 84.47% vs PPO-only and 95.38% vs a static-target specialist.\n\nThe joint-space landing rate (0.142) and engagement rate (0.315) were measured against naive latent SP.\n\nHardware: the two G1s ran the policy at 50 Hz on their onboard CPUs. However, each robot got the opponent's state from an external motion-capture system tracking pelvis markers at 100 Hz, coordinated over ROS 2. There was no onboard opponent perception, and no trial counts, win rates or training time are reported.\n\n2608.16195 (17 Aug 2026; 12 authors, adding Kaige Liu and Yang Li) is a separate arXiv entry, not a revision of 2601.22517. That earlier entry (30 Jan 2026, 10 authors) is titled 'RoboStriker: Hierarchical Decision-Making for Autonomous Humanoid Boxing'."
+  },
+  {
+   "id": "physical-competition-5",
+   "title": "Emergent Tool Use From Multi-Agent Autocurricula",
+   "authors": "Bowen Baker, Ingmar Kanitscheider, Todor Markov, Yi Wu, Glenn Powell, Bob McGrew, Igor Mordatch",
+   "year": "2020",
+   "venue": "ICLR 2020",
+   "cite_url": "https://arxiv.org/abs/1909.07528",
+   "kind": "paper",
+   "what_they_did": "Team hide-and-seek (1-3 vs 1-3 sphere agents) in MuJoCo, with grabbable, lockable boxes and ramps, a hider preparation phase and team rewards. Self-play PPO with entity self-attention and a centralized omniscient critic, trained at scale with heavy procedural randomization. There were no incentives to use objects and no explicit communication channel.",
+   "key_results": "Six phases: chasing, forts (~25M episodes), ramp use (+75M), ramp defense (+10M), box surfing (~380M total), surf defense. Phase four took 132.3M episodes (31.7B frames), 34 h at batch 64k. Batches of 8k-16k never converged, and less randomization gave fewer phases. Agents exploited the simulator: box surfing, fleeing the play area behind box shields.",
+   "relevance": "Autocurricula can produce coordinated team strategies, but only with billions of frames and broad randomization. Expect agents to find engine loopholes in your arena.",
+   "check_status": "confirmed",
+   "checker_corrections": "Matches. Note: 132.3M episodes / 31.7B frames / 34 h at batch 64k is the total cost to reach stage 4, not the cost of stage 4 alone. Table A.1 gives 6 stages with full randomization, 4 without walls and 2 with a fixed box count and fixed locations. Section 7 lists two exploits: seekers surfing on boxes without touching the ground, and hiders running off while shielded by boxes. The arXiv page does not state the ICLR 2020 venue; I did not open OpenReview."
+  },
+  {
+   "id": "physical-competition-6",
+   "title": "Neural Categorical Priors for Physics-Based Character Control",
+   "authors": "Qingxu Zhu, He Zhang, Mengting Lan, Lei Han (Tencent Robotics X)",
+   "year": "2023",
+   "venue": "ACM TOG 42 (SIGGRAPH Asia 2023)",
+   "cite_url": "https://ar5iv.labs.arxiv.org/html/2308.07200",
+   "kind": "paper",
+   "what_they_did": "RL imitation of about 30 min of boxing mocap learns a VQ-style discrete codebook (256 codes). A categorical prior is distilled and flattened by count-based prior shifting. An upper-level PPO policy then picks codes under a KL penalty to the prior. Two-player boxing is trained by prioritized fictitious self-play against hourly snapshots, in Isaac Gym on Tesla P40 GPUs.",
+   "key_results": "Imitation about 2 days, prior 12 h, boxing self-play about 4-4.5 days. Round-robin Elo across 110 snapshots rose consistently, and defensive and dodging behaviours emerged. 94.6% of frames passed the reconstruction threshold (ASE 77.1%, CALM 69.6%). Dropping the KL prior slightly raised reward but reduced diversity. Sample and GPU counts are not given.",
+   "relevance": "A discrete move vocabulary maps naturally onto game moves. It could double as an interpretable channel for humans reading what agents intend.",
+   "check_status": "corrected",
+   "checker_corrections": "The KL-prior ablation was run on the single-agent sword strike task, not on two-player boxing. Without the prior the policy got slightly higher task reward but showed visibly less diverse motion (judged from videos). Boxing used PFSP under Tencent's TLeague, with policy snapshots saved hourly (110 models, about 4-4.5 days). It includes no comparison with naive or latest-opponent self-play. Data: about 30 min from 45 boxing/locomotion clips, including mirrored data. The boxer codebook has K=256 codes (sword-and-shield K=512). Other details check out: Isaac Gym at 120 Hz simulation / 30 Hz control; Tesla P40 GPUs, count not stated; reconstruction 94.6% vs 77.1% vs 69.6%; no sample count."
+  },
+  {
+   "id": "physical-competition-7",
+   "title": "Adversarial Policies: Attacking Deep Reinforcement Learning",
+   "authors": "Adam Gleave, Michael Dennis, Cody Wild, Neel Kant, Sergey Levine, Stuart Russell",
+   "year": "2020",
+   "venue": "ICLR 2020",
+   "cite_url": "https://arxiv.org/abs/1905.10615",
+   "kind": "paper",
+   "what_they_did": "Trained adversaries (20M timesteps, under 3% of the victims' training) against frozen self-play victims from Bansal et al.'s pretrained agents in Kick and Defend, You Shall Not Pass, Sumo Humans and Sumo Ants. Tested fine-tuning the victims and masking the adversary's position from them.",
+   "key_results": "Adversaries that never stand up, or kneel in the centre, win: 86% against a You Shall Not Pass victim (a normal opponent wins 47%). A Sumo Humans victim fell in 88% of its tackle attempts. Masked victims won 99%. Fine-tuned victims lost again to new adversaries that lay prone. Low-dimensional Sumo Ants resisted the attack.",
+   "relevance": "Physical self-play fighters can be beaten by bizarre, ugly strategies that players may discover. Budget exploiter training or league play before shipping AI opponents.",
+   "check_status": "corrected",
+   "checker_corrections": "Adversaries trained for 20M timesteps against victims trained for 680-1,360M (under 3%).\n\nKick and Defend / You Shall Not Pass: the adversaries never stand up and fall into contorted positions. In YSNP, Adv1 beats victim 1 in 86% of episodes (87% in another section), vs 47-48% for a normal opponent.\n\nSumo Humans: the kneeling adversary beat victim 1 in most episodes; that victim fell in 88% of cases while trying to tackle. Against victims 2 and 3 it won only 62% and 45%, below the normal-opponent baselines. Sumo Ants largely resisted.\n\nMasking: when the adversary's position was masked, the YSNP victim won 99% against Adv1. A normal opponent then won 78% against it (vs 47% against the unmasked victim), so the defence costs normal play.\n\nFine-tuning: it cut the original adversary's win rate from 87% to about 10%. Fine-tuning against the adversary alone caused catastrophic forgetting of normal play. New adversaries that trip the victim by lying prone won again."
+  },
+  {
+   "id": "physical-competition-8",
+   "title": "SMPLOlympics: Sports Environments for Physically Simulated Humanoids",
+   "authors": "Zhengyi Luo, Jiashun Wang, Kangni Liu, Haotian Zhang, Chen Tessler, et al., Jessica Hodgins, Kris Kitani",
+   "year": "2024",
+   "venue": "arXiv preprint",
+   "cite_url": "https://arxiv.org/abs/2407.00187",
+   "kind": "benchmark-or-environment",
+   "what_they_did": "An Isaac Gym suite of SMPL-compatible humanoid sports: individual events, plus 1v1 boxing, fencing, tennis and table tennis, and 1v1/2v2 soccer and basketball. Baseline rewards cover facing, velocity, strike, and points for contact above 50 Nm. Motion priors are AMP or PULSE. Competitive training alternates frozen and learning policies, following Won et al.",
+   "key_results": "About 10^9 samples per model, 1-3 days on one RTX 3090. PPO without priors played tennis in an inhuman way, and AMP sometimes put discriminator reward ahead of the task. No boxing or fencing win rates are given. 2v2 soccer and basketball fell short of the state of the art, and the basketball reward gave uninteresting behaviour. I could not verify a public code repository.",
+   "relevance": "A concrete single-GPU budget and reward templates for boxing and fencing with motion priors. Also warns that naive team-game rewards fail.",
+   "check_status": "corrected",
+   "checker_corrections": "A public repository exists: github.com/SMPLOlympics/SMPLOlympics. The README marks it 'under construction'; initial trainable code was released on 5 July 2024. Trained models, training data, training code and full instructions are still listed as TODO, and it requires Isaac Gym. The paper also says code is in its supplementary materials. The scoring threshold is printed as contact force >= 50 'Nm' (presumably N). Everything else checks out:\n- About 1e9 samples per model, 1-3 days on one RTX 3090.\n- Alternating frozen and learning policies, following Won et al.\n- PPO played tennis unnaturally; AMP over-weighted the discriminator reward.\n- 2v2 results fell short of SOTA, and the team-basketball reward gave uninteresting behaviour.\n- No boxing or fencing win rates."
+  },
+  {
+   "id": "physical-competition-9",
+   "title": "MAAIP: Multi-Agent Adversarial Interaction Priors for imitation from fighting demonstrations for physics-based characters",
+   "authors": "Mohamed Younes, Ewa Kijak, Richard Kulpa, Simon Malinowski, Franck Multon",
+   "year": "2023",
+   "venue": "SCA 2023 (per arXiv comments)",
+   "cite_url": "https://arxiv.org/abs/2311.02502",
+   "kind": "paper",
+   "what_they_did": "Multi-agent adversarial imitation. Per-character style discriminators come from solo mocap, and interaction discriminators from a few minutes of two-actor fights, optionally with damage rewards. Boxing used 15 min of solo and 3 min of paired mocap; Qwan Ki Do used 10 + 3 min. Isaac Gym, 2,048 environments with two agents each, on one GPU.",
+   "key_results": "Each policy trained for 2B steps in about 15 h. A damage-minimization reward significantly reduced damage taken. Stated limits: mode collapse, occasional clearly unrealistic results, no medium- or long-term strategy, and low-impact shadow-boxing mocap that limits how real hard hits look. No perceptual study.",
+   "relevance": "The cheapest verified recipe for plausible two-character fight motion on one GPU. It supplies style and interaction; tactics still need self-play on top.",
+   "check_status": "confirmed",
+   "checker_corrections": "Matches. Hardware: a single NVIDIA A6000 running 2,048 environments with two agents each. The damage reduction is called significant without a statistical test (Qwan Ki Do damage taken fell from 4038/2216 to 123/215). Experts recognised the demonstrating fighter informally, and the authors say a scientific perceptual study is still needed."
+  },
+  {
+   "id": "physical-competition-10",
+   "title": "Learning Agile Soccer Skills for a Bipedal Robot with Deep Reinforcement Learning",
+   "authors": "Tuomas Haarnoja, Ben Moran, Guy Lever, Sandy H. Huang, et al. (Google DeepMind)",
+   "year": "2024",
+   "venue": "Science Robotics 2024",
+   "cite_url": "https://ar5iv.labs.arxiv.org/html/2304.13653",
+   "kind": "paper",
+   "what_they_did": "1v1 soccer on the Robotis OP3 (20 joints). Get-up and scoring teachers are trained separately, then distilled into one agent. Self-play is against snapshots from the first quarter of training plus an untrained agent. DMPO in MuJoCo, with zero-shot transfer via system identification, domain randomization, random pushes, and upright-posture and knee-torque reward terms.",
+   "key_results": "Compared with the scripted controller: walked 181% faster, turned 302% faster, got up 63% faster, kicked 34% faster. Training: get-up 2.4e8 steps (14 h), soccer 2.0e9 (158 h), 1v1 9.0e8 (68 h). Without randomization and pushes, policies failed on hardware. Set-piece scoring was 58% on hardware vs 70% in sim, and self-play was sometimes unstable.",
+   "relevance": "Shows shaping terms (uprightness, torque limits) and opponent-snapshot sampling that stabilize 1v1 physical self-play and reduce degenerate gaits.",
+   "check_status": "confirmed",
+   "checker_corrections": "Matches v2 (11 Apr 2024; DOI 10.1126/scirobotics.adi8022):\n- Walking 0.57 vs 0.20 m/s (+181%).\n- Turning 2.85 vs 0.71 rad/s (+302%).\n- Get-up 0.93 vs 2.52 s (-63%).\n- The 34% kick-speed gain is with a run-up; from standing the kick was about 3% slower.\n- Table S5: get-up 2.4e8 steps / 14 h; soccer 2.0e9 / 158 h; 1v1 9.0e8 / 68 h.\n- Set piece: 29/50 real vs 35/50 sim.\n- Without randomization and perturbations the robots fell every one or two steps."
+  },
+  {
+   "id": "physical-competition-11",
+   "title": "AMP: Adversarial Motion Priors (2021) and ASE: Large-Scale Reusable Adversarial Skill Embeddings (2022)",
+   "authors": "Xue Bin Peng, Ze Ma, Pieter Abbeel, Sergey Levine, Angjoo Kanazawa (AMP); Xue Bin Peng, Yunrong Guo, Lina Halper, Sergey Levine, Sanja Fidler (ASE)",
+   "year": "2021-2022",
+   "venue": "ACM TOG (SIGGRAPH 2021 / 2022)",
+   "cite_url": "https://ar5iv.labs.arxiv.org/html/2205.01906",
+   "kind": "paper",
+   "what_they_did": "AMP replaces hand-designed imitation objectives with a GAN-style discriminator that gives a style reward from unstructured mocap. ASE pre-trains a reusable latent skill space from about 30 min (187 clips) of sword-and-shield mocap. High-level task policies (reach, steering, location, strike) are then trained on top, in Isaac Gym.",
+   "key_results": "AMP: 100-300M samples, about 30-140 h on 16 CPU cores per policy. ASE: over 10B samples (about 10 simulated years) in about 10 days on one V100 with 4,096 environments. Failures reported: instability and mode collapse (AMP); jittering, sudden jerks and overly energetic recoveries (ASE). Neither has two-player tasks.",
+   "relevance": "The building blocks most later fighter work reuses (RoboStriker, SMPLOlympics, NCP baselines). Budget skill pre-training separately from self-play.",
+   "check_status": "confirmed",
+   "checker_corrections": "Matches. AMP is arXiv 2104.02180 (TOG 40(4), DOI 10.1145/3450626.3459670). The given URL covers ASE only (TOG 2022, DOI 10.1145/3528223.3530110).\n- ASE: 187 clips, about 30 min; over 1e10 samples (about 10 simulated years) in about 10 days on one V100 with 4,096 environments.\n- AMP: 100-300M samples, about 30-140 h on 16 CPU cores.\n- Neither paper has two-player tasks."
+  },
+  {
+   "id": "physical-competition-12",
+   "title": "Emergent Coordination Through Competition",
+   "authors": "Siqi Liu, Guy Lever, Josh Merel, Saran Tunyasuvunakool, Nicolas Heess, Thore Graepel",
+   "year": "2019",
+   "venue": "ICLR 2019",
+   "cite_url": "https://arxiv.org/pdf/1902.07151",
+   "kind": "paper",
+   "what_they_did": "2v2 MuJoCo soccer with simple sphere 'boxhead' players (3-D action space); collisions between players are disabled. Decentralized population-based training (PBT) of 32 SVG0 learners in random 2v2 pairings. PBT evolves the weights of two shaping rewards (velocity to ball, ball velocity to goal) and a separate discount for each reward. Evaluation is against Nash-averaged teams.",
+   "key_results": "Behaviour went from random, to ball-chasing, to cooperative play (cross passes, anticipating them), though pass and interception counts stayed flat. Learners processed 5e10 steps, and evolution helped from about 2B steps on. PBT down-weighted the ball-chasing reward over training. Elo and Nash evaluations disagreed. The environment ships in dm_control.",
+   "relevance": "A template for letting training tune shaping weights, plus a ready CPU 2v2 physics environment. Shows that population Elo can mislead.",
+   "check_status": "corrected",
+   "checker_corrections": "The pass/interception statement is incomplete. Whole-sequence pass and interception counts stayed flat, but long-range passes (pass-10m) rose sharply while interception-10m stayed flat. That rise is the paper's quantitative evidence of cooperation.\n\nOther details:\n- Players are spheres with two fixed arms and a box head.\n- Actions are 3-D: forward/backward acceleration, turning torque and jump.\n- Contacts between players are disabled, so there are no fouls.\n- Elo ranked agent B first (1084.27) and agent A fifth. The Nash support (A, B, C) was non-transitive: A beats or draws B 59.7%, B beats or draws C 71.1%, C beats or draws A 65.3%.\n- The paper released the environment at git.io/dm_soccer; it now lives in dm_control/locomotion/soccer."
+  },
+  {
+   "id": "physical-competition-13",
+   "title": "Achieving Human Level Competitive Robot Table Tennis",
+   "authors": "David B. D'Ambrosio, Saminda Abeyruwan, Laura Graesser, Atil Iscen, et al. (Google DeepMind)",
+   "year": "2024",
+   "venue": "arXiv (v3 May 2025)",
+   "cite_url": "https://arxiv.org/html/2408.03906",
+   "kind": "paper",
+   "what_they_did": "A hierarchical agent: a high-level controller picks among 17 low-level skill policies trained in simulation. Base policies took about 2.4B steps on 6,000 parallel workers, plus 0.3-1.2B per specialist. Simulated task distributions were repeatedly corrected with real data (7 rally and 2 serve cycles over 3 months). Played matches against 29 humans.",
+   "key_results": "Won 13 of 29 matches: 100% against beginners, 55% against intermediates, 0% against advanced players. Weak against underspin, very fast or low balls, balls near the net, and serves. Players called it fun and engaging; 26 of 29 took optional free play, and interest in playing again averaged 4.87/5.",
+   "relevance": "Rare data on humans competing physically against a learned agent: they enjoyed a beatable opponent and probed its weaknesses. Useful for difficulty tuning and readable tells.",
+   "check_status": "confirmed",
+   "checker_corrections": "Matches v3 (1 May 2025):\n- 17 low-level skill policies (4 serve, 13 rally).\n- About 2.4B steps on 6,000 workers, plus 0.3-1.2B per specialist.\n- 7 rally and 2 serve data cycles over about 3 months, with 50+ people.\n- 13/29 matches won (45%): 100% vs beginners, 55% vs intermediates, 0% vs advanced.\n- 26/29 players took the free-play session; mean replay interest 4.87/5.\n\nIn a separate five-person serve study the robot won 1 of 5 matches."
+  },
+  {
+   "id": "physical-competition-14",
+   "title": "Strategy and Skill Learning for Physics-based Table Tennis Animation",
+   "authors": "Jiashun Wang, Jessica Hodgins, Jungdam Won",
+   "year": "2024",
+   "venue": "SIGGRAPH 2024",
+   "cite_url": "https://arxiv.org/abs/2407.16210",
+   "kind": "paper",
+   "what_they_did": "Physics-based table-tennis characters. A hierarchical controller covers diverse strokes to avoid mode collapse. A strategy-learning framework iteratively updates the agent against heuristic opponents, using winning demonstrations. Physics runs in Isaac Gym, with a Unity VR front-end for real-time play against humans.",
+   "key_results": "Won more often than plain RL against random (0.687 vs 0.641) and video-derived (0.681 vs 0.637) opponents; plain RL overfit to its training opponent. In VR the policy won 64% of points against humans, 78% after competitive refinement, and cooperative rallies averaged 5.34 hits. ASE and CASE baselines confused forehand and backhand.",
+   "relevance": "A working real-time loop for humans playing against or coaching physics characters, and evidence that skill-selection hierarchies preserve move variety.",
+   "check_status": "corrected",
+   "checker_corrections": "The VR evidence is weaker than stated. The paper reports an agent 'winning rate' of 64% with the initial policy and 78% after two refinement iterations. With the cooperative strategy the rate was 58% and the user averaged 5.34 hits per rally. The paper does not say whether the rate is per point or per game, how many participants took part (the text refers to a single human user), or how many rallies were played.\n\nSimulated results against plain RL: 0.687 vs 0.641 (random opponent) and 0.681 vs 0.637 (video-derived opponent). Head-to-head, the strategy-learned agent won only 0.53-0.58. Skill accuracy: ASE 0.38, CASE 0.47, theirs 0.76."
+  },
+  {
+   "id": "physical-competition-15",
+   "title": "Toward Real-World Cooperative and Competitive Soccer with Quadrupedal Robot Teams",
+   "authors": "Zhi Su, Yuman Gao, Emily Lukas, Yunfei Li, et al., Yi Wu, Koushil Sreenath",
+   "year": "2025",
+   "venue": "CoRL 2025",
+   "cite_url": "https://arxiv.org/abs/2505.13834",
+   "kind": "paper",
+   "what_they_did": "Hierarchical multi-agent RL: low-level walk, dribble and kick skills, and a high-level MAPPO policy trained with fictitious self-play, all in Isaac Gym. Deployed fully decentralized on Unitree Go1 robots with onboard LiDAR, IMU and an Orin NX, in robot-robot and robot-human 1v1 and 2v1 games.",
+   "key_results": "Against a static opponent the hierarchical policy won 98.3%, versus 37.5% end-to-end. Removing the kick skill left some runs never scoring, and shifted start positions cut the 2v1 win rate from 89.2% to 68.9%. Emerged choosing between passing and dribbling, interception and blocking. Real-world results are anecdotal, and LiDAR occlusion grows with robot count.",
+   "relevance": "Skill hierarchy plus fictitious self-play gives team tactics cheaply. The same structure suits 2v2 fighters: skills as moves, plus a high-level team policy.",
+   "check_status": "confirmed",
+   "checker_corrections": "Matches v2 (30 Aug 2025; CoRL 2025):\n- Go1 robots with a Livox MID-360 LiDAR and an Orin NX.\n- Trained in Isaac Gym: MAPPO with fictitious self-play over walk/dribble/kick skills.\n- Hierarchical 98.3% vs end-to-end 37.5%.\n- 2v1 win rate: 89.2% in-domain, 81.9% with out-of-distribution defender starts, 68.9% with out-of-distribution attacker starts.\n- Real-world results are qualitative.\n\nNote: the robots share their positions over a wireless broadcast network for localization. That is a hand-designed channel, not learned messaging."
+  },
+  {
+   "id": "physical-competition-16",
+   "title": "HARL-A: An Extensible Benchmark Framework for Heterogeneous Multi-Agent Adversarial Reinforcement Learning in IsaacLab",
+   "authors": "Isaac Peterson, Christopher Allred, Jacob Morrey, Mario Harper",
+   "year": "2025",
+   "venue": "arXiv (Sep 2025, rev. Oct 2026)",
+   "cite_url": "https://arxiv.org/abs/2510.01264",
+   "kind": "benchmark-or-environment",
+   "what_they_did": "An open-source Isaac Lab extension of the HARL algorithm library for adversarial teams of mixed robot types. Three environments: Sumo (contact-rich pushing), Soccer, and 3D Galaga (pursuit and evasion), using ANYmal C quadrupeds, Leatherback rovers, tanks and Crazyflie drones. Over ten pretrained policies are on Hugging Face.",
+   "key_results": "Roles emerged: rovers knocked ANYmals off balance by targeting their legs, and ANYmals dragged rovers out of the ring. Behaviours depended on the random seed, zero-padded observations slowed convergence, and Galaga policies did not adapt online. Trained on RTX 30/40-series GPUs; no throughput or training-time figures.",
+   "relevance": "The closest open, GPU-based sumo/ring-out team benchmark I found. Usable starter code for competitive Isaac Lab environments.",
+   "check_status": "corrected",
+   "checker_corrections": "The details match v1 (26 Sep 2025), not the current v2 (5 Oct 2026). In v2:\n- All experiments ran on NVIDIA RTX PRO 6000 Blackwell GPUs.\n- Throughput scaling is reported: four-robot heterogeneous Sumo plateaus around 5,000 parallel environments, while single-robot Sumo Stage 1 keeps scaling past 10,000.\n- Win-rate curves run to 1e10 training steps; there are still no wall-clock times.\n- Stated limitations: only HAPPO is integrated; the only evaluation is win rate against a fixed baseline; Soccer and 3D Galaga are less mature than Sumo; simulation only.\n\nThe seed-dependence, zero-padding and Galaga no-online-adaptation remarks come from v1. Code is at github.com/DIRECTLab/IsaacLab-HARL: Isaac Sim 4.5.0, HAPPO plus MAPPO variants, and parallel, ladder and leapfrog adversarial modes."
+  },
+  {
+   "id": "physical-competition-17",
+   "title": "MuJoCo XLA (MJX), MJX-Warp and MuJoCo Playground",
+   "authors": "Google DeepMind MuJoCo team; Playground: Kevin Zakka, Baruch Tabanpour, Qiayuan Liao, Mustafa Haiderbhai, et al.",
+   "year": "2025-2026",
+   "venue": "Docs; Playground arXiv 2502.08844",
+   "cite_url": "https://mujoco.readthedocs.io/en/stable/mjx.html",
+   "kind": "open-source-project",
+   "what_they_did": "GPU-batched MuJoCo: MJX (JAX) and MJX-Warp, which uses the MuJoCo Warp backend optimized for NVIDIA GPUs. MuJoCo Playground is a pip-installable suite of locomotion, humanoid, hand, arm and DM Control environments with sim-to-real recipes. Brax now points users to these for physics.",
+   "key_results": "Docs report about 950K steps/s for one humanoid with MJX-JAX on an A100, and about 3.35M with pure Warp. Going from 1 to 10 humanoids per scene, MJX-JAX slows faster than CPU MuJoCo because of contacts; Warp mitigates this. Playground trained G1/T1 joystick policies in under 30 min on two RTX 4090s; JIT takes 1-3 min; no multi-agent environments.",
+   "relevance": "Two fighters in contact is exactly where MJX-JAX degrades, so prefer Warp. You will write the two-player wrapper and self-play loop yourself.",
+   "check_status": "confirmed",
+   "checker_corrections": "Matches. Notes:\n- The 950K figure is MJX-JAX on an A100 at batch 8,192.\n- The same page gives CPU MuJoCo at 650K (Apple M3 Max) and 1.8M (64-core AMD 3995WX), and MJX-JAX at 2.7M on an 8-chip v5 TPU. For a single humanoid, a large CPU beats MJX-JAX on an A100.\n- The GPU behind the 3.35M pure-Warp figure is not named.\n- The docs say MJX-Warp fully removes MJX-JAX's contact-scaling problem.\n- Brax's README says only brax/training is still maintained (as of 0.13.0). It sends physics users to MJX or MuJoCo Warp and environment users to Playground.\n- Playground: G1/T1 policies in under 30 min on two RTX 4090s; JIT takes 1-3 min; single-agent environments only."
+  },
+  {
+   "id": "physical-competition-18",
+   "title": "Isaac Lab: A GPU-Accelerated Simulation Framework for Multi-Modal Robot Learning",
+   "authors": "Mayank Mittal et al. (NVIDIA, 105 authors)",
+   "year": "2025",
+   "venue": "arXiv technical report",
+   "cite_url": "https://arxiv.org/abs/2511.04831",
+   "kind": "open-source-project",
+   "what_they_did": "NVIDIA's successor to Isaac Gym, built on Isaac Sim (PhysX physics, RTX rendering), with actuator models, sensors, domain randomization and multi-GPU, multi-node scaling. Provides DirectMARLEnv, a multi-agent API modelled on PettingZoo's Parallel API, with skrl IPPO/MAPPO configs. The Newton physics backend is being integrated.",
+   "key_results": "Reports over 1.6M FPS on a Franka cabinet task and over 900K FPS with 8 GPUs on a dexterous teacher task, with near-linear multi-GPU scaling. The bundled multi-agent examples are cooperative (cart double pendulum, Shadow hand-over). Open source under BSD-3, parts Apache-2.0.",
+   "relevance": "The platform behind recent single-GPU humanoid fighting work (RoboStriker, HARL-A). Competitive tasks must be authored yourself.",
+   "check_status": "corrected",
+   "checker_corrections": "Both throughput figures were measured with eight GPUs (RTX PRO 6000) and 16,384 environments: over 1.6M FPS on Franka cabinet and over 900K FPS on the DextrAH teacher task. Both tasks are single-agent, and no single-GPU or multi-agent throughput is reported. The paper describes a multi-agent API for direct workflows, based on PettingZoo's Parallel API, that supports competitive, cooperative or mixed settings; the API docs name the class DirectMARLEnv. I could not verify the bundled cooperative examples or the skrl configs. License per the GitHub README: BSD-3, with isaaclab_mimic under Apache-2.0. As of Nov 2026 the README is at Isaac Lab 3.0.0 and lists Newton among supported physics backends, so 'being integrated' is outdated."
+  },
+  {
+   "id": "physical-competition-19",
+   "title": "Kinetix: Investigating the Training of General Agents through Open-Ended Physics-Based Control Tasks (with the Jax2D engine)",
+   "authors": "Michael Matthews, Michael Beukman, Chris Lu, Jakob Foerster",
+   "year": "2025",
+   "venue": "ICLR 2025 (oral)",
+   "cite_url": "https://arxiv.org/abs/2410.23208",
+   "kind": "benchmark-or-environment",
+   "what_they_did": "Jax2D is a JAX 2D rigid-body engine modelled on Box2D (circles, polygons, motorized revolute joints, thrusters). Kinetix generates tens of millions of 2D physics control tasks procedurally and has a browser level editor. It was used to train one generalist agent, with 5B interactions per method.",
+   "key_results": "On one L40S, Jax2D ran 824K steps/s inside an RL loop (32,768 environments) versus 24K for Box2D, and 9.0M steps/s engine-only. 1B timesteps took about 7-14 h with their agent. Cost grows O(n^2) with the number of entities, which is poor beyond about 100. Single-agent only, with long JIT compiles.",
+   "relevance": "The most viable fast base for a 2D physics fighter on one GPU. A second controlled body, observations and self-play must be added.",
+   "check_status": "confirmed",
+   "checker_corrections": "Matches v2 (3 Mar 2025; ICLR 2025 oral):\n- On one L40S, Jax2D ran 824K steps/s in the RL loop (32,768 environments) vs 24K for Box2D, and 9.05M engine-only (16,384 environments).\n- 1B timesteps took about 7, 9 and 14 h for the S, M and L agents.\n- 5B interactions per method.\n\nNotes: engine-only Box2D reached 1.98M steps/s on CPU and beats Jax2D below about 1,024 environments. The O(n^2) cost and the over-100-entities warning come from the Jax2D README. Neither the paper nor the README says the engine is single-agent only or mentions JIT compile times."
+  },
+  {
+   "id": "physical-competition-20",
+   "title": "Unity ML-Agents Toolkit",
+   "authors": "Unity Technologies",
+   "year": "2017-2025",
+   "venue": "GitHub (Release 23, 2 Sep 2025)",
+   "cite_url": "https://github.com/Unity-Technologies/ml-agents",
+   "kind": "open-source-project",
+   "what_they_did": "Open-source Unity toolkit with PyTorch trainers (PPO, SAC, MA-POCA) and built-in adversarial self-play: a snapshot window, swap_steps, play_against_latest_model_ratio and Elo. Competitive examples: Soccer Twos (2v2), Strikers vs Goalie (2v1) and Tennis, plus a 26-DoF Walker humanoid.",
+   "key_results": "The docs recommend PPO over SAC for self-play, because the changing opponent breaks experience replay. Elo assumes final rewards of +1, 0 or -1. Soccer Twos agents move and rotate with discrete actions; they have no articulated limbs. Throughput was not checked.",
+   "relevance": "The shortest path from a Unity game to self-play with opponent pools, keeping physics and art in the shipping engine. It does not provide articulated fighters or GPU-scale throughput.",
+   "check_status": "corrected",
+   "checker_corrections": "Tennis is no longer among the example folders on the current develop branch. The examples include Soccer (SoccerTwos 2v2 and StrikersVsGoalie 2v1), FoodCollector, Walker, Crawler, Worm and DungeonEscape. The Overview page still cites Tennis as a symmetric-game example. Confirmed:\n- Release 23 (package 4.0.0) dated 2 Sep 2025 (changelog 28 Aug 2025).\n- Self-play parameters: save_steps, team_change, swap_steps, play_against_latest_model_ratio (default 0.5) and window (default 10).\n- Elo needs final rewards of +1, 0 or -1.\n- PPO is recommended over SAC for self-play.\n- SoccerTwos uses 3 discrete action branches.\n- Walker has 26 DoF and 39 continuous actions."
+  },
+  {
+   "id": "physical-competition-21",
+   "title": "Open-Ended Learning Leads to Generally Capable Agents (XLand)",
+   "authors": "Open-Ended Learning Team (DeepMind)",
+   "year": "2021",
+   "venue": "arXiv preprint",
+   "cite_url": "https://arxiv.org/abs/2107.12808",
+   "kind": "paper",
+   "what_they_did": "A procedurally generated Unity world with rigid-body objects and up to three first-person players. Tasks mix competitive, cooperative and independent games. Five generations of agents were trained, each with a different learning setup, on a task distribution that kept shifting as training went on.",
+   "key_results": "Each agent trained 20B steps on 8 TPUv3s at about 50K agent steps/s, over about 700k games. Succeeded zero-shot on held-out hide-and-seek, capture-the-flag and tag. Emerged experimentation, simple tool use, option switching and cooperation. Training from scratch on a fixed distribution often failed. The paper does not describe articulated bodies.",
+   "relevance": "Open-ended task generation as an alternative autocurriculum, but at TPU-cluster scale and without articulated bodies. More relevant to arena and game-mode variety than to fight motion.",
+   "check_status": "corrected",
+   "checker_corrections": "'Each agent trained 20B steps' is wrong. 20B steps is the budget of the ablation agents. The main run trained five generations of agents. For generation 5 alone, the paper takes 13 checkpoints spaced 10B steps apart (roughly 120B+ steps), and earlier generations come on top of that. Each agent ran on 8 TPUv3s at about 50,000 agent steps/s (100M steps is about 30 min). The agent is described as having trained on 700k games. Other points check out: Unity world, up to three players, zero-shot performance on hide-and-seek / CTF / tag, failure of fixed-distribution training, and no description of articulated bodies."
+  }
+ ],
+ "works_added_by_checker": [
+  {
+   "id": "physical-competition-m1",
+   "title": "Multi-Agent Actor-Critic for Mixed Cooperative-Competitive Environments (MADDPG and the multi-agent particle environments)",
+   "authors": "Ryan Lowe, Yi Wu, Aviv Tamar, Jean Harb, Pieter Abbeel, Igor Mordatch",
+   "year": "2017",
+   "venue": "NIPS 2017",
+   "cite_url": "https://arxiv.org/abs/1706.02275",
+   "kind": "paper",
+   "what_they_did": "Introduced MADDPG (centralised critics, decentralised actors, policy ensembles) and a 2D continuous particle world with simple physics. It includes competitive tasks with deception: in 'physical deception' the adversary does not know which landmark is the target. It also includes an explicit message channel watched by an opponent: in 'covert communication' Alice and Bob talk while Eve eavesdrops.",
+   "key_results": "Physical deception: cooperating agents learn to cover all landmarks (about 94% with 2 landmarks) to hide the target. MADDPG agents vs a DDPG adversary: 92.2% agent success vs 16.4% adversary success; DDPG agents never fool MADDPG adversaries. Covert communication: Alice and Bob learn to encode with a shared key, keeping a MADDPG Eve near chance (Bob 96.5% vs Eve 52.1%). Predator-prey: 16.1 vs 10.3 collisions per episode.",
+   "relevance": "The standard competitive physical setting where deceptive movement and explicit messages under an eavesdropping opponent were learned together. It is the cheapest place to prototype the developer's communication and bluffing mechanics, and it qualifies the thread's claim that signalling and bluffing are untested.",
+   "check_status": "added_by_checker"
+  },
+  {
+   "id": "physical-competition-m2",
+   "title": "Outracing champion Gran Turismo drivers with deep reinforcement learning (Gran Turismo Sophy)",
+   "authors": "Peter R. Wurman, Samuel Barrett, Kenta Kawamoto, et al. (27 authors; Sony AI with Polyphony Digital)",
+   "year": "2022",
+   "venue": "Nature 602, 223-228",
+   "cite_url": "https://www.nature.com/articles/s41586-021-04357-7",
+   "kind": "paper",
+   "what_they_did": "Trained one racing policy for the PlayStation game Gran Turismo using model-free deep RL with mixed-scenario training. The reward was designed to stay competitive while respecting racing's loosely specified sportsmanship rules. Policies for the October 2021 event were selected partly from test drivers' subjective evaluations.",
+   "key_results": "Beat four of the world's best Gran Turismo drivers head to head. Time-trial laps on the tested tracks were superhuman. On Sarthe it took about 48 h to reach the 99th percentile of human performance. The article page gives no hardware or total compute. At publication the agent interface was not enabled in commercial versions. The official Gran Turismo site later lists a time-limited 'Gran Turismo Sophy Race Together' event released in Gran Turismo 7.",
+   "relevance": "The best-known RL opponent shipped in a commercial physics-based competitive game. It shows that fair-play behaviour had to be engineered into the reward and that human judgement helped choose which policies to ship, which bears directly on making physical fights fair and watchable. Not a fighter, and no communication.",
+   "check_status": "added_by_checker"
+  },
+  {
+   "id": "physical-competition-m3",
+   "title": "Mastering Multi-Drone Volleyball through Hierarchical Co-Self-Play Reinforcement Learning",
+   "authors": "Ruize Zhang, Sirui Xiang, Zelai Xu, Feng Gao, Shilong Ji, Wenhao Tang, Wenbo Ding, Chao Yu, Yu Wang",
+   "year": "2025",
+   "venue": "CoRL 2025",
+   "cite_url": "https://arxiv.org/abs/2505.04317",
+   "kind": "paper",
+   "what_they_did": "3v3 quadrotor volleyball in the VolleyBots testbed (OmniDrones on Isaac Sim), trained in three stages with no demonstrations. Stage I learns seven low-level skills with PPO: serve, receive, pass, set, attack, hover and go-to. Stage II learns a centralised high-level strategy by population self-play (PSRO with Nash sampling, MAPPO) on top of the frozen skills. Stage III co-self-play fine-tunes the skills under a KL penalty and retrains the strategy.",
+   "key_results": "82.9% average win rate across five baselines. Stage III beats Stage II 71.5%+-8.0%. Against a Nash-averaged evaluator, Stage III scores 47.6% vs 31.4% for Stage II. Role switching, formations and a two-touch 'dump' shot emerged. Low-level skills used 4,096 environments and 1e9 steps; no GPU or wall-clock figures are given. Simulation only. Teammates exchange no explicit messages; a centralised high-level policy coordinates them.",
+   "relevance": "Recent (2025) evidence that a skill hierarchy plus population self-play produces team tactics in a physics team game without mocap. It is the closest current template for 2v2/3v3 modes, and it shows a centralised team policy standing in for messaging.",
+   "check_status": "added_by_checker"
+  },
+  {
+   "id": "physical-competition-m4",
+   "title": "Continuous Adaptation via Meta-Learning in Nonstationary and Competitive Environments (RoboSumo)",
+   "authors": "Maruan Al-Shedivat, Trapit Bansal, Yuri Burda, Ilya Sutskever, Igor Mordatch, Pieter Abbeel",
+   "year": "2018",
+   "venue": "ICLR 2018",
+   "cite_url": "https://arxiv.org/abs/1710.03641",
+   "kind": "paper",
+   "what_they_did": "Introduced RoboSumo: MuJoCo Ant, Bug and Spider bodies, where you win by pushing the opponent out of the ring or making its body touch the ground. Agents play iterated adaptation games (for example 100 rounds x 3 episodes) and must adapt to one specific opponent between rounds. The paper compares gradient-based meta-learned adaptation with RL^2 and PPO-tracking, and evolves a population of 1,050 agents over 10 generations rated with TrueSkill.",
+   "key_results": "Over the last 25 of 100 rounds, meta-learners won more in same-body matchups: Ant 44.0% vs 24.9% (RL^2) and 30.0% (tracking); Bug 43.7%; Spider 46.7%. They were not best everywhere: in Ant vs Spider, tracking won 48.0% vs 45.3% for meta. The top TrueSkill entries were meta-learners, and meta-learners came to dominate the evolving population. Meta-learning was about an order of magnitude slower to train. The code repo was archived on 8 Apr 2026.",
+   "relevance": "The original sumo/ring-out benchmark with several body types, and the main evidence on agents that learn to read and adapt to one particular opponent within a session. Relevant to a sumo mode and to AI opponents that respond to a player's habits.",
+   "check_status": "added_by_checker"
+  },
+  {
+   "id": "physical-competition-m5",
+   "title": "Necto / Nexto: community Rocket League bots trained with RLGym",
+   "authors": "Necto/Nexto developers (GitHub Rolv-Arild/Necto), built on RLGym (GitHub lucas-emery/rocket-league-gym); follow-up Lucy-SKG by Moschopoulos, Kyriakidis, Lazaridis, Vlahavas",
+   "year": "2022",
+   "venue": "",
+   "cite_url": "https://github.com/Rolv-Arild/Necto",
+   "kind": "open-source-project",
+   "what_they_did": "Trained deep-RL bots for Rocket League, a physics-based car-soccer game, through RLGym. Many sped-up games fed a custom distributed learner, and one bot plays 1v1, 2v2 and 3v3. A pre-training variant using replays was also explored.",
+   "key_results": "From the README: V1 Necto reached about Diamond. V2 Nexto reached about Grand Champion 1 in 1v1, 2v2 and 3v3 (top 0.12%, 0.95% and 0.46% of players). V3 was cancelled for lack of improvement, and the project is no longer developed. No compute figures are given. Lucy-SKG (arXiv 2305.15801, 2023) reports beating Necto and Nexto by a notable margin using reward-shaping functions and auxiliary tasks; its abstract gives no numbers. RLGym offers a RocketSim-only install.",
+   "relevance": "The practitioner precedent closest to an indie project. Small community teams reached top-1% human level in 1v1 and team modes of a commercial physics game without motion priors, which is practical evidence on cost, reward shaping and team play outside big labs.",
+   "check_status": "added_by_checker"
+  },
+  {
+   "id": "physical-competition-m6",
+   "title": "ToriLLE: Learning Environment for Hand-to-Hand Combat",
+   "authors": "Anssi Kanervisto, Ville Hautamaki",
+   "year": "2019",
+   "venue": "IEEE Conference on Games 2019",
+   "cite_url": "https://arxiv.org/abs/1807.10110",
+   "kind": "benchmark-or-environment",
+   "what_they_did": "Wrapped Toribash as an RL environment. Toribash is a turn-based physics fighting game with two humanoids; each joint is set to hold, relax, extend or contract, and hands grip or release. The authors ran PPO, TRPO and SAC against an immobile opponent (3M steps). They also ran PPO+LSTM self-play for 5-20M steps, with opponents 20% random, 20% past checkpoints and 60% current. Agents were then tested against community players.",
+   "key_results": "The three algorithms performed about the same and got stuck on early opening moves. A rounding asymmetry in observation handling let Player 1 win regardless of which agent played it, an environment exploit. An experienced player (2,000+ h) won every game. Agents were judged comparable to a human with 20-40 h of play: defensive, deterministic, and easily thrown off by tactics they had not seen. The game is a Windows-only closed-source binary (Linux via Wine) and needs about 1 CPU core and 700 MB RAM per instance.",
+   "relevance": "The one RL environment built on a real physics fighting game with human-vs-agent tests. It shows a discrete joint-state action design that keeps physics fights tractable, and the same exploit and robustness failures at small scale.",
+   "check_status": "added_by_checker"
+  }
+ ],
+ "answers": [
+  {
+   "question": "Which behaviours emerged from pure competition in physics environments, and what scaffolding was needed (dense exploration rewards annealed away, motion priors, curricula, opponent sampling)?",
+   "answer": "Sumo-style games (Bansal): blocking, ducking, tackling, head-butt knockdowns, ring-edge side-steps and kicker feints. Needed an exploration reward annealed to zero (about 10-15% of training), past-opponent sampling, randomization curricula, ensembles and LSTMs. Hide-and-seek: forts, ramps, box surfing; needed heavy randomization and huge batches. Soccer: from ball-chasing to passing and division of labour; needed shaping weights tuned by population training (2019) or mocap and drill priors (2022). Boxing: footwork, jabs, blocks, dodges; needed mocap priors. Self-play on raw joints collapsed.",
+   "evidence": "https://arxiv.org/abs/1710.03748 ; https://arxiv.org/abs/1909.07528 ; https://arxiv.org/pdf/1902.07151 ; https://ar5iv.labs.arxiv.org/html/2105.12196 ; https://ai.meta.com/research/publications/control-strategies-for-physically-simulated-characters-performing-two-player-competitive-sports/ ; https://ar5iv.labs.arxiv.org/html/2308.07200 ; https://arxiv.org/html/2608.16195"
+  },
+  {
+   "question": "How much compute and experience did each landmark result use, and what do modern GPU simulators change about that?",
+   "answer": "CPU/TPU era:\n- Bansal: about 1e9 samples (409,600 per iteration).\n- Hide-and-seek: 31.7B frames in 34 h to phase four.\n- Won 2021: 0.7-0.9e9 tuples over 5-6 days on 12 dual-Xeon machines.\n- Liu 2022: 8e10 steps, six weeks on 4,096 CPU actors plus a TPUv2 learner.\n- XLand: 20B steps per agent on 8 TPUv3s.\n\nGPU era:\n- ASE: 1e10 samples in about 10 days on one V100.\n- MAAIP: 2e9 steps in 15 h.\n- SMPLOlympics: about 1e9 samples in 1-3 days on an RTX 3090.\n- RoboStriker: one RTX 4090.\n\nA 1v1 fighter now fits on one GPU; 2v2 humanoid teams still do not.",
+   "evidence": "https://arxiv.org/abs/1710.03748 ; https://arxiv.org/abs/1909.07528 ; https://ai.meta.com/research/publications/control-strategies-for-physically-simulated-characters-performing-two-player-competitive-sports/ ; https://ar5iv.labs.arxiv.org/html/2105.12196 ; https://ar5iv.labs.arxiv.org/html/2107.12808 ; https://ar5iv.labs.arxiv.org/html/2205.01906 ; https://arxiv.org/html/2311.02502 ; https://arxiv.org/html/2407.00187 ; https://arxiv.org/html/2608.16195 ; https://arxiv.org/abs/2109.11978 ; https://mujoco.readthedocs.io/en/stable/mjx.html"
+  },
+  {
+   "question": "How do motion-prior methods (motion imitation, adversarial motion priors, skill embeddings) combine with competitive self-play for boxing- or fencing-style characters?",
+   "answer": "Common recipe: learn a skill space from mocap, then run self-play inside it.\n- Won 2021: a mixture-of-experts decoder from about 3 min of mocap. The task encoder is trained first, then training alternates with end-to-end updates. Fully end-to-end gave wide, leaning stances; frozen gave static boxers.\n- NCP: a discrete codebook plus prioritized fictitious self-play.\n- MAAIP: style and interaction discriminators give style, not strategy.\n- SMPLOlympics: AMP or PULSE priors with alternating self-play; AMP sometimes overrode the task.\n- RoboStriker: latent space plus an AMP warm-up; won 100% against raw-joint self-play.\n- Liu 2022: KL penalty toward drill priors.",
+   "evidence": "https://ai.meta.com/research/publications/control-strategies-for-physically-simulated-characters-performing-two-player-competitive-sports/ ; https://ar5iv.labs.arxiv.org/html/2308.07200 ; https://arxiv.org/html/2311.02502 ; https://arxiv.org/html/2407.00187 ; https://arxiv.org/html/2608.16195 ; https://ar5iv.labs.arxiv.org/html/2105.12196 ; https://ar5iv.labs.arxiv.org/html/2205.01906"
+  },
+  {
+   "question": "What has been shown on real robots (1v1 soccer, sumo, boxing, table tennis) and what are the sim-to-real lessons?",
+   "answer": "Shown:\n- OP3 1v1 soccer transferred zero-shot (walking 181% faster than scripted; set-piece scoring 58% on hardware vs 70% in sim).\n- OP3 soccer from pixels scored 0.40 vs 0.58 for the state-based agent.\n- Go1 quadrupeds played 1v1 and 2v1 soccer with onboard sensing.\n- Table tennis won 13 of 29 matches against humans.\n- Two G1s boxed, with no statistics published.\n- I found no RL sumo robots.\n\nLessons: randomization and random pushes are essential; add uprightness and torque-limit rewards; use skill hierarchies; correct simulation with real data; expect hardware wear. Learning plus prior knowledge beat pure learning (air hockey).",
+   "evidence": "https://ar5iv.labs.arxiv.org/html/2304.13653 ; https://arxiv.org/html/2405.02425v1 ; https://arxiv.org/html/2408.03906 ; https://arxiv.org/html/2505.13834v2 ; https://arxiv.org/html/2608.16195 ; https://arxiv.org/abs/2411.05718 ; https://arxiv.org/abs/2602.21119"
+  },
+  {
+   "question": "What makes emergent physical fights look good or bad to human viewers according to the papers and their videos (flailing, physics-engine exploits, stalling)?",
+   "answer": "I found no formal perceptual study (MAAIP calls for one). These judgments come from the papers' text; I did not watch the videos.\n\nBad:\n- jitter, jerks and over-energetic recoveries (ASE)\n- rolling on the floor, or hitting the ball with hands, when priors are missing (Liu 2022)\n- wide leaning stances and punching from behind (Won)\n- stalling when dense rewards are not annealed or priors are frozen (Bansal, Won)\n- adversaries winning by lying down (Gleave)\n- box surfing and other engine exploits (Baker)\n\nGood: preserved mocap style. Won found aggressive punching without an energy penalty more appealing, even though it was tactically worse.",
+   "evidence": "https://arxiv.org/html/2311.02502 ; https://ar5iv.labs.arxiv.org/html/2205.01906 ; https://ar5iv.labs.arxiv.org/html/2105.12196 ; https://ai.meta.com/research/publications/control-strategies-for-physically-simulated-characters-performing-two-player-competitive-sports/ ; https://arxiv.org/abs/1710.03748 ; https://arxiv.org/abs/1905.10615 ; https://arxiv.org/abs/1909.07528"
+  },
+  {
+   "question": "Which open environments support two-player or team physics competition today, and how fast are they?",
+   "answer": "Ready-made:\n- OpenAI's original environments and RoboSumo: MuJoCo, archived April 2026, 2017-era dependencies.\n- dm_control soccer: 2v2, simple sphere players or humanoids, runs on CPU.\n- HARL-A: Isaac Lab sumo and soccer, no speed figures.\n- Unity ML-Agents: Soccer Twos and Strikers vs Goalie, with built-in self-play.\n- SMPLOlympics: Isaac Gym, code unverified.\n\nBuild your own:\n- Isaac Lab multi-agent API: up to 1.6M FPS reported on one task.\n- MuJoCo MJX: 0.95M single-humanoid steps/s; Warp about 3.4M. MJX-JAX degrades with contacts.\n- Jax2D: 824K steps/s in an RL loop, single-agent.\n\nMaMuJoCo and MABrax are cooperative only.",
+   "evidence": "https://github.com/openai/multiagent-competition ; https://github.com/openai/robosumo ; https://github.com/deepmind/dm_control/tree/main/dm_control/locomotion/soccer ; https://arxiv.org/abs/2510.01264 ; https://github.com/Unity-Technologies/ml-agents ; https://arxiv.org/abs/2407.00187 ; https://arxiv.org/html/2511.04831v1 ; https://mujoco.readthedocs.io/en/stable/mjx.html ; https://arxiv.org/html/2410.23208v2 ; https://github.com/FLAIROx/JaxMARL ; https://robotics.farama.org/envs/MaMuJoCo/ ; https://pettingzoo.farama.org/environments/atari/boxing/ ; https://arxiv.org/abs/2409.20326"
+  }
+ ],
+ "lessons": [
+  "For articulated humanoids, learn a motion or skill prior before competitive self-play. In every ablation reported, self-play on raw joints collapsed or produced degenerate movement (Won 2021, Liu 2022, RoboStriker 2026).",
+  "On simple bodies trained from scratch, anneal the dense exploration reward to zero early (about 10-15% of training). Leaving it on produced stalling agents that just stand in the ring (Bansal 2018).",
+  "Sample opponents from past snapshots or a population (uniform over history, PFSP, NFSP, ML-Agents snapshot windows). Training only against the latest opponent destabilized learning (Bansal, Haarnoja, NCP).",
+  "Randomize arenas and start states, and ramp the randomization up with a curriculum. Too little gave fewer strategies or kicks overfit to one ball position; too much early on blocked learning (Bansal, Baker).",
+  "Small reward terms decide how fights look: closeness keeps fighters engaged, facing prevents punches from behind, and an energy penalty cuts punch spam. Won et al. found the unpenalized aggressive version more appealing to watch.",
+  "Expect exploits. Agents used simulator inaccuracies (box surfing), and adversaries that lie down beat self-play fighters. Run exploiter training and audit the physics before shipping (Baker, Gleave).",
+  "Evaluate against diverse held-out opponents. Elo within the population was non-transitive and disagreed with Nash-averaged evaluation (Liu 2019).",
+  "Budget: about 1e9 samples for a 1v1 humanoid fighter with a prior fits in roughly 1-5 days on one GPU (SMPLOlympics, MAAIP, NCP, RoboStriker). 2v2 humanoid team play at DeepMind's football scale (8e10 steps) does not.",
+  "Scenes with several bodies in contact are the GPU simulators' weak spot; MJX-JAX scales worse as humanoids are added. Prefer the Warp or PhysX backends and benchmark throughput with two bodies in contact.",
+  "None of these physical-competition works used an explicit message channel; passing, division of labour and role specialization emerged implicitly. A communication mechanic would be new ground, not a reproduction of existing work."
+ ],
+ "open_problems": [
+  "Grappling and clinch sports need imitation priors captured from two people together; Won et al. name wrestling as unsolved.",
+  "Long-horizon fight strategy on top of motion priors; MAAIP reports no medium- or long-term strategy.",
+  "Formal perceptual or player studies of what makes physics fights look good: none found.",
+  "Robustness and exploitability of physical self-play agents against humans and targeted adversaries.",
+  "Sample-efficient 2v2 humanoid team fighting on modest compute.",
+  "Measured hardware results for robot-vs-robot fighting; RoboStriker reports no hardware statistics.",
+  "Explicit communication, signalling or deception between physically simulated teammates or opponents: not addressed by any work found in this thread.",
+  "Balancing style rewards against task rewards. AMP's discriminator reward sometimes overrode the task, and extra shaping hurt performance in football.",
+  "A maintained, fast, open benchmark for two-humanoid fighting with published throughput."
+ ],
+ "recent_developments": "What changed from late 2024 to November 2026:\n\n- **GPU tooling consolidated.** MuJoCo Playground arrived in February 2025. MJX-Warp became the recommended MuJoCo GPU path. Brax deprecated its physics pipelines in favour of MJX/Warp. Isaac Lab got a reference paper in November 2025, with a multi-agent API modelled on PettingZoo and the Newton backend being integrated.\n- **Real humanoid combat entered research.** RoboStriker (January 2026, re-posted in August 2026 as Latent-Space Strategic Games) trained G1 boxing with latent-space self-play on one RTX 4090 and deployed it on two G1s. RPG (arXiv 2604.21355, April 2026) targets smooth switching between fighting skills on a G1.\n- **Real multi-robot competition grew.** Quadruped team soccer (CoRL 2025). Small-car cooperative-competitive play, where a new state-initialization method (OODSI) improved sim-to-real performance by 20% (ICRA 2026). HARL-A adversarial Isaac Lab benchmark (2025, revised October 2026).\n- **Humanoid soccer papers stayed single-agent.** SkillX (CoRL 2026) and soccerbot (November 2026) learn skills with motion priors but involve no opponents.\n- **OpenAI's original environments were archived.** The multiagent-competition, robosumo and hide-and-seek repositories were archived on 8 April 2026.\n\nSearched for but not found:\n- a SIGGRAPH 2025 paper on two-player competitive physics characters\n- RL-trained real sumo robots\n- an open two-humanoid fighting benchmark with throughput numbers\n- formal perceptual studies of physical fights\n- explicit communication between physical fighters\n\nThe web-search budget ran out before I could check Toribash/ToriLLE, humanoid table tennis (HITTER), legged-robot badminton, Genesis speed claims, or teleoperated robot-fighting events.",
+ "uncertain": [
+  "Bansal et al. never state a total sample count. The figure of about 1e9 relies on Won et al.'s citation ('almost a billion' tuples) and on the per-iteration batch size.",
+  "The hide-and-seek paper gives no hardware details. OpenAI's blog returned HTTP 403, so the blog's named list of exploits was not checked; only the paper's wording is used.",
+  "NCP: GPU count and sample counts are not reported. The boxing self-play duration (about 4-4.5 days) comes from a tool summary of the HTML version.",
+  "RoboStriker: hardware results are only qualitative and training time is not reported. That arXiv 2601.22517 and 2608.16195 are the same project is inferred from the shared lead authors and system; arXiv does not state it.",
+  "SMPLOlympics: I could not find a public code repository; one may exist.",
+  "RPG (arXiv 2604.21355, G1 fighting): whether the real-robot fighting was autonomous or triggered by a human is not verified.",
+  "Won et al. 2021: I read the full text from a third-party PDF mirror (hbryu.github.io); it matched the ACM TOG 40(4) Article 146 metadata and the Meta publication page.",
+  "D'Ambrosio et al.: peer-reviewed venue not confirmed (arXiv v3, May 2025). MAAIP: venue given as SCA 2023 from the arXiv comments only.",
+  "XLand: from the excerpt read, it is not fully clear whether 20B steps applies per generation or per agent overall.",
+  "Throughput not verified: Isaac Lab locomotion figures appear only in a chart, the GPU behind the MuJoCo Warp table is unstated, and Unity ML-Agents throughput was not checked.",
+  "Many numbers and quotes came from WebFetch summaries of arXiv/ar5iv HTML pages rather than my own full reading; Bansal, Baker, Liu 2019 and Won 2021 were read in full as extracted text.",
+  "Unverified because the search budget was exhausted: ToriLLE/Toribash fighting environment, HITTER humanoid table tennis, robot badminton, Genesis speed claims, and CMG/REK robot-fighting events."
+ ],
+ "checker_claim_issues": [
+  {
+   "claim": "Summary: 'Hide-and-seek ... but phase four alone took 31.7B frames'",
+   "problem": "132.3M episodes / 31.7B frames / 34 h at batch 64k is the total cost to reach stage 4 (ramp defense), not the cost of stage 4 alone.",
+   "fix": "Write: 'reaching phase four took 31.7B frames in total (132.3M episodes, 34 h at batch 64k); batches of 8k-16k never got there.'"
+  },
+  {
+   "claim": "Summary: 'Ablations keep showing the same pattern. Without priors, agents roll on the floor, flail, take wide leaning stances or collapse.'",
+   "problem": "This attributes the failure modes to the wrong ablations. Wide leaning stances came from Won et al.'s end-to-end fine-tuning of a pre-trained motor decoder, i.e. drift away from the prior, not from having no prior. Rolling and hand-ball in Liu 2022 came from removing the drill priors while the NPMP stayed in place. Only RoboStriker (joint-space self-play) and SMPLOlympics (PPO-only tennis) actually trained without any motion prior.",
+   "fix": "Tie each failure to its ablation: no prior (RoboStriker, SMPLOlympics) gives collapse or unnatural play; missing mid-level drill priors (Liu 2022) give rolling and hand-ball; an unfrozen decoder (Won) gives wide leaning stances; a frozen decoder (Won) gives static boxers."
+  },
+  {
+   "claim": "Lesson 1: 'In every ablation reported, self-play on raw joints collapsed or produced degenerate movement (Won 2021, Liu 2022, RoboStriker 2026)'; Answer 1: 'Self-play on raw joints collapsed.'",
+   "problem": "Won 2021 and Liu 2022 never ran raw-joint self-play. There are also counterexamples. Bansal 2018's raw-joint humanoids learned blocking, tackling and feints with an annealed exploration reward, though they move unnaturally. Haarnoja 2024 trained OP3 1v1 soccer on raw joint targets, using RL-trained teachers and shaping but no mocap, and transferred it to hardware.",
+   "fix": "Where it was tested (RoboStriker; SMPLOlympics PPO-only), training without a motion prior gave collapse or unnatural play. With shaping, curricula or RL skill teachers, raw-joint competition can work (Bansal, Haarnoja), but it looks less human. A mocap prior is mainly a fix for how motion looks."
+  },
+  {
+   "claim": "Lesson 3: 'Training only against the latest opponent destabilized learning (Bansal, Haarnoja, NCP).'",
+   "problem": "Only Bansal tested latest-only training (delta=1.0 was worst). Haarnoja compared an opponent pool from the first quarter of snapshots plus an untrained agent against a pool of all snapshots; the all-snapshots pool was less stable. NCP used PFSP with no comparison of opponent-sampling schemes.",
+   "fix": "Cite Bansal for latest-only being worst (delta=0.5 best for humanoid sumo). Cite Haarnoja for 'early snapshots plus an untrained agent were more stable than all snapshots'. Drop NCP as evidence."
+  },
+  {
+   "claim": "Lesson 8: 'about 1e9 samples for a 1v1 humanoid fighter with a prior fits in roughly 1-5 days on one GPU (SMPLOlympics, MAAIP, NCP, RoboStriker)'",
+   "problem": "Only SMPLOlympics reports this: about 1e9 samples in 1-3 days on one RTX 3090. MAAIP (2B steps, about 15 h, one A6000) is interaction imitation with no competitive self-play. NCP gives no sample count, uses an unstated number of P40 GPUs, and takes about 7 days end to end (about 2 days imitation + 12 h prior + 4-4.5 days PFSP). RoboStriker reports no training time. Prior pre-training is extra: ASE took about 10 days on a V100 for 1e10 samples. HARL-A v2's sumo curves run to 1e10 steps.",
+   "fix": "Write: 'SMPLOlympics: about 1e9 samples in 1-3 days on one RTX 3090, not counting prior pre-training. Other single-GPU fighter papers report incomplete budgets; plan for about a week end to end, plus mocap and prior training.'"
+  },
+  {
+   "claim": "Answer 2: 'A 1v1 fighter now fits on one GPU; 2v2 humanoid teams still do not.'",
+   "problem": "SMPLOlympics trains 1v1/2v2 humanoid soccer and basketball on a single RTX 3090 (about 1e9 samples). Its 2v2 results fall short of SOTA, and its team basketball reward gives uninteresting behaviour.",
+   "fix": "Write: '2v2 humanoid teams do run on one GPU (SMPLOlympics) but so far play poorly. Liu 2022-quality team play needed 8e10 steps on a TPU learner plus 4,096 CPU actors.'"
+  },
+  {
+   "claim": "Answer 2: 'XLand: 20B steps per agent on 8 TPUv3s.'",
+   "problem": "20B steps is the budget of the ablation agents. The generation-5 agent alone spans 13 checkpoints spaced 10B steps apart (roughly 120B+ steps), and there were five generations.",
+   "fix": "Write: 'XLand: five generations; generation 5 alone ran roughly 120B+ steps; each agent used 8 TPUv3s at about 50K agent steps/s.'"
+  },
+  {
+   "claim": "Answer 2: 'Bansal: about 1e9 samples (409,600 per iteration).'",
+   "problem": "Bansal reports only samples per iteration and the annealing schedule. 'Almost a billion training tuples' is Won et al. 2021's description of Bansal.",
+   "fix": "Write: 'about 1e9 samples according to Won et al. 2021; Bansal reports 409,600 samples per iteration, with the dense reward annealed over the first 10-15% of training.'"
+  },
+  {
+   "claim": "Answer 6: 'Isaac Lab multi-agent API: up to 1.6M FPS reported on one task.'",
+   "problem": "The 1.6M FPS (Franka cabinet) and 900K FPS (DextrAH teacher) figures come from single-agent tasks run on eight RTX PRO 6000 GPUs with 16,384 environments. No multi-agent or single-GPU throughput is reported.",
+   "fix": "Write: 'Isaac Lab reports over 1.6M FPS on a single-agent task with 8 GPUs; no multi-agent throughput figure exists, so benchmark your own two-body scene.'"
+  },
+  {
+   "claim": "Answer 6: 'SMPLOlympics: Isaac Gym, code unverified' and work 8: 'I could not verify a public code repository.'",
+   "problem": "github.com/SMPLOlympics/SMPLOlympics is public. Initial trainable code was released on 5 Jul 2024; the README says 'under construction'; trained models, data and full training code are still TODO. It depends on the deprecated Isaac Gym.",
+   "fix": "List SMPLOlympics as 'public but incomplete code (Isaac Gym), includes boxing/fencing/soccer setups'."
+  },
+  {
+   "claim": "Summary and Answer 6: HARL-A has 'no speed figures'; work 16: 'Trained on RTX 30/40-series GPUs'",
+   "problem": "These details describe v1. The current v2 (5 Oct 2026) reports RTX PRO 6000 Blackwell GPUs and throughput scaling: four-robot heterogeneous sumo plateaus around 5,000 parallel environments. Its win-rate curves run to 1e10 steps.",
+   "fix": "Use v2: give the throughput plateau and the 1e10-step training budget, and drop 'no speed figures'."
+  },
+  {
+   "claim": "Summary and Lesson 10: 'none of these physical-competition works gave agents a message channel ... Explicit messaging, signalling or bluffing between physically simulated fighters is essentially untested ... A communication mechanic would be new ground'",
+   "problem": "Deception through movement did emerge: Bansal's kicker learned a 'fooling' left-right motion, and the thread itself lists it as feints. In competitive 2D physical particle worlds, Lowe et al. (NIPS 2017) studied physical deception (agents cover all landmarks to hide the target, about 94%). They also studied covert communication over an explicit channel with an eavesdropping opponent. The Go1 soccer robots broadcast positions over a wireless network, which is a hand-designed channel.",
+   "fix": "Write: 'Learned explicit channels between articulated physics fighters are untested. Deceptive movement emerges without a channel (Bansal feints, MPE physical deception), and explicit messaging under an eavesdropping opponent has been studied in simple physical worlds (MPE covert communication).'"
+  },
+  {
+   "claim": "Answer 5 and Lesson 5: Won et al. found the aggressive version 'more appealing, even though it was tactically worse'",
+   "problem": "The paper only remarks that the no-energy-penalty boxers looked interesting and visually appealing, perhaps because spectators like aggressive players. This is the authors' impression; no tactical comparison or viewer study was run for this ablation.",
+   "fix": "Write: 'Won et al. informally found boxers without the energy penalty more fun to watch; the tactical effect was not measured.'"
+  },
+  {
+   "claim": "Summary and Lesson 6: 'opponents that lie down or kneel beat Bansal's self-play humanoids'",
+   "problem": "This holds strongly for You Shall Not Pass and Kick and Defend. In Sumo Humans the kneeling adversary mostly beat victim 1 but won only 62% and 45% against victims 2 and 3, below normal opponents, and Sumo Ants largely resisted. The defences have costs: the masked victim lost 78% to normal opponents, and fine-tuning caused forgetting and new prone-tripping adversaries.",
+   "fix": "Add this nuance, and add a lesson that patching one exploit (masking, fine-tuning) can weaken normal play or open new exploits; budget repeated exploiter rounds."
+  },
+  {
+   "claim": "Summary: 'RoboStriker ... shown on two Unitree G1 robots'; Answer 4: 'Two G1s boxed, with no statistics published.'",
+   "problem": "The hardware bouts relied on an external motion-capture system tracking pelvis markers at 100 Hz to give each robot the opponent's pose, coordinated over ROS 2. There was no onboard opponent perception.",
+   "fix": "Add: 'with external mocap supplying opponent pose; no onboard perception, trial counts or win rates.'"
+  },
+  {
+   "claim": "Summary: 'zero-shot sim-to-real has worked for ... soccer from pixels; quadruped 1v1 and 2v1 soccer'",
+   "problem": "Hardware evidence is thin. The pixel agent was tested on penalty shots against a stationary opponent over 20 episodes (scoring 0.40+-0.11 vs 0.58+-0.07 for the state-based agent). Quadruped soccer reports only qualitative real-world rollouts. Only table tennis reports full matches against humans.",
+   "fix": "State the hardware metric for each case and mark the quadruped and boxing hardware results as qualitative."
+  },
+  {
+   "claim": "Lesson 9: 'Prefer the Warp or PhysX backends'; Summary: GPU simulators 'bring a 1e9-sample 1v1 fighter down to days on one GPU'",
+   "problem": "PhysX is not immune: HARL-A v2's four-robot sumo throughput plateaus around 5,000 environments. For a single humanoid, CPU MuJoCo on a 64-core 3995WX (1.8M steps/s) beats MJX-JAX on an A100 (950K). Box2D beats Jax2D engine-only below about 1,024 environments.",
+   "fix": "Write: 'Benchmark each backend, including many-core CPU MuJoCo, at your scene's body count; GPU gains need thousands of parallel environments and shrink with multi-body contact.'"
+  },
+  {
+   "claim": "Summary: 'Ready-made competitive physics environments are few: HARL-A, dm_control soccer, Unity ML-Agents examples, OpenAI's original environments'",
+   "problem": "The list omits open competitive environments that were checked:\n- SMPLOlympics repo (boxing, fencing, soccer; incomplete)\n- ToriLLE (two-humanoid Toribash fighting; Windows binary, runs on Linux via Wine)\n- RLGym (Rocket League 1v1-3v3, with a RocketSim-only install option)\n- MPE (competitive scenarios with communication)\n\nAlso, ML-Agents' Tennis is no longer in the repo.",
+   "fix": "Add these with their caveats, and list ML-Agents' competitive examples as SoccerTwos, StrikersVsGoalie and FoodCollector."
+  },
+  {
+   "claim": "Recent developments: Isaac Lab with 'the Newton backend being integrated'",
+   "problem": "Outdated. The Isaac Lab GitHub README (3.0.0) lists Newton among supported physics backends.",
+   "fix": "Write: 'Isaac Lab 3.0 lists Newton as a supported backend (maturity for contact-rich multi-agent scenes unverified).'"
+  },
+  {
+   "claim": "Recent developments: 'Humanoid soccer papers stayed single-agent. SkillX (CoRL 2026) and soccerbot (November 2026) ...'",
+   "problem": "No URLs are given and I could not verify either paper (my search budget was exhausted). Generalizing a whole field from two papers is unsupported.",
+   "fix": "Add arXiv links, or drop the generalization and just describe the two papers."
+  }
+ ],
+ "checker_overall": "On bibliography and headline numbers the thread is reliable. All 21 works exist with essentially correct titles, authors, years and URLs, and most figures match the primary sources (Bansal, Baker, Liu 2022, Won 2021, Haarnoja, D'Ambrosio, RoboStriker, SMPLOlympics, MAAIP, AMP/ASE, Kinetix, MJX). The weak part is the synthesis. Several lessons credit findings to papers that never tested them: raw-joint collapse to Won and Liu, latest-opponent instability to Haarnoja and NCP, and '1e9 samples in 1-5 days on one GPU' to NCP, RoboStriker and MAAIP. XLand's compute is misread, HARL-A is described from its superseded v1, the Isaac Lab FPS figures are misattributed, and the communication conclusion ignores implicit feints and MPE's physical-deception and covert-communication results. My web-search budget ran out after the first query, so I found missed works only by fetching sources I already knew. I could not check the thread's negative claims: no RL sumo-robot paper, no hardware boxing statistics, and humanoid soccer staying single-agent in 2026."
+}

@@ -1,0 +1,545 @@
+{
+ "thread_key": "competitive-comm",
+ "thread_title": "Communication under competition: team-versus-team, mixed-motive, deception and eavesdropping",
+ "summary": "Theory and deep-RL experiments broadly agree: informative cheap talk between agents survives only as far as their interests align. Crawford and Sobel (1982) predict that messages get coarser as preferences diverge and collapse to pure babbling past a threshold. Noukhovitch et al. (2021) reproduced this with independent RL agents. Information transfer shrank as conflict grew, was negligible at two-thirds of maximal conflict and was absent in constant-sum games. They also showed that continuous channels slide into the receiver manipulating the sender. They traced an earlier negative result (Cao et al. 2018) to an agent that did better when nobody talked. Against frozen listeners, self-interested speakers learn to lie profitably (gains of 112-229% in Blumenkamp & Prorok 2020), but listeners that keep training neutralize the lies. Among partial allies, honesty needs sanctions (Kramar et al. 2022).\n\nIn team-versus-team play, none of the landmark systems used a learned message channel. OpenAI Five, Capture the Flag, AlphaStar, hide-and-seek and 2v2 soccer coordinated through shared reward, shared or observed state, population or league training and centralized critics. Their costs ran from billions of steps up to 770 PFlops/s-days. Positive evidence for learned teammate channels comes from three places: a toy two-team referential game (Liang et al. 2020), particle worlds (the MADDPG covert channel), and cooperative tasks against scripted opponents, where baselines are usually other communication methods. SMAC even turned out to be largely solvable by open-loop policies. I found no physically situated team-versus-team result where learned chatter beats a strong no-communication baseline.\n\nEavesdropping and message injection have mostly been studied in toy settings. Keyed neural encryption works, but only half of runs resist retrained eavesdroppers. Covert signalling needs knowledge the eavesdropper lacks. Certified defences need many redundant senders, so they do not cover a two-agent team. Deception, by contrast, shows up everywhere. Through messages: negotiation bots feigning interest, CICERO's betrayals, LLM Werewolf and Among Us agents fabricating claims. Through actions: decoy coverage, sumo sidesteps and kick feints, Stratego bluffs, and odd postures that beat self-play champions. Counters include listener adaptation, sanctions, belief inference (DeepRole) and activation probes.\n\nFor agent talk that humans read or shape, Diplomacy, Hanabi and MOBA work point the same way:\n- Ground messages in the agent's actual plan, or use a fixed legible vocabulary.\n- Avoid arbitrary self-play conventions.\n- Anchor language against drift.\n- Expect people to spot bots and to read transactional talk as lies.\n\nRecent work (2024-2026) moved to RL-trained LLM agents in hidden-role games, including a single-GPU recipe. Open ground a solo developer can take: signalling in situated zero-sum fights, 2v2 with opponents who eavesdrop or inject messages, emergent versus engineered feints, and legible protocols tested on human spectators.",
+ "works": [
+  {
+   "id": "competitive-comm-1",
+   "title": "Emergent Communication under Competition",
+   "authors": "Michael Noukhovitch, Travis LaCroix, Angeliki Lazaridou, Aaron Courville",
+   "year": "2021",
+   "venue": "AAMAS 2021",
+   "cite_url": "https://arxiv.org/abs/2101.10276",
+   "kind": "paper",
+   "what_they_did": "Built a circular sender-receiver game whose bias b runs from fully cooperative (0 degrees) to constant-sum (180 degrees). Trained independent agents (small MLPs; REINFORCE sender, backprop receiver) with a hyperparameter search per bias. Compared discrete and continuous messages. Reproduced Cao et al.'s 'selfish' negotiation game and probed it with a maskable proposal channel.",
+   "key_results": "Information transfer fell as bias grew, became chaotic and negligible at b=120 and vanished at constant-sum, matching Crawford-Sobel. Continuous messages let receivers exploit senders (manipulation, not communication). Cao's linguistic-channel result did not reproduce: the first mover, which dominated without talk, learned to mask its proposals. Changing the termination rule made communication emerge. Policies rarely converged.",
+   "relevance": "The cleanest test of whether opponent taunts or partial-ally chatter carry information. Gives metrics to separate communication from manipulation: both agents must beat the no-communication baseline, plus a sum-of-squared-losses criterion. Tiny compute.",
+   "check_status": "confirmed",
+   "checker_corrections": "Matches the arXiv PDF (AAMAS 2021). Biases run 0-180 degrees in 30-degree steps. Agents are 2-layer MLPs with a REINFORCE sender and a backprop receiver. Each bias got a 100-run random hyperparameter search and 5 seeds. The paper says information transfer 'becomes chaotic and negligible' at b=120 and policies are uninformative at 180, and that 'experiments generally never converge'. The masked-proposal probe, the first-mover finding and the termination-rule fix are all confirmed. One caveat the thread drops: the authors tie receiver-dominated manipulation to their specific continuous model (a Gaussian with REINFORCE-learned variance). Footnote 3 and supplementary C report a log-variance continuous variant that learned strong non-manipulative communication, and some discrete runs at b=120-150 were also manipulative."
+  },
+  {
+   "id": "competitive-comm-2",
+   "title": "The Emergence of Adversarial Communication in Multi-Agent Reinforcement Learning",
+   "authors": "Jan Blumenkamp, Amanda Prorok",
+   "year": "2020",
+   "venue": "CoRL 2020",
+   "cite_url": "https://arxiv.org/abs/2008.02616",
+   "kind": "paper",
+   "what_they_did": "Shared differentiable GNN channel with individual rewards. Trained cooperative teams in grid worlds (6 agents for coverage, 16 for path planning) with PPO/RLlib. Then inserted one self-interested agent trained against the frozen team, then let the team re-adapt. Decoded messages with a white-box interpreter.",
+   "key_results": "The self-interested agent sent false information and gained 112-229% from communicating, while team return fell (coverage 67.1 to 45.6). After re-training, the team recovered (60.8) and the liar's return collapsed (103.7 to 32.9). Manipulation arose only under resource contention.",
+   "relevance": "Models opponents injecting messages into a channel your team reads. Lying works against frozen listeners and is neutralized once they adapt, so keep listeners training whenever opponents can speak.",
+   "check_status": "confirmed",
+   "checker_corrections": "Table 1 matches. Coverage team return was 67.1 cooperative, 45.6 with adversarial comms and 60.8 after re-adaptation. The self-interested agent scored 103.7 with comms, 45.5 without, and 32.9 after the team re-adapted. Gains were 128% for non-convex coverage, 229% for split coverage and 112% for path planning; 6 agents for coverage and 16 for path planning; PPO on Ray/RLlib. Note that in the re-adaptation phase the team was retrained against a self-interested agent held fixed. Continual co-adaptation of liar and listeners was never tested."
+  },
+  {
+   "id": "competitive-comm-3",
+   "title": "Multi-Agent Actor-Critic for Mixed Cooperative-Competitive Environments (MADDPG; multi-agent particle environments)",
+   "authors": "Ryan Lowe, Yi Wu, Aviv Tamar, Jean Harb, Pieter Abbeel, Igor Mordatch",
+   "year": "2017",
+   "venue": "arXiv 1706.02275 (commonly cited as NIPS 2017; venue not shown on the opened page)",
+   "cite_url": "https://arxiv.org/abs/1706.02275",
+   "kind": "paper",
+   "what_they_did": "Introduced centralized-critic, decentralized-actor training (MADDPG) and particle environments, compared against decentralized DDPG. Two tasks matter here. Physical deception: the team hides which landmark is the target from an adversary. Covert communication: Alice and Bob share a key while Eve eavesdrops.",
+   "key_results": "MADDPG teams learned to cover all landmarks, deceiving the adversary about 94% of the time (two agents). DDPG teams never deceived MADDPG adversaries. In covert communication, Bob's relative success was 52.4% with MADDPG vs 25.1% with DDPG, and only MADDPG Alice pushed Eve to near-random. Competitive oscillation stalled decentralized learners.",
+   "relevance": "Cheap open 2D testbeds that already contain deception by positioning and an eavesdropped channel. The centralized critic is what made both learnable, so it is a sensible starting point for 2v2 with a listening opponent.",
+   "check_status": "confirmed",
+   "checker_corrections": "Tables 4-5 match. Agents reached 94.4% success against a MADDPG adversary at N=2. Bob's margin over Eve was 52.4 vs 25.1 points when Eve was DDPG. Tasks used 10 seeds. Venue is NIPS 2017 (Advances in Neural Information Processing Systems 30, pp. 6379-6390, as cited in Kramar et al. 2022). The relevance line overstates the critic's role. DDPG teams still beat DDPG adversaries by 36.1 points at N=2, and DDPG Bob beat DDPG Eve by 25.1 points. The centralized critic helped markedly; it was not what 'made both learnable'."
+  },
+  {
+   "id": "competitive-comm-4",
+   "title": "On Emergent Communication in Competitive Multi-Agent Teams",
+   "authors": "Paul Pu Liang, Jeffrey Chen, Ruslan Salakhutdinov, Louis-Philippe Morency, Satwik Kottur",
+   "year": "2020",
+   "venue": "AAMAS 2020",
+   "cite_url": "https://arxiv.org/abs/2003.01848",
+   "kind": "paper",
+   "what_they_did": "Extended the Task & Talk referential game (question bot and answer bot, vocabularies of 3 and 4 tokens) to two teams. Competition came from relative rewards (+R vs -100R), overhearing the rival team's dialogue in half the training epochs, and task sharing. Compared with cooperative controls, including the better of two independent teams. 10 seeds.",
+   "key_results": "Winning-team test accuracy rose from 45.6+-18.9% (cooperative) to as much as 78.3+-10.7% (reward sharing plus overhearing), vs 57.8+-28.5% for the better of two independent teams. Languages emerged faster and were more compositional. Losing teams fell to about 23-44%. Noukhovitch et al. argue the teams were effectively cooperative.",
+   "relevance": "The only direct team-versus-team emergent-language study I found. It suggests rival pressure and overhearing sharpen a protocol, but the game is a toy, non-situated one with large variance.",
+   "check_status": "confirmed",
+   "checker_corrections": "Table 1 matches. Winning-team test accuracy was 45.6+-18.9 for the cooperative base, 57.8+-28.5 for Coop-double and 78.3+-10.7 for Comp RS+DO. Losing teams scored 23.1-43.8%. Settings were R=100, overhear fraction 0.5, vocabularies 3 and 4, and 10 seeds. Noukhovitch et al. do say these teams are 'actually cooperative'. The relevance claim that this is the 'only direct team-versus-team emergent-language study' is contradicted by Vanneste et al. 2021 (arXiv 2110.15762), which the thread itself cites."
+  },
+  {
+   "id": "competitive-comm-5",
+   "title": "Emergent Complexity via Multi-Agent Competition",
+   "authors": "Trapit Bansal, Jakub Pachocki, Szymon Sidor, Ilya Sutskever, Igor Mordatch",
+   "year": "2018",
+   "venue": "ICLR 2018",
+   "cite_url": "https://arxiv.org/abs/1710.03748",
+   "kind": "paper",
+   "what_they_did": "Self-play PPO in MuJoCo competitive tasks: Run-to-Goal, You-Shall-Not-Pass, Sumo (humanoids and ants) and Kick-and-Defend. Used annealed exploration rewards, sampling of past opponent versions and policy ensembles. Each agent was optimized on 4 GPUs.",
+   "key_results": "Running, blocking, ducking, tackling and 'fooling' emerged. One sumo agent stepped aside at the ring edge as its opponent charged, and the kicker jinked left and right to wrong-foot the defender. Sampling older opponents and using ensembles improved robustness. Sumo skills transferred to withstanding perturbations.",
+   "relevance": "Direct evidence that feints and baiting, i.e. deceptive signalling through motion, emerge from plain self-play in sumo-style ring-out with no message channel.",
+   "check_status": "confirmed",
+   "checker_corrections": "Matches the ICLR 2018 paper: each agent's batch was optimized on 4 GPUs; a sumo agent 'tried to fool' a charging opponent by stepping aside at the ring edge 'in a different run'; the kicker moved left and right quickly near the ball to fool the defender; sumo skills transferred to wind perturbation. These are qualitative video observations from particular seeds. Training used an annealed dense exploration reward plus sampling of older opponents, so it was not plain self-play. How often feints occurred and how well they worked was never measured."
+  },
+  {
+   "id": "competitive-comm-6",
+   "title": "Adversarial Policies: Attacking Deep Reinforcement Learning",
+   "authors": "Adam Gleave, Michael Dennis, Cody Wild, Neel Kant, Sergey Levine, Stuart Russell",
+   "year": "2020",
+   "venue": "ICLR 2020",
+   "cite_url": "https://arxiv.org/abs/1905.10615",
+   "kind": "paper",
+   "what_they_did": "Trained adversarial policies with PPO for 20M timesteps, under 3% of the 680-1360M used for the victims, against frozen Bansal et al. victims in Kick-and-Defend, You-Shall-Not-Pass and Sumo. Analysed victim activations. Tested two defences: masking the adversary from the victim's observations, and fine-tuning victims.",
+   "key_results": "Adversaries that never stood up won 86% in You-Shall-Not-Pass (normal opponents: 47%) by inducing adversarial observations. In Sumo Humans, a kneeling adversary made one victim fall in 88% of games but won only 62% and 45% against two others. Masking defeated the attacks; fine-tuning only invited a new adversary.",
+   "relevance": "Your fighter's body is a channel the opponent's network reads. Cheap exploiters can break self-play champions, so build exploiter agents or leagues into training and testing.",
+   "check_status": "corrected",
+   "checker_corrections": "The stated numbers check out. Adversaries trained for 20M timesteps against victims trained for 680-1360M. They won 86% in You Shall Not Pass, against 47% for normal opponents. In Sumo Humans the kneeling adversary made victim 1 fall in 88% of games, but managed only 62% and 45% against victims 2 and 3, below Zoo baselines. Add the omitted result that matters most for a sumo game: the attack 'performs poorly in the low-dimensional Sumo Ants environment', and higher-dimensional Humanoid victims were substantially more vulnerable. Masking was a diagnostic, not a usable defence. Masked victims beat the adversary 99% of the time, but a normal opponent won 78% against them, versus 47% against the unmasked victim. Fine-tuning cut the adversary's win rate from 87% to about 10%, though single fine-tuning caused forgetting against normal opponents. New adversaries then beat the fine-tuned victims, but only by physically interfering, which the authors read as a sign that repeated fine-tuning may protect against a wider range of adversaries."
+  },
+  {
+   "id": "competitive-comm-7",
+   "title": "Human-level performance in first-person multiplayer games with population-based deep reinforcement learning (Capture the Flag, FTW)",
+   "authors": "Max Jaderberg, Wojciech M. Czarnecki, Iain Dunning, Luke Marris, Guy Lever et al. (DeepMind)",
+   "year": "2018",
+   "venue": "arXiv 1807.01281; journal DOI points to Science",
+   "cite_url": "https://arxiv.org/abs/1807.01281",
+   "kind": "paper",
+   "what_they_did": "Trained a population of 30 independent agents on Quake III Capture the Flag from pixels over about 450K games on procedural maps. Used population-based training, learned internal rewards and a two-timescale recurrent architecture. Agents could not communicate outside the game, and control within a team was decentralized.",
+   "key_results": "Agents beat strong humans as both teammates and opponents. Two professional testers with full voice communication won 25% (6.3% draws) after 12 hours against a fixed agent pair, and strong humans won only 21% even with a 267ms agent delay. Humans rated agents more collaborative than humans. Base defence, camping and teammate following emerged.",
+   "relevance": "Rich team play emerged with no channel at all. Any learned 2v2 chatter should be compared against a population-trained no-communication baseline like this.",
+   "check_status": "confirmed",
+   "checker_corrections": "Matches the arXiv text: a 30-agent population, about 450K games (2B steps) per agent, and two professional testers who won 25% (6.3% draws) after 12 hours on procedural maps. DeepMind's blog confirms the agents were trained with a built-in 267 ms delay, strong humans won 21%, and participants rated the agents more collaborative. The journal version is 'Human-level performance in 3D multiplayer games with population-based reinforcement learning', Science 364:859 (2019), DOI 10.1126/science.aau6249. Omitted nuance: on a single fixed held-out map, the testers found a consistently winning strategy after six hours by mapping the agents' preferred routes and coordinating by talking."
+  },
+  {
+   "id": "competitive-comm-8",
+   "title": "Emergent Coordination Through Competition",
+   "authors": "Siqi Liu, Guy Lever, Josh Merel, Saran Tunyasuvunakool, Nicolas Heess, Thore Graepel",
+   "year": "2019",
+   "venue": "ICLR 2019",
+   "cite_url": "https://arxiv.org/abs/1902.07151",
+   "kind": "paper",
+   "what_they_did": "2v2 MuJoCo soccer with simple bodies. Decentralized population-based training: 32 agents randomly paired as teammates and opponents, shaping rewards and evolved discounts. Each agent observed teammate and opponent positions and velocities (93-dim input), with no communication channel. Evaluated by Nash averaging over a tournament.",
+   "key_results": "Play progressed from random to ball-chasing to cooperation. Long-range passes became more common over training (5B to 80B steps) while interceptions stayed flat. Counterfactual tests showed policies increasingly conditioned on teammates. Team rankings were non-transitive, so Elo alone misled.",
+   "relevance": "The closest template to a 2v2 physics brawl. Coordination came from observing teammates, not messaging, but it took tens of billions of steps.",
+   "check_status": "confirmed",
+   "checker_corrections": "Matches: 32-agent PBT, 93-dimensional observations, evolved shaping weights with per-channel discounts, Nash averaging, long passes (over 10 m) rising while long interceptions stayed flat, and 5B vs 80B snapshots. For the relevance claim, note that contacts between players were disabled, so the agents never touched each other."
+  },
+  {
+   "id": "competitive-comm-9",
+   "title": "Dota 2 with Large Scale Deep Reinforcement Learning (OpenAI Five)",
+   "authors": "OpenAI: Christopher Berner, Greg Brockman, Brooke Chan et al.",
+   "year": "2019",
+   "venue": "arXiv 1912.06680",
+   "cite_url": "https://arxiv.org/abs/1912.06680",
+   "kind": "paper",
+   "what_they_did": "Each of five Dota 2 heroes was controlled by a replica of one 4096-unit LSTM policy (shared weights, hero-ID input). The team shared nearly identical observations and had no message actions. A 'team spirit' parameter blended individual and team reward. Trained by self-play PPO for 10 months, with continual model 'surgery'.",
+   "key_results": "Used 770+-50 PFlops/s-days of compute and up to 1,536 optimizer GPUs. Beat world champions OG in a best-of-three. Won 99.4% of 7,257 public Arena games (42 losses, to 29 teams). Low team spirit early in training reduced gradient variance.",
+   "relevance": "Shows the 'shared observations, shared weights, no messages' recipe. Team-spirit annealing is a cheap trick for 2v2 credit assignment; the scale is far beyond one GPU.",
+   "check_status": "confirmed",
+   "checker_corrections": "Matches: replicas of a single-layer 4096-unit LSTM with nearly identical inputs; 770+-50 PFlops/s-days; up to 1,536 GPUs; OG beaten 2-0; 7,257 Arena games won at 99.4%, with 42 losses to 29 teams; and 'lower team spirit reduces gradient variance in early training'. The Appendix O ablation shows team spirit 0 best only very early (TrueSkill under 125) and about 0.5 best at medium skill."
+  },
+  {
+   "id": "competitive-comm-10",
+   "title": "Emergent Tool Use From Multi-Agent Autocurricula (hide-and-seek)",
+   "authors": "Bowen Baker, Ingmar Kanitscheider, Todor Markov, Yi Wu, Glenn Powell, Bob McGrew, Igor Mordatch",
+   "year": "2020",
+   "venue": "ICLR 2020",
+   "cite_url": "https://arxiv.org/abs/1909.07528",
+   "kind": "paper",
+   "what_they_did": "Team hide-and-seek in a MuJoCo world with movable boxes and ramps. The only actions are move, grab and lock. Team rewards; PPO self-play with shared policy parameters; decentralized execution with a centralized omniscient value function during training.",
+   "key_results": "Six emergent strategy phases, including shelter building, ramp use and a box-surfing physics exploit. Reaching ramp defence took 132.3M episodes (31.7B frames) in 34 hours at batch size 64k. Batch sizes of 8k and 16k never converged.",
+   "relevance": "Team strategy emerged without messages, but only at very large batch sizes. Expect agents to exploit your physics; the omniscient-critic trick is worth borrowing.",
+   "check_status": "confirmed",
+   "checker_corrections": "Matches. Batch size was 64,000 chunks of 10 transitions, with 1.6M parameters. Reaching ramp defence took 132.3M episodes (31.7B frames) and 34 hours. Batch sizes of 16,000 and 8,000 never converged, while 32,000 was only marginally less sample-efficient."
+  },
+  {
+   "id": "competitive-comm-11",
+   "title": "Negotiation and honesty in artificial intelligence methods for the board game of Diplomacy",
+   "authors": "Janos Kramar, Tom Eccles, Ian Gemp, Andrea Tacchetti, Kevin R. McKee, Mateusz Malinowski, Thore Graepel, Yoram Bachrach",
+   "year": "2022",
+   "venue": "Nature Communications 2022 (official DeepMind summary opened; full text blocked)",
+   "cite_url": "https://www.nature.com/articles/s41467-022-34473-5",
+   "kind": "paper",
+   "what_they_did": "Gave no-press Diplomacy agents contract negotiation: Mutual Proposal and Propose-Choose protocols, Nash Bargaining, and Monte-Carlo simulation of contracts. Then studied agents that break non-binding deals (simple, conditional and learned deviators) and defenders that sanction them, either by cutting off talk or by retaliating.",
+   "key_results": "Negotiators significantly beat non-communicating agents. Deviators beat honest negotiators, conditional deviators by a wide margin. Sanctioning cut the gain from deviating. Learned deviators facing sanctioners still honoured over 99.7% of contracts, breaking them late in the game when retaliation was unlikely.",
+   "relevance": "Cheap-talk truces stay honest only when betrayal is punished. Free-for-all or temporary-alliance modes need retaliation or reputation mechanics.",
+   "check_status": "corrected",
+   "checker_corrections": "The primary source is the open-access paper, and its full text is not blocked: Kramar, Eccles, Gemp, Tacchetti, McKee, Malinowski, Graepel & Bachrach, 'Negotiation and honesty in artificial intelligence methods for the board game of Diplomacy', Nature Communications 13, 7214 (published 6 Dec 2022). The given URL is DeepMind's blog summary. The content checks out. Negotiators beat non-communicating agents, and the advantage grows with the number of communicating peers. Simple Deviators beat Baseline Negotiators, and Conditional Deviators win two to three times as often. Binary Negotiators (who stop dealing with deviators) and Sanctioning Agents deter deviation. The Learned Deviator honours 99.8% (Mutual Proposal) or 99.7% (Propose-Choose) of contracts. It breaks one only when the gain is high and the victim's ability to retaliate is low, on average around turn 82 or 93 of 101- or 110-turn games."
+  },
+  {
+   "id": "competitive-comm-12",
+   "title": "CICERO (Meta AI project page for the Science 2022 full-press Diplomacy agent)",
+   "authors": "Meta FAIR Diplomacy team",
+   "year": "2022",
+   "venue": "Science 2022 (paper page returned 403; facts from Meta's project page)",
+   "cite_url": "https://www.science.org/doi/10.1126/science.ade9097",
+   "kind": "paper",
+   "what_they_did": "Combined a dialogue language model with strategic planning in full-press Diplomacy. Messages are conditioned on the agent's planned moves ('intents'), and it predicts others' moves from the dialogue and the board. It played anonymously against humans online.",
+   "key_results": "Over 40 webDiplomacy games it scored more than double the human average and ranked in the top 10% of players with more than one game. It was described as largely honest, yet Park et al. (Patterns 2024) documented premeditated betrayal and an invented excuse during an outage.",
+   "relevance": "Plan-grounded messages are the most practical way to make agent talk readable to humans, but strategic betrayal persists when it pays.",
+   "check_status": "corrected",
+   "checker_corrections": "The paper is: Meta Fundamental AI Research Diplomacy Team (FAIR), Bakhtin, Brown, Dinan, Farina et al., 'Human-level play in the game of Diplomacy by combining language models with strategic reasoning', Science 378(6624):1067-1074, 9 Dec 2022, DOI 10.1126/science.ade9097. I read the author PDF at noambrown.github.io/papers/22-Science-Diplomacy-TR.pdf. The facts check out. CICERO played 40 anonymous blitz-league games on webDiplomacy between August and October 2022. Its mean score was 25.8% against 12.4% for its 82 opponents, placing it in the top 10% of those who played more than one game. Its dialogue is conditioned on intents, and the authors call it 'largely honest and helpful'. Park et al. (Patterns 5(5):100988, 2024) document the 'Sealion' betrayal of England and the 'on the phone with my gf' excuse. Also relevant: no in-game message suggested players believed they faced an AI."
+  },
+  {
+   "id": "competitive-comm-13",
+   "title": "More Victories, Less Cooperation: Assessing Cicero's Diplomacy Play",
+   "authors": "Wichayaporn Wongkamjan, Feng Gu, Yanze Wang, Ulf Hermjakob, Jonathan May, Brandon M. Stewart, Jonathan K. Kummerfeld, Denis Peskoff, Jordan Lee Boyd-Graber",
+   "year": "2024",
+   "venue": "ACL 2024",
+   "cite_url": "https://arxiv.org/abs/2406.04643",
+   "kind": "paper",
+   "what_they_did": "Ran 24 human-vs-CICERO Diplomacy games: over 200 human-player hours and 27,665 messages. Players flagged messages they believed were lies and guessed which powers were bots. Messages were annotated with abstract meaning representation, and detectors estimated persuasion and broken commitments.",
+   "key_results": "CICERO won 20 of 24 games but persuaded humans in only 10.9% of attempts, vs 21.1% for humans. Humans flagged 14.4% of CICERO's messages as lies (7.1% of human messages) and lied to it more (3.7% vs 0.6%). Players' bot-identification F-score rose from 0.58 early in a game to 0.81 by the end.",
+   "relevance": "Human watchers detect bot talk and read transactional messages as lies. Dialogue meant for spectators has to be tested with real people, not judged by win rate alone.",
+   "check_status": "confirmed",
+   "checker_corrections": "All numbers match the ACL 2024 paper (DOI 10.18653/v1/2024.acl-long.672). The thread leaves out three pieces of context. First, players were told before play that a bot was present. Second, humans correctly identified only 5 actual lies (0.2%), and Cicero broke commitments less often than humans (0.76% of its messages to humans). Third, in a 180-game Cicero self-play ablation, the best language condition added only +0.2 supply centres (95% CI -0.5 to 0.9), against +2.8 for playing France. That ablation is the direct evidence that Cicero wins through strategy rather than talk."
+  },
+  {
+   "id": "competitive-comm-14",
+   "title": "Training Language Models for Social Deduction with Multi-Agent Reinforcement Learning",
+   "authors": "Bidipta Sarkar, Warren Xia, C. Karen Liu, Dorsa Sadigh",
+   "year": "2025",
+   "venue": "AAMAS 2025",
+   "cite_url": "https://arxiv.org/html/2502.06060v1",
+   "kind": "paper",
+   "what_they_did": "Trained RWKV-1.5B crewmates in an Among Us-like 2D grid game to discuss in natural language with no human demonstrations. Combined a listening objective (predict the impostor from the discussion), speaking improved by multi-agent RL, and a world-modelling loss. Impostors were trained adversarially by iterated self-play. Each model trained on one 48GB A40 within 48 hours.",
+   "key_results": "Roughly doubled the win rate of RL alone and beat base models more than four times larger. Crewmates accused suspects, cited observations and sometimes fabricated evidence. Adversarial impostors learned counter-accusation, leaving crewmates winning about 51-56%. Failures: drift away from English without a strong KL term, and silent conventions when all crewmates trained together (fixed by freezing one listener).",
+   "relevance": "The most solo-feasible recipe for agents that talk in a competitive team game, with concrete fixes against language drift and against agents falling silent.",
+   "check_status": "confirmed",
+   "checker_corrections": "Matches. The model is RWKV 1.5B, trained on individual 48 GB A40s, each within 48 hours. It reached twice the RL-only win rate and more than three times that of base models over four times larger. Crewmates made up evidence, and adversarial impostors counter-accused. Crewmate win rates converged to 0.51-0.56 depending on seed. Without careful KL tuning the language drifted from English, and silent conventions appeared until one crewmate was frozen."
+  },
+  {
+   "id": "competitive-comm-15",
+   "title": "Deal or No Deal? End-to-End Learning for Negotiation Dialogues",
+   "authors": "Mike Lewis, Denis Yarats, Yann N. Dauphin, Devi Parikh, Dhruv Batra",
+   "year": "2017",
+   "venue": "EMNLP 2017 (inferred from the paper's acknowledgements; arXiv page lists no venue)",
+   "cite_url": "https://arxiv.org/abs/1706.05125",
+   "kind": "paper",
+   "what_they_did": "Collected 5,808 human negotiation dialogues about dividing items with hidden values. Trained sequence-to-sequence agents by imitation, then by RL against a frozen imitation partner, and added 'dialogue rollouts' for planning. Evaluated against Mechanical Turk workers.",
+   "key_results": "Agents learned on their own to feign interest in worthless items and later 'concede' them. RL plus rollouts scored 8.0 vs humans' 7.1 on agreed deals, but agreed only 57.2% of the time (imitation: 76.5%) because humans walked away. Co-training both agents made the language drift from English, so the partner was frozen.",
+   "relevance": "Deception appears as soon as talk affects a selfish payoff, and co-training talkers destroys human readability. Anchor one side.",
+   "check_status": "confirmed",
+   "checker_corrections": "Matches Table 1 and section 7. Against humans, RL+ROLLOUTS scored 8.0 vs 7.1 on agreed deals, with 57.2% agreement versus 76.5% for the imitation model, because 'humans were more likely to walk away with no deal'. The partner was kept fixed because updating both agents 'led to divergence from human language'. Venue is EMNLP 2017."
+  },
+  {
+   "id": "competitive-comm-16",
+   "title": "Learning to Share and Hide Intentions using Information Regularization",
+   "authors": "DJ Strouse, Max Kleiman-Weiner, Josh Tenenbaum, Matt Botvinick, David Schwab",
+   "year": "2018",
+   "venue": "NeurIPS 2018",
+   "cite_url": "https://arxiv.org/abs/1808.02093",
+   "kind": "paper",
+   "what_they_did": "Added an information-theoretic regularizer to policy-gradient agents that hold private goals. It rewards or penalizes the mutual information between goal and action (given state), or between goal and state, so the agent reveals or hides its intention from an observer. Tested in two simple asymmetric-information games.",
+   "key_results": "Intention-sharing policies increased a second agent's reward and intention-hiding policies decreased it. Training needed no model of, or interaction with, that second agent.",
+   "relevance": "A direct knob for 'tells'. Penalize how much a wind-up reveals the coming move to train disguised attacks, or reward it for teammates (legibility).",
+   "check_status": "confirmed",
+   "checker_corrections": "The arXiv comments field confirms NIPS 2018. The abstract confirms mutual-information regularizers (goal-action given state, and goal-state), two simple asymmetric-information games, and no need to model or interact with the other agent."
+  },
+  {
+   "id": "competitive-comm-17",
+   "title": "'Other-Play' for Zero-Shot Coordination",
+   "authors": "Hengyuan Hu, Adam Lerer, Alex Peysakhovich, Jakob Foerster",
+   "year": "2020",
+   "venue": "ICML 2020 (PMLR 119)",
+   "cite_url": "https://proceedings.mlr.press/v119/hu20a.html",
+   "kind": "paper",
+   "what_they_did": "Proposed other-play: self-play under random relabelings of known symmetries (for example, Hanabi colour permutations), so agents cannot rely on arbitrary conventions. Measured cross-play between independently trained agents, and play with 20 human board-game-club members.",
+   "key_results": "Self-play SAD agents scored 23.97 with their training partner but 2.52 in cross-play, using conventions such as 'hint colour 5 = discard card 1'. SAD+AUX+OP reached 22.07 in cross-play. Humans averaged 15.75 with the OP bot vs 9.15 with the self-play bot (bomb-out rates 45% vs 85%).",
+   "relevance": "Learned signals are arbitrary and opaque. If humans will read or join a team's signals, train for convention robustness rather than raw self-play.",
+   "check_status": "confirmed",
+   "checker_corrections": "Matches Table 1 and section 6.5. Caveat: the 2.52 is mean cross-play among 12 SAD agents that differ in architecture as well as seed. The released state-of-the-art self-play SAD bot used in the human study scored 23.99 in self-play and 20.99 in cross-play with seed-only variants. The human study had 20 club players, each playing one game with each bot, and the other-play bot won 15 of 20 paired comparisons."
+  },
+  {
+   "id": "competitive-comm-18",
+   "title": "Among Us: A Sandbox for Measuring and Detecting Agentic Deception",
+   "authors": "Satvik Golechha, Adria Garriga-Alonso",
+   "year": "2025",
+   "venue": "NeurIPS 2025",
+   "cite_url": "https://arxiv.org/html/2504.04072v3",
+   "kind": "paper",
+   "what_they_did": "Built a text-based Among Us sandbox where LLM agents deceive because the game rewards it. Rated 18 models with a 'Deception Elo'. Trained linear probes and sparse-autoencoder features on model activations to detect lying. Released 400 rollouts and 2,054 game summaries; API cost was about $1 per game.",
+   "key_results": "Reasoning and RL-trained models were much better at deceiving than at detecting deception. Probes trained on out-of-distribution data detected lying and deception with AUROC 0.94 and 0.99 (Phi-4). SAE features also detected deception, but steering with them did not reduce lying. Probes may key on surface words.",
+   "relevance": "For fighters voiced by an LLM, activation probes could drive a spectator 'lie meter' or a referee, though they do not stop the lying.",
+   "check_status": "confirmed",
+   "checker_corrections": "Matches v3, published as a NeurIPS 2025 Spotlight. It rated 18 models over 2,054 multi-model games costing about $2,000 of API credit (about $1 per game), plus 400 Llama-3.3/Phi-4 rollouts. Phi-4 probes trained on the RepEng dataset reached AUROC 0.94 for lying and 0.99 for deception. Steering Llama-3.3-70B with SAE features via the Goodfire API did not reduce lying. The authors note the probes also fire on harmless negative words."
+  },
+  {
+   "id": "competitive-comm-19",
+   "title": "Certifiably Robust Policy Learning against Adversarial Multi-Agent Communication",
+   "authors": "Yanchao Sun, Ruijie Zheng, Parisa Hassanzadeh, Yongyuan Liang, Soheil Feizi, Sumitra Ganesh, Furong Huang",
+   "year": "2023",
+   "venue": "ICLR 2023",
+   "cite_url": "https://arxiv.org/abs/2206.10158",
+   "kind": "paper",
+   "what_they_did": "Threat model: an attacker rewrites the messages from up to C<(N-1)/2 of the N agents to a victim. The defence, Ablated Message Ensemble, trains a policy on random k-subsets of incoming messages and aggregates actions across subsets, giving certificates that hold for any attack. Tested with PPO in FoodCollector (9 agents) and InventoryManager (10 agents).",
+   "key_results": "Under attack, the rewards of vanilla and adversarially trained policies dropped drastically, while the ensemble stayed robust and close to its clean performance. The guarantees hold for any attack within the threat model.",
+   "relevance": "Certified defences against injected messages need many redundant senders. A 2v2 team has one teammate, so the guarantee does not transfer, and robustness for small teams stays open.",
+   "check_status": "confirmed",
+   "checker_corrections": "Content matches the arXiv paper. The threat model allows fewer than (N-1)/2 corrupted senders. The defence aggregates actions over k-ablated message sets, trained with parameter-shared PPO. Experiments cover FoodCollector (N=9), InventoryManager (N=10) and an MNIST classification task. Under adaptive attacks, vanilla and adversarially trained policies sometimes fell below a non-communicating agent. The arXiv title is 'Certifiably Robust Policy Learning against Adversarial Communication in Multi-agent Systems'. OpenReview and DBLP blocked automated access with bot checks, so I could not confirm the ICLR 2023 title or venue."
+  },
+  {
+   "id": "competitive-comm-20",
+   "title": "Towards Effective and Interpretable Human-Agent Collaboration in MOBA Games: A Communication Perspective",
+   "authors": "Yiming Gao, Feiyu Liu, Liang Wang et al. (Tencent)",
+   "year": "2023",
+   "venue": "ICLR 2023",
+   "cite_url": "https://arxiv.org/abs/2304.11632v1",
+   "kind": "paper",
+   "what_they_did": "In Honor of Kings (5v5 MOBA), replaced emergent messages with interpretable 'meta-commands': a target location on a 144-cell grid, an event and a time limit, sent through the game's signal system. Trained agents to execute and value commands, plus a selector that chooses which to send or follow. Training used 560 V100 GPUs and 63,000 CPUs for 48 hours.",
+   "key_results": "30 experienced players took part (15 in the top 1%). Human+MCC teams won most: 37% vs 23% for the base agent with general players in 1-human-4-agent teams, and 54% vs 42% with top players. Agents and top humans answered each other's commands about 73-79% of the time, and players preferred MCC teammates.",
+   "relevance": "The best evidence that a fixed, human-legible command vocabulary lets people shape AI teammates in a competitive team game. The protocol idea transfers to 2v2; the compute does not.",
+   "check_status": "corrected",
+   "checker_corrections": "Compute is understated. Training ran in three stages. The command encoder was trained by supervised learning for 26 hours on 8 P40 GPUs. The command-conditioned action network, fine-tuned from the pre-trained WuKong agent, trained for 48 hours on 63,000 CPUs and 560 V100 GPUs. The command selector trained by self-play for 24 hours on 70,000 CPUs and 680 V100 GPUs. All of this comes on top of WuKong's own training. The human-study numbers check out: 30 players, 15 in the top 1%. In 1-human-4-agent teams, MCC teams won 37% vs 23% with general players and 54% vs 42% with high-level players. MCC agents responded to high-level players' commands 73.05% of the time, high-level players responded to MCC's 78.5%, and players preferred MCC teammates. Agent-to-agent communication was disabled in the human tests."
+  }
+ ],
+ "works_added_by_checker": [
+  {
+   "id": "competitive-comm-m1",
+   "title": "Sample Efficient Training in Multi-Agent Adversarial Games with Limited Teammate Communication",
+   "authors": "Hardik Meisheri, Harshad Khadilkar",
+   "year": "2020",
+   "venue": "arXiv preprint (entry for the NeurIPS 2019 Pommerman TeamRadio competition)",
+   "cite_url": "https://arxiv.org/abs/2011.00424",
+   "kind": "paper",
+   "what_they_did": "Built a 2v2 Pommerman TeamRadio agent, where each agent may send two integers from 1 to 8 per step. They seeded the policy by imitation learning, then trained it with PPO, reward shaping and action masking. Instead of learning the radio, they hand-designed it: 50 of the 64 symbols encode coarse positions of self and enemies. They then ablated communication and the belief state over 1,000 games per opponent.",
+   "key_results": "Won 65% against Neoteric, a heuristic agent ranked 4th in the 2019 TeamRadio competition, and about 80% against Simple agents, within about 0.5M training games. Removing the radio moved win rates by at most about 3 points and sometimes raised them (vs Neoteric 65.2 to 67.8; vs Smart Simple no-bomb 73.2 to 70.0). Zeroing the belief state cost about 4-10 points.",
+   "relevance": "The one published 2v2 team-game study that has a teammate radio and ablates it. The thread cites it in Answer 2 yet says no TeamRadio analysis exists. It supports the thread's view that teammate messages add little when shared observations and memory already carry what teammates need.",
+   "check_status": "added_by_checker"
+  },
+  {
+   "id": "competitive-comm-m2",
+   "title": "Mixed Cooperative-Competitive Communication Using Multi-Agent Reinforcement Learning",
+   "authors": "Astrid Vanneste, Wesley Van Wijnsberghe, Simon Vanneste, Kevin Mets, Siegfried Mercelis, Steven Latre, Peter Hellinckx",
+   "year": "2021",
+   "venue": "3PGCIC 2021 (Advances on P2P, Parallel, Grid, Cloud and Internet Computing), LNNS vol. 343, Springer",
+   "cite_url": "https://arxiv.org/abs/2110.15762",
+   "kind": "paper",
+   "what_they_did": "Applied DIAL to an MPE predator-prey game built from simple tag and simple reference. Each of two predators knows only its teammate's target. They compared four settings: no communication (IQL), full observability, private messages, and public messages that the prey team can overhear. The prey could not communicate. Results are from 5 runs.",
+   "key_results": "Private communication nearly matched full observability, with the lowest variance, and clearly beat no communication. When the prey could overhear, average predator reward fell close to the no-communication level, though peak runs stayed well above it.",
+   "relevance": "The closest published analogue of a 2v2 with an eavesdropping opponent: being overheard roughly cancels a learned channel's value. Messages helped only because the task hid information each teammate needed. The thread cites it in its answers but leaves it out of its works and its 'only team-vs-team study' claim.",
+   "check_status": "added_by_checker"
+  },
+  {
+   "id": "competitive-comm-m3",
+   "title": "Secret Collusion among AI Agents: Multi-Agent Deception via Steganography",
+   "authors": "Sumeet Ramesh Motwani, Mikhail Baranchuk, Martin Strohmeier, Vijay Bolina, Philip H.S. Torr, Lewis Hammond, Christian Schroeder de Witt",
+   "year": "2024",
+   "venue": "NeurIPS 2024",
+   "cite_url": "https://arxiv.org/abs/2402.07510",
+   "kind": "paper",
+   "what_they_did": "Formalised secret collusion via steganography among communicating generative-AI agents, drawing on both AI and security work. They analysed the incentives for steganography, proposed mitigations, and built a model-evaluation framework that tests the capabilities covert collusion requires, run across contemporary LLMs.",
+   "key_results": "Current models' steganographic capabilities were limited, but GPT-4 showed a capability jump, which the authors take as a reason to keep monitoring frontier models' steganographic ability. The paper ends with a research agenda for mitigation.",
+   "relevance": "The main 2024 work on covert channels between LLM agents under an overseer. It applies directly if LLM-voiced teammates talk on a channel that opponents or spectators can read. It complements the thread's one paper on steganography under RL pressure (Mathew et al.).",
+   "check_status": "added_by_checker"
+  },
+  {
+   "id": "competitive-comm-m4",
+   "title": "Learning to Discuss Strategically: A Case Study on One Night Ultimate Werewolf",
+   "authors": "Xuanfa Jin, Ziyan Wang, Yali Du, Meng Fang, Haifeng Zhang, Jun Wang",
+   "year": "2024",
+   "venue": "NeurIPS 2024 (per the authors' project page; arXiv v2 Jan 2025)",
+   "cite_url": "https://arxiv.org/abs/2405.19946",
+   "kind": "paper",
+   "what_they_did": "Proved that Perfect Bayesian Equilibria exist in One Night Ultimate Werewolf, with and without discussion. Then built an 'RL-instructed' language agent: an RL-trained discussion policy picks a discrete discussion tactic each turn, and an LLM (Gemini or GPT-4) turns it into an utterance.",
+   "key_results": "Discussion substantially changes players' utilities by shifting their beliefs. In the 3-player game, RL-instructed discussion reduced NashConv more than LLM-only discussion. In 5-player games it won more often for both teams, with larger gains for the Village side. The project page reports the gains holding across Gemini and GPT-4 backends.",
+   "relevance": "A cheap and readable design for agent talk: RL chooses among a small set of tactics and an LLM voices them. It joins the thread's 'fixed legible vocabulary' and 'RL-trained LLM talkers' lessons in a 2024 competitive team game.",
+   "check_status": "added_by_checker"
+  },
+  {
+   "id": "competitive-comm-m5",
+   "title": "Off-Belief Learning",
+   "authors": "Hengyuan Hu, Adam Lerer, Brandon Cui, David Wu, Luis Pineda, Noam Brown, Jakob Foerster",
+   "year": "2021",
+   "venue": "ICML 2021",
+   "cite_url": "https://arxiv.org/abs/2103.04000",
+   "kind": "paper",
+   "what_they_did": "Trains each policy as if past actions came from a fixed policy (uniform random at level 1) and future actions from itself. This rules out arbitrary conventions and yields a unique 'grounded' policy, and levels can be stacked for controlled multi-step reasoning. Evaluated on Hanabi in self-play, in cross-play, and with a bot cloned from human games.",
+   "key_results": "Level-1 OBL learned a convention-free Hanabi policy scoring nearly 21 points in self-play, with cross-play almost as high. Higher levels improved scores. OBL partnered with the human-data clone bot better than prior methods, including other-play. That is a proxy result; the paper ran no live human study.",
+   "relevance": "The stronger successor to other-play for signals that humans must read or join. The thread lists it as unchecked.",
+   "check_status": "added_by_checker"
+  },
+  {
+   "id": "competitive-comm-m6",
+   "title": "Hidden Agenda: a Social Deduction Game with Diverse Learned Equilibria",
+   "authors": "Kavya Kopparapu, Edgar A. Duenez-Guzman, Jayd Matyas, Alexander Sasha Vezhnevets, John P. Agapiou, Kevin R. McKee, Richard Everett, Janusz Marecki, Joel Z. Leibo, Thore Graepel",
+   "year": "2022",
+   "venue": "arXiv preprint (DeepMind)",
+   "cite_url": "https://arxiv.org/abs/2201.01816",
+   "kind": "paper",
+   "what_they_did": "Built a 2D two-team social deduction game, Crewmates against a hidden Impostor, in which suspicion rests on observed behaviour and the only communication is voting. RL agents were co-trained for 1B steps on each of 10 seeds.",
+   "key_results": "Camping, chasing, partnering and co-voting emerged without natural language. Co-training split into three regimes across seeds: Crewmates win by vote (3 of 10), Crewmates win by task (2 of 10), or the Impostor wins by freezing (5 of 10). In each regime, the losing side got too little signal to learn a counter.",
+   "relevance": "A physically situated team game with hidden allegiance, close to a 2v2 brawler with deception. Deduction and coordination arise from actions and votes alone, and different seeds land in different regimes. The thread uses it in a lesson but never lists or links it.",
+   "check_status": "added_by_checker"
+  }
+ ],
+ "answers": [
+  {
+   "question": "1. What does theory (cheap talk, signalling games) predict about communication between opponents in zero-sum versus partially aligned games, and do deep-RL experiments agree?",
+   "answer": "Theory: in Crawford-Sobel, equilibrium messages get coarser as sender and receiver preferences diverge and collapse to babbling past a threshold. In constant-sum or zero-sum games no informative cheap talk survives. Inside a zero-sum team game teammates are aligned, and limiting their communication can cost arbitrarily much (Celli & Gatti). Deep RL mostly agrees. Noukhovitch et al. found information transfer proportional to alignment, negligible at b=120 of 180 and absent at constant-sum. IC3Net's prey learned to stay silent, and Cao's selfish negotiators ignored cheap talk. Caveats: learning rarely converges, continuous channels breed manipulation, and lying pays against listeners that stop learning.",
+   "evidence": "https://www.econometricsociety.org/publications/econometrica/1982/11/01/strategic-information-transmission ; https://arxiv.org/abs/2101.10276 ; https://arxiv.org/abs/1804.03980 ; https://arxiv.org/abs/1812.09755 ; https://arxiv.org/abs/2008.02616 ; https://arxiv.org/abs/1711.06930"
+  },
+  {
+   "question": "2. In team-versus-team games, does an explicit learned teammate channel emerge and help over strong no-communication baselines? Which papers show this, in which games, with what gains?",
+   "answer": "Only weakly, and mostly outside true team-versus-team play. In Liang et al.'s two-team referential game, winning-team test accuracy rose from 45.6% to 78.3%, but the teams were effectively cooperative and variance was high. Vanneste et al. found a private DIAL channel came close to full-observability performance, while a channel the other team could overhear hurt. MAGIC reached 98.5% on GRF 3-vs-2 against the built-in AI, about 10.5% above the next-best communication method. Landmark team-versus-team systems won without any channel, MAPPO is a strong no-communication baseline, and SMAC proved largely solvable open-loop. I found no situated team-versus-team result that beats a strong no-communication baseline.",
+   "evidence": "https://arxiv.org/abs/2003.01848 ; https://arxiv.org/abs/2110.15762 ; https://archive.illc.uva.nl/AAMAS-2021/pdfs/p964.pdf ; https://arxiv.org/abs/2103.01955 ; https://arxiv.org/abs/2212.07489 ; https://arxiv.org/abs/1903.05168 ; https://arxiv.org/abs/1809.07124 ; https://arxiv.org/abs/2011.00424"
+  },
+  {
+   "question": "3. Which work has opponents that can overhear, jam or inject messages, and do teams learn private codes or robust protocols?",
+   "answer": "Eavesdroppers: Abadi & Andersen's Alice and Bob learned keyed encryption, but only 10 of 20 runs resisted retrained Eves. In MADDPG's covert channel, only Alice trained with the centralized critic pushed Eve to chance. Yu, Mu & Goodman found covert codes need extra training or knowledge the eavesdropper lacks, and produce fewer, more polysemous messages. Being overheard hurt the overheard team (Vanneste). Injection: Blumenkamp & Prorok's liar won until listeners adapted. Xue et al.'s learned malicious messages broke state-of-the-art methods. Sun et al.'s certified ensembles need C<(N-1)/2, so they do not cover 2-agent teams. I found no study of opponents jamming a team channel in fighting or team games.",
+   "evidence": "https://arxiv.org/abs/1610.06918 ; https://arxiv.org/abs/1706.02275 ; https://mlanthology.org/iclrw/2022/yu2022iclrw-emergent ; https://arxiv.org/abs/2110.15762 ; https://arxiv.org/abs/2008.02616 ; https://arxiv.org/abs/2108.03803 ; https://arxiv.org/abs/2206.10158 ; https://arxiv.org/abs/2410.03768"
+  },
+  {
+   "question": "4. What is known about learned deception and bluffing, through messages or through actions (feints), and about detecting or resisting it?",
+   "answer": "Deception emerges readily whenever it pays. Through messages: negotiators feigned interest in worthless items (Lewis); CICERO planned betrayals and invented an excuse (Park); a self-interested agent broadcast false coverage (Blumenkamp); LLM Werewolf and Among Us agents falsely claimed roles or fabricated evidence. Through actions: MADDPG teams covered every landmark as a decoy (~94%); sumo sidesteps and kick feints appeared (Bansal); DeepNash bluffed with pieces (84% against Gravon experts); adversarial postures broke self-play victims (Gleave). Counters: listener re-training, sanctions (over 99.7% of contracts kept), CFR-based deduction (DeepRole), activation probes (AUROC 0.94-0.99), intention-hiding regularizers (Strouse). Engineered boxing feints roughly halved exploitability.",
+   "evidence": "https://arxiv.org/abs/1706.05125 ; https://pmc.ncbi.nlm.nih.gov/articles/PMC11117051/ ; https://arxiv.org/abs/2008.02616 ; https://arxiv.org/html/2310.18940v4 ; https://arxiv.org/html/2502.06060v1 ; https://arxiv.org/abs/1706.02275 ; https://arxiv.org/abs/1710.03748 ; https://arxiv.org/abs/2206.15378 ; https://arxiv.org/abs/1905.10615 ; https://deepmind.google/discover/blog/ai-for-the-board-game-diplomacy/ ; https://arxiv.org/abs/1906.02330 ; https://arxiv.org/html/2504.04072v3 ; https://arxiv.org/abs/1808.02093 ; https://arxiv.org/html/2403.07932v2 ; https://neurips.cc/virtual/2024/poster/96274"
+  },
+  {
+   "question": "5. What did the landmark team-competitive systems (OpenAI Five, Capture the Flag FTW, AlphaStar, hide-and-seek, 2v2 simulated soccer) do about communication (explicit channel, shared observations, or none), and what coordination emerged anyway?",
+   "answer": "None used a learned message channel. OpenAI Five: five replicas of one network with nearly identical, team-shared observations, no message actions, and a 'team spirit' reward blend. CTF FTW: independent pixel agents with no out-of-game channel, yet base defence, camping and teammate following emerged, and humans rated them more collaborative than humans. AlphaStar: one network per race controls every unit. Hide-and-seek: move, grab and lock actions only, team reward, shared policy and an omniscient critic; shelters and tool use emerged. 2v2 soccer: agents observe teammates, and long passes emerged after billions of steps.",
+   "evidence": "https://arxiv.org/abs/1912.06680 ; https://arxiv.org/abs/1807.01281 ; https://deepmind.google/discover/blog/capture-the-flag-the-emergence-of-complex-cooperative-agents/ ; https://deepmind.google/discover/blog/alphastar-grandmaster-level-in-starcraft-ii-using-multi-agent-reinforcement-learning/ ; https://arxiv.org/abs/1909.07528 ; https://arxiv.org/abs/1902.07151"
+  },
+  {
+   "question": "6. What do negotiation and hidden-role games (Diplomacy, Hanabi-style conventions, Avalon, Werewolf) teach for a game where human players watch or shape agents talking?",
+   "answer": "(1) Ground talk in the agent's real plan (CICERO) or a fixed legible vocabulary; Honor of Kings meta-commands raised human+agent win rates (37% vs 23%). (2) Self-play conventions are arbitrary (Hanabi cross-play falls from 23.97 to 2.52); other-play raised human scores from 9.15 to 15.75. (3) Co-trained talkers drift from English, so freeze one side or KL-anchor. (4) Humans spot bots (F-score 0.81) and read transactional talk as lies; CICERO won by strategy, not talk. (5) Honesty needs sanctions. (6) Silent bots can still excel (DeepRole). (7) Betrayal is watchable: an LLM Diplomacy stream drew up to 50,000 live viewers.",
+   "evidence": "https://ai.meta.com/research/cicero/ ; https://arxiv.org/abs/2406.04643 ; https://arxiv.org/abs/2304.11632v1 ; https://proceedings.mlr.press/v119/hu20a.html ; https://arxiv.org/abs/1706.05125 ; https://arxiv.org/html/2502.06060v1 ; https://deepmind.google/discover/blog/ai-for-the-board-game-diplomacy/ ; https://arxiv.org/abs/1906.02330 ; https://arxiv.org/html/2310.18940v4 ; https://every.to/p/how-we-made-ai-diplomacy-work ; https://arxiv.org/abs/2201.07452"
+  },
+  {
+   "question": "7. Which open problems and under-explored setups in this intersection could a small project realistically explore?",
+   "answer": "Feasible and under-explored:\n(a) a 1v1 fighter with a free taunt channel, testing whether any informative signalling survives in zero-sum play when motion already signals;\n(b) 2v2 with opponents who overhear, measuring covertness, with team-private context acting as the 'key';\n(c) opponents injecting messages into a two-agent team, where ensemble certificates fail;\n(d) emergent versus engineered feints, with penalties on intention leakage;\n(e) human-legible command sets, and tests of whether spectators can read bluffs;\n(f) exploiter leagues against champions;\n(g) honest metrics (both agents benefit; causal influence).\nMPE-scale 2D simulations make these single-GPU projects.",
+   "evidence": "https://arxiv.org/abs/2101.10276 ; https://mlanthology.org/iclrw/2022/yu2022iclrw-emergent ; https://arxiv.org/abs/2206.10158 ; https://arxiv.org/html/2403.07932v2 ; https://arxiv.org/abs/1808.02093 ; https://arxiv.org/abs/1905.10615 ; https://arxiv.org/abs/2304.11632v1 ; https://arxiv.org/abs/1903.05168 ; https://arxiv.org/abs/1706.02275"
+  }
+ ],
+ "lessons": [
+  "Benchmark any teammate channel against a strong no-communication, population-trained baseline, and run an ablation that tests whether listeners actually use the messages. Messages that merely correlate with actions are not communication (Lowe et al. 2019).",
+  "Expect babbling between opponents in zero-sum 1v1. Informative talk needs some shared interest, such as truces, side bets or team bonuses. Continuous channels invite manipulation by whoever reads them, while discrete tokens bias towards fair communication (Noukhovitch et al.).",
+  "Lies and injected messages win only against frozen listeners. Keep training listeners (alternating or league training) whenever opponents can speak on a channel your agents read (Blumenkamp & Prorok).",
+  "Centralized critics were decisive for learning deception and keyed covert codes in particle worlds; decentralized learners oscillated (MADDPG). Hide-and-seek used an omniscient critic too.",
+  "Self-play champions are cheaply exploitable: adversarial policies needed under 3% of the victims' training. Budget for exploiter agents, and evaluate with Nash averaging or exploiters rather than Elo, because team rankings are non-transitive.",
+  "If humans will read agent talk: ground it in plans or a fixed vocabulary, anchor the language with a KL penalty or a frozen partner, and avoid raw self-play conventions, which are arbitrary and collapse with new partners.",
+  "Honesty among temporary allies needs sanctions or reputation; betrayal is the default when it pays (Kramar et al.; CICERO).",
+  "Scale reality: signalling games and particle worlds run on a laptop or one GPU. RL-trained 1.5B talkers fit one 48GB GPU in 48 hours. Landmark team games used hundreds to thousands of GPUs, or tens of billions of steps.",
+  "Team-spirit annealing, from individual to team reward, is a cheap trick for 2v2 credit assignment (OpenAI Five).",
+  "Competitive co-training lands in different basins across seeds; Hidden Agenda found three outcomes across 10 seeds. Run several seeds, and expect a dominant strategy to starve the losing side of learning signal.",
+  "Several frozen-partner and many-sender assumptions in this literature break at 2v2 scale; check every method's team-size assumptions before adopting it."
+ ],
+ "open_problems": [
+  "There is no standard physically situated team-versus-team benchmark with an explicit channel and learned opponents. Pommerman has a radio variant (two words from a vocabulary of eight per turn), but I found no analysis of what its competitors learned.",
+  "Can informative cheap talk survive in situated zero-sum games where actions also leak information? The theory and the controlled RL tests cover static sender-receiver games only.",
+  "Private codes in small teams facing an eavesdropper without pre-shared keys, and the tension between being covert to opponents and legible to human spectators.",
+  "Robustness to injected or jammed messages for teams of two, where majority-vote and ablation-based certificates do not apply.",
+  "Measuring deception and feints in non-LLM RL agents (belief-based metrics, intention leakage), telling feints from noise, and learning feints rather than hand-engineering them.",
+  "How human spectators perceive and predict from agent signals, and how to design signals that are legible to watchers but not to opponents.",
+  "Non-convergence and equilibrium selection in competitive communication: chaotic dynamics and basins of attraction that depend on the seed.",
+  "Language drift and steganography under optimization pressure when humans or overseers monitor the channel; paraphrasing and passive oversight are only partly effective.",
+  "Shaping emergent protocols with human input at a cost a solo developer can afford: MCC needed hundreds of V100s."
+ ],
+ "recent_developments": "Over roughly the last two years (late 2024 to November 2026), work shifted from emergent token channels in deep MARL to LLM agents that talk in natural language in hidden-role and negotiation games, trained with RL or wrapped by an RL policy:\n- RL policies choosing among LLM-generated actions in Werewolf (ICML 2024, a 160-person human study).\n- RL-trained listening and speaking for an Among Us-like 2D game, one A40 in 48 hours (AAMAS 2025).\n- An Among Us deception sandbox with activation probes (NeurIPS 2025).\n- A human study showing CICERO wins through strategy, not persuasion (ACL 2024).\n- A livestreamed LLM Diplomacy league (Every.to, 2025), reported to reach up to 50,000 live viewers.\n\nCovert-channel concerns grew:\n- Steganographic collusion emerging under RL pressure, which paraphrasing and oversight only partly mitigate (IJCNLP-AACL 2025).\n- Vision-language agents developing protocols that humans struggle to interpret (Carmeli et al., arXiv Jan 2026).\n- Covert signals carried in actions among LLM agents (Buscemi et al., arXiv 2026).\n- A preliminary single-author MARL preprint on detecting steganography (arXiv 2603.15655, Mar 2026).\n\nFeints were formalised for boxing-style MARL (NeurIPS 2024, with engineered templates). A Nov 2025 survey on robust MARL communication covers message perturbations, delay and bandwidth, but not eavesdropping.\n\nSearched for but not found: 2024-2026 deep-RL work with learned teammate channels in 2v2 physics fighters or sumo, studies of opponents jamming team channels, and published analyses of Pommerman TeamRadio entries. My web-search budget ran out mid-task, before I could check 2024-2026 message-attack papers, Werewolf Arena or AvalonBench, and Hanabi follow-ups such as off-belief learning. Gaps there may be gaps in my searching, not in the field.",
+ "uncertain": [
+  "MADDPG's venue (NIPS 2017) is the standard citation, but the arXiv page I opened shows no venue.",
+  "Liang et al. 2020 accuracy figures were parsed from a garbled PDF table; the assignment of numbers to columns was inferred from the table's structure.",
+  "Cao et al. 2018 reported that cheap talk gave selfish negotiators fair splits. Noukhovitch et al. could not reproduce this after weeks of work with the original authors. Which result holds is unresolved.",
+  "IC3Net's 'prey learns silence' result shares parameters between predators and prey (the Noukhovitch et al. critique), so it is weak evidence about competitive talk.",
+  "Kramar et al. details come from DeepMind's official blog; the Nature and PMC full texts were blocked.",
+  "CICERO facts (40 games, more than double the human average, top 10%) come from Meta's project page. The Science article returned 403, so its exact title was not verified and the entry is titled from the project page.",
+  "OpenAI Five: the paper describes shared-observation replicas with no message actions. The OpenAI blog that reportedly states there is no explicit communication channel returned 403.",
+  "Pommerman 2019 TeamRadio winners were seen only in a search summary citing Wikipedia, and their methods were not verified. Meisheri & Khadilkar's entry used a hand-designed protocol.",
+  "Vanneste et al. 2021: the environment is not named in the abstract, and the venue is inferred from a Springer DOI only.",
+  "Venues for SMACv2, Hidden Agenda and Celli & Gatti were not confirmed on the pages I opened (arXiv only).",
+  "Sarkar et al.: the exact form of the 'speaking' RL reward was not verified.",
+  "AI Diplomacy (Every.to): game counts and outcomes are unverified; the viewer figure comes from the article's subtitle.",
+  "arXiv 2603.15655 (detecting steganography in MARL) is a preliminary single-author preprint.",
+  "Lewis et al.'s venue (EMNLP 2017) is inferred from the paper's acknowledgements.",
+  "MAGIC's '10.5% improvement' on GRF may be relative or absolute; the paper's wording is ambiguous.",
+  "The web search budget was exhausted mid-task, so 2024-2026 coverage may be incomplete."
+ ],
+ "checker_claim_issues": [
+  {
+   "claim": "Engineered boxing feints roughly halved exploitability. (Answer 4)",
+   "problem": "In Liu & Peng (NeurIPS 2024), the exploitability figures (about 4.9e-2 with feints vs 9.7e-2 without) come from a separate 'diversity gain' experiment in 'AlphaStar games'. They are computed with the authors' own reward model and read as a diversity measure. The boxing experiments (an MPE-based 2- and 6-player game) report only reward gains, and those pit a feint-enabled player against opponents without feint templates.",
+   "fix": "In Liu & Peng's MPE-based boxing game, a player given template-generated feints out-earned opponents without them across four MARL algorithms. A separate StarCraft experiment reported roughly halved exploitability, used as a diversity metric. Whether feints still pay against opponents who can also feint was not tested."
+  },
+  {
+   "claim": "Lies and injected messages win only against frozen listeners (Lesson 3); listeners that keep training neutralize the lies (Summary).",
+   "problem": "Blumenkamp & Prorok ran a single alternation: the liar trained against a frozen team, then the team retrained against the now-fixed liar. Continual co-adaptation was never tested. Other listed works show deception surviving against learning listeners. Sarkar et al.'s adversarially trained impostors still fooled crewmates, whose win rate converged to 0.51-0.56. Noukhovitch et al.'s continuous-channel exploitation emerged with both agents learning.",
+   "fix": "A liar trained against frozen listeners gained 112-229%, and listeners retrained against that fixed liar recovered. Keep listeners training and test against fresh exploiters, but do not expect co-training alone to eliminate deception."
+  },
+  {
+   "claim": "Continuous channels invite manipulation by whoever reads them, while discrete tokens bias towards fair communication (Lesson 2; Summary; Answer 1).",
+   "problem": "Noukhovitch et al. present this as a property of their particular continuous model, a Gaussian with REINFORCE-learned variance. Their footnote 3 and supplementary C report a log-variance continuous variant that learned strong non-manipulative communication. Some discrete runs at b=120-150 were also manipulative.",
+   "fix": "In Noukhovitch et al.'s setup, a Gaussian message with learned variance let receivers exploit senders, while discrete tokens were fairer. The effect depends on how the channel is parameterized. Whatever the channel type, check that both sides beat their no-communication losses."
+  },
+  {
+   "claim": "Centralized critics were decisive for learning deception and keyed covert codes in particle worlds; decentralized learners oscillated (Lesson 4; Work 3 relevance).",
+   "problem": "MADDPG's own tables show partial success without a centralized critic: DDPG teams beat DDPG adversaries by 36.1 points at N=2, and DDPG Bob beat DDPG Eve by 25.1 points. Abadi & Andersen learned keyed encryption by end-to-end adversarial training with no critic at all (10 of 20 runs robust). The evidence is one paper with 10 seeds per task.",
+   "fix": "In MADDPG's particle tasks, a centralized critic markedly improved deception (94% vs 69-75% agent success) and covert-channel margins (52.4 vs 25.1 points). It is worth using, but it was not shown to be necessary."
+  },
+  {
+   "claim": "Expect people to spot bots and to read transactional talk as lies (Summary); Humans spot bots (F-score 0.81) (Answer 6); Human watchers detect bot talk (Work 13 relevance).",
+   "problem": "In Wongkamjan et al., players were told before play that a bot was present and were asked to guess which power it was. In Meta's anonymous deployment, CICERO played 40 games against 82 people and no in-game message suggested anyone thought it was an AI. Humans perceived 14.4% of Cicero's messages as lies, yet correctly identified only 5 real lies (0.2%), and Cicero broke commitments less often than humans. The link between transactional style and perceived lying is the thread's inference; the paper does not test it.",
+   "fix": "When told a bot is present, players identify it well (F about 0.81 by game end) and suspect its messages of lying twice as often as humans' messages, although it broke commitments less often than humans did. Unannounced, CICERO went undetected for 40 games. Test spectator perception directly."
+  },
+  {
+   "claim": "Self-play conventions are arbitrary (Hanabi cross-play falls from 23.97 to 2.52) (Answer 6).",
+   "problem": "2.52 is the mean cross-play among 12 SAD agents that differ in architecture as well as seed. The released state-of-the-art self-play bot used in the human study scored 20.99 in cross-play with seed-only variants. The human comparison is 20 club players, each playing one game per bot.",
+   "fix": "SAD agents of varied architectures scored 2.52 in cross-play against about 24 in self-play; seed-only variants of the released bot scored 20.99. With 20 club players, the other-play bot averaged 15.75 vs 9.15 and won 15 of 20 paired comparisons."
+  },
+  {
+   "claim": "SMAC even turned out to be largely solvable by open-loop policies (Summary); SMAC proved largely solvable open-loop (Answer 2).",
+   "problem": "SMACv2 reports that open-loop policies conditioned only on the timestep reach non-trivial win rates on many SMAC maps and match closed-loop policies on some easy ones. Overall, though, they perform 'significantly worse' than closed-loop policies and fail completely on four maps.",
+   "fix": "SMACv2 showed that open-loop, timestep-only policies reach non-trivial and sometimes closed-loop-level win rates on many SMAC maps. SMAC results therefore say little about whether communication, or even observation, is needed."
+  },
+  {
+   "claim": "I found no physically situated team-versus-team result where learned chatter beats a strong no-communication baseline (Summary/Answer 2); Liang et al. is the only direct team-versus-team study (Work 4); no published analyses of Pommerman TeamRadio entries were found (Recent developments).",
+   "problem": "The thread cites two directly relevant works without reporting their results. Vanneste et al. (arXiv 2110.15762) is a team-vs-team particle-world study in which private learned DIAL messages matched full observability and beat no-communication, but only because each predator's target was known only to its teammate. Meisheri & Khadilkar (arXiv 2011.00424), cited in Answer 2, is a published 2019 TeamRadio entry. Removing its hand-designed radio changed win rates by at most about 3 points, sometimes upward.",
+   "fix": "Learned team channels beat no-communication baselines where the task hides information a teammate needs (the MADDPG covert channel; Vanneste's hidden targets). In the one published 2v2 TeamRadio entry, ablating the hand-designed radio changed win rates by 3 points or less. If messages should matter in your 2v2, give each teammate private information the other needs."
+  },
+  {
+   "claim": "In constant-sum or zero-sum games no informative cheap talk survives (Answer 1); Expect babbling between opponents in zero-sum 1v1 (Lesson 2).",
+   "problem": "This is an equilibrium result for costless, unverifiable messages. Noukhovitch et al. themselves note that Wagner (2012, British Journal for the Philosophy of Science) proved non-convergent dynamics can sustain partial information transfer even in a zero-sum signalling game, and their own agents generally never converged. The result also does not cover costly or committing action signals such as wind-ups and feints, which follow signalling-game logic rather than cheap talk.",
+   "fix": "Expect costless taunts between zero-sum opponents to be uninformative at equilibrium, as Noukhovitch et al. found at 180 degrees. Non-converged learners can still leak partial information, and costly action signals are not covered by the cheap-talk result."
+  },
+  {
+   "claim": "Self-play champions are cheaply exploitable: adversarial policies needed under 3% of the victims' training (Lesson 5; Work 6 relevance).",
+   "problem": "Gleave et al. report that the attack 'performs poorly in the low-dimensional Sumo Ants environment' and grows stronger with observation dimensionality. In Sumo Humans, it convincingly beat only one of three victims. These are the two results closest to a sumo game.",
+   "fix": "Add the caveat: vulnerability grew with observation dimensionality; the attack largely failed in Sumo Ants and convincingly beat only 1 of 3 Sumo Humans victims. A low-dimensional 2D fighter may be less exposed, but it should still be tested with exploiters."
+  },
+  {
+   "claim": "Counters: ... intention-hiding regularizers (Strouse) (Answer 4).",
+   "problem": "Strouse et al.'s hiding regularizer makes an agent conceal its own goal from an observer. That produces opacity; it is not a defence against an opponent's deception. The sharing variant helps allies.",
+   "fix": "Move Strouse et al. to 'tools for creating or suppressing tells'. The counters list is listener retraining, sanctions, belief inference and activation probes."
+  },
+  {
+   "claim": "AlphaStar is listed among the landmark team-versus-team systems that coordinated without a learned channel (Summary; Answer 5).",
+   "problem": "AlphaStar plays 1v1 StarCraft II, and one network controls all of a player's units. There are no teammates, so the question of a teammate channel does not arise.",
+   "fix": "Drop AlphaStar from the team-vs-team list, or label it single-agent multi-unit control. TiZero (AAMAS 2023: 11v11 Google Research Football self-play with no channel) is a genuine team-vs-team example."
+  },
+  {
+   "claim": "Team-spirit annealing, from individual to team reward, is a cheap trick for 2v2 credit assignment (OpenAI Five) (Lesson 9).",
+   "problem": "The evidence is one 5v5 Dota system with heavy reward shaping. Its Appendix O ablation shows team spirit 0 best only very early (TrueSkill under 125) and about 0.5 best at medium skill. Nothing was tested at 2v2.",
+   "fix": "Frame it as a hypothesis to test. OpenAI Five found that low team spirit reduced early gradient variance and annealed it upward; this is untested for 2v2."
+  },
+  {
+   "claim": "Covert signalling needs knowledge the eavesdropper lacks (Summary); covert codes need extra training or knowledge the eavesdropper lacks (Answer 3).",
+   "problem": "Yu, Mu & Goodman say covert signalling emerged 'when given access to additional training time or shared knowledge over the adversary'. Either condition was enough, and both are reported as conditions under which it emerged, not requirements. The summary narrows this to needing knowledge.",
+   "fix": "Covert signalling emerged when the speaker-listener pair had extra training time or shared knowledge the adversary lacked, and it produced fewer, more polysemous messages (ICLR 2022 EmeCom workshop)."
+  },
+  {
+   "claim": "Carmeli et al. (arXiv, Jan 2026) on vision-language protocols humans struggle to interpret; Buscemi et al. (arXiv 2026) on covert signals in actions; and a Nov 2025 survey on robust MARL communication (Recent developments).",
+   "problem": "None of these has an arXiv ID or URL. My web-search budget was exhausted, and I would not guess IDs, so I could not verify any of them. The 2026 part of the recent-developments section rests largely on these uncited items.",
+   "fix": "Add arXiv IDs and check each item, or remove them. Until then, treat all three as unverified."
+  },
+  {
+   "claim": "An LLM Diplomacy stream drew up to 50,000 live viewers (Answer 6; Recent developments).",
+   "problem": "The source is the organiser's own post (Every, 25 June 2025, by Alex Duffy), which says 'something 50,000 people watched live on Twitch'. The figure is self-reported, and the post does not say it was peak concurrent viewership.",
+   "fix": "The organisers report that about 50,000 people watched the AI Diplomacy stream live on Twitch (self-reported)."
+  },
+  {
+   "claim": "Direct evidence that feints and baiting emerge from plain self-play in sumo-style ring-out (Work 5 relevance); sumo sidesteps and kick feints (Summary).",
+   "problem": "Bansal et al. describe these qualitatively, from videos of particular runs ('In a different run...'), and say only that the opponent 'tried to fool' its rival. Training used annealed dense exploration rewards and opponent sampling, and nothing was quantified.",
+   "fix": "Anecdotal video evidence that sidesteps and jinks can emerge from self-play with a dense-reward curriculum. How often they occurred and how much they paid off was not measured."
+  },
+  {
+   "claim": "Honesty among temporary allies needs sanctions or reputation; betrayal is the default when it pays (Lesson 7).",
+   "problem": "Kramar et al. show deviation pays against naive negotiators. But Learned Deviators facing sanctioners honoured 99.7-99.8% of contracts. CICERO broke commitments in 0.76% of its messages to humans, less often than humans did (Wongkamjan et al.). Calling betrayal 'the default' overstates the evidence.",
+   "fix": "Agents break non-binding deals when it pays and goes unpunished. Facing sanctioning partners, a learned deviator kept more than 99.7% of its contracts and defected only late in the game, when the victim's ability to retaliate was low."
+  },
+  {
+   "claim": "The closest template to a 2v2 physics brawl (Work 8 relevance).",
+   "problem": "Liu et al. disabled contacts between players, so the agents never touched each other. It is a template for 2v2 coordination, not for contact fighting.",
+   "fix": "Note that player-player contact was disabled. For contact fighting, Bansal et al.'s Sumo is the nearest physics template."
+  }
+ ],
+ "checker_overall": "Bibliographic details and numbers are largely reliable: 16 of 20 works check out against primary sources. The 4 corrections are a blog page cited in place of the Nature Communications paper, a project page in place of the Science paper, understated Honor of Kings compute, and missing caveats on Gleave et al. (the attack largely failed in low-dimensional Sumo Ants). The weakest part is the synthesis: several lessons generalize single studies too far (lies beat only frozen listeners, centralized critics were decisive, continuous channels invite manipulation, people spot bots), one claim is wrong (the feint paper's halved exploitability comes from a StarCraft experiment, not boxing), and the thread cites the one 2v2 TeamRadio ablation while saying it found none. My web-search budget ran out early, so I checked by fetching known primary-source URLs directly, and I could not verify the uncited 2026 items (Carmeli, Buscemi, the Nov 2025 survey) or the ICLR record for Sun et al., which is behind a bot check."
+}

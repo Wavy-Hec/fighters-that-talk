@@ -1,0 +1,509 @@
+{
+ "thread_key": "fighting-games",
+ "thread_title": "Reinforcement learning for fighting games and 1v1 real-time duels",
+ "summary": "Fighting games and 1v1 duels are among the few real-time genres where RL agents have beaten professionals. Those wins usually came under conditions that favour the machine, used large compute, and generalised poorly. Three classic results anchor the thread. Firoiu et al.'s Melee agent (2017) beat ten ranked players using self-play actor-critic on RAM features. But it reacted in 33 ms, knew one character on one stage, and self-destructed when a human simply crouched at the ledge. NCSOFT's Blade & Soul agents (2019) won 62% against pros under a 230 ms delay, using LSTM ACER and a three-style self-play curriculum shaped by time, distance and HP-ratio rewards. Tencent's Honor of Kings 1v1 agent (2020) beat five pros and won 99.81% of 2,100 public games, on 600k CPU cores and 1,064 GPUs.\n\nThe strongest fighting-game agents today are community projects. Phillip II (slippi-ai) imitates Slippi replays, then improves by self-play RL while acting with 18+ frames of delay. It reportedly beat Moky 10-3 and lost 3-5 to Zain. An imitation-only Melee model (HAL, 2026) reached the top ~1% of the human ladder after 16 B200-hours, yet won only 25% against RL-refined Phillip. So RL on top of imitation still matters.\n\nReaction time is the main fairness and design setting. Action delay sharply degrades standard deep RL, and learned forward models recover part of the loss. Zero delay yields degenerate, purely reactive play (FootsiesGym, 2026). Exploitability is the main unsolved problem. In FightLadder (ICML 2024), trained PPO exploiters beat every self-play, PSRO and league agent, and humans won with a defensive crouch plus timed low kicks. Kneeling or collapsing adversaries beat self-play sumo humanoids. Generalisation across characters and opponents fails unless trained for explicitly (Honor of Kings Arena). Naruto Mobile's league-trained Shukai is the exception: trained on 13% of 400+ characters, it has been deployed for over a year, with difficulty set by delay and action-execution probability.\n\nDocumented degenerate behaviours include move spam, passivity, self-destructs, and open-loop 'macros' against deterministic CPUs. Fixes that worked:\n- opponent pools sampled from history, ensembles and leagues\n- mixing CPU and self-play opponents\n- dense rewards and curricula that are annealed away\n- action masks\n- style rewards\n\nCommercial ghosts (Killer Instinct, Tekken 8, SF6 V-Rival, amiibo) clone player behaviour rather than maximise winning; Tekken 8 now lets players command and rate their ghosts. LLMs entered in 2024-2026 (LLM Colosseum, latency studies, a 7B-or-smaller LLM track at DareFightingICE 2026), but latency limits them to coarse control. DareFightingICE, stable-retro, slippi-ai and FootsiesGym are maintained; DIAMBRA Arena and FightLadder have been dormant since mid-2024. I found no fighting-game work on teammates communicating.",
+ "works": [
+  {
+   "id": "fighting-games-1",
+   "title": "Beating the World's Best at Super Smash Bros. Melee with Deep Reinforcement Learning",
+   "authors": "Vlad Firoiu, William F. Whitney, Joshua B. Tenenbaum",
+   "year": "2017",
+   "venue": "arXiv preprint",
+   "cite_url": "https://arxiv.org/abs/1702.06230",
+   "kind": "paper",
+   "what_they_did": "Trained Melee agents on RAM features (positions, velocities, action states; no projectiles) with 54 discrete actions at 30 Hz, comparing n-step Q-learning with actor-critic using TRPO-style steps. Self-play against past copies used 50+ parallel Dolphin emulators (1-2x real time on servers) feeding a GPU trainer. Started with a Captain Falcon ditto on Battlefield, later a six-character population.",
+   "key_results": "After ~2 weeks of self-play it beat ten ranked players at two tournaments (e.g. S2J: 4 kills, 2 deaths). Q-learning failed in self-play but learned to bait the CPU into suicides. A human crouching at the ledge made the agent stop attacking and self-destruct. Multi-character networks failed; transfer cut per-character training from 26-53 h to 0-13 h. Reactions were 33 ms.",
+   "relevance": "A template for a structured-state self-play fighter, and a warning. Superhuman reactions inflate results, and single-matchup training breaks on unseen behaviour. A population of character networks removed degenerate counter-strategies.",
+   "check_status": "confirmed",
+   "checker_corrections": "Minor only. The arXiv metadata title is 'Beating the World's Best at Super Smash Bros. with Deep Reinforcement Learning'; the PDF title adds 'Melee'. The off-diagonal transfer times in Table 2 are 2-13 h; the 0 h entries are a character transferred to itself. Everything else matches the PDF (v3): 54 actions at 30 Hz, RAM features with no projectiles, 50+ emulators running at 1-2x real time on servers, one week of self-play plus one more week, Table 1 (e.g. S2J 4 kills / 2 deaths), the ledge-crouch self-destruct, failed multi-character nets, 26-53 h from scratch, 2-frame (33 ms) reactions, and 'fairly strong' agents at delay 2 or 4 that drop off sharply at 6-10 frames."
+  },
+  {
+   "id": "fighting-games-2",
+   "title": "slippi-ai (Phillip II): imitation learning from Slippi replays followed by self-play RL",
+   "authors": "Vlad Firoiu",
+   "year": "2020-2026",
+   "venue": "GitHub (MIT); match results via https://manifold.markets/NBAP/will-a-human-player-defeat-the-ssbm",
+   "cite_url": "https://github.com/vladfi1/slippi-ai",
+   "kind": "open-source-project",
+   "what_they_did": "Successor to Phillip: behaviour cloning on large anonymised Slippi ranked-replay collections, then self-play RL with one or two learning agents. The JAX stack adds Q-learning and two-player Nash Q-learning variants. Agents act with 18+ frames of delay and are trained per matchup (e.g. fox_d18_ditto_v3). Playable via netplay, Twitch or a Windows app. Imitation takes days to a week on a 3080Ti.",
+   "key_results": "README: the imitation policy 'makes a lot of mistakes'; RL gives 'much stronger agents' with their own style. Recorded sets exist vs Zain, Amsa+Cody, Moky and Aklo. A prediction-market page reports Phillip beat Moky 10-3 (Fox ditto, first to 10), lost 3-5 to Zain, and was not beaten by a human in a Bo5 during 2025. Repo active Nov 2026.",
+   "relevance": "The closest blueprint for the developer: imitate human play, then self-play RL under human-like delay. This yields top-player-strength, human-styled agents. Needing one model per matchup shows generalisation is still unsolved.",
+   "check_status": "confirmed",
+   "checker_corrections": "Sources checked: the README, the repo tree, commits and the Manifold page. The README says MIT licence, 'makes a lot of mistakes', 'much stronger agents that have their own style of play', 18+ frame delay, and 'a few days to a week' on a 3080Ti. The repo has JAX q/ and nash/ learners (TF versions also exist). The last main commit is 20 Oct 2026 and the last push 4 Nov 2026. The market reports Moky 10-3 (FT10, Fox ditto), Zain 5-3 (FT5) and resolved NO. Notes: (1) newer released models use 21 frames, e.g. falco_d21_ditto_v6.1. (2) The README links two separate Zain first-to-5 sets ('...again'), but only one result is reported. (3) Market comments cite an unverified claim by Cody Schwab of a reliable exploit (Marth wavedash forward-smash vs lasers) and a game 4-stocked by a Kirby player, for which no agent exists. (4) The README credits Enzyme's 'Doubles Phillip' (2v2) and a decomp-based simulator faster than Dolphin. (5) The relevance line's 'human-styled agents' contradicts the README's 'their own style of play'."
+  },
+  {
+   "id": "fighting-games-3",
+   "title": "Creating Pro-Level AI for a Real-Time Fighting Game Using Deep Reinforcement Learning",
+   "authors": "Inseok Oh, Seungeun Rho, Sangbin Moon, Seongho Son, Hyoil Lee, Jinyun Chung (NCSOFT)",
+   "year": "2019",
+   "venue": "arXiv preprint",
+   "cite_url": "https://arxiv.org/abs/1904.03821",
+   "kind": "paper",
+   "what_they_did": "1v1 Blade & Soul arena (3D) using an LSTM off-policy actor-critic (ACER) with skill-availability masks. About 144 joint actions (44 skills + no-op, 9 moves, 2 targeting modes) every 0.1 s from human-visible state. Self-play curriculum of aggressive, balanced and defensive agents, shaped by time, HP-ratio and distance penalties, sharing one opponent pool. Passive no-ops dropped; moves held 1 s. 3 learners x 100 simulators, 2 weeks.",
+   "key_results": "With a 230 ms imposed delay it won 62% (21-13) against pros: aggressive 11-1, balanced 5-7, defensive 5-5. It won 3 of 7 at the 2018 World Championship blind match. The shared style pool raised win rate against unseen styles from 64.4% to 73.6%. Skipping passive no-ops halved the steps needed to reach 90% vs the built-in AI. Pros said the aggressive agent never let them rest.",
+   "relevance": "Reusable recipe: a few reward terms set fighting style, a shared multi-style pool adds robustness, action repeat aids movement, and a human-reaction delay keeps matches fair. Relentless aggression beat humans for non-skill reasons.",
+   "check_status": "confirmed",
+   "checker_corrections": "Minor: 144 is the paper's rough estimate, 8 (average available skills) x 9 (moves) x 2 (targeting); there are 45 skills including no-op. The 62% (21-13) pools a pre-test against two world champions (18-9) with the 2018 World Championship blind match (3-4, 43%). Everything else matches: ACER with LSTM, skill masks, 0.1 s steps, the time/HP-ratio/distance reward weights, 3 learners x 100 simulators for 2 weeks, 230 ms average delay, the shared pool raising win rate from 64.4% to 73.6%, half the steps to reach 90%, and pros saying the aggressive agent allowed no breaks."
+  },
+  {
+   "id": "fighting-games-4",
+   "title": "Mastering Complex Control in MOBA Games with Deep Reinforcement Learning",
+   "authors": "Deheng Ye, Zhao Liu, Mingfei Sun, Bei Shi, Peilin Zhao, Hao Wu, et al. (Tencent)",
+   "year": "2020",
+   "venue": "AAAI 2020",
+   "cite_url": "https://arxiv.org/abs/1912.09729",
+   "kind": "paper",
+   "what_they_did": "Honor of Kings 1v1 agent 'Tencent Solo': actor-critic with LSTM, target attention, action masks and decoupled multi-label action heads. Trained with dual-clip PPO by mirrored self-play on 1,600 vector features plus 2 image channels, acting every 133 ms. 600k CPU cores and 1,064 GPUs overall; per hero 48 P40s and 18k cores, about 500 human-years of play per day.",
+   "key_results": "Beat five top pros in Bo5 on their specialist heroes (four 3-0, one 3-1). Won 2,096 of 2,100 public matches at ChinaJoy 2019 (99.81%). Elo progress: beat the behaviour-tree AI after ~6 h, top-1% human level after ~30 h, pro-comparable after ~70 h. Full rollouts beat partial ones; random start frames sped training 15% but weakened agents.",
+   "relevance": "Upper bound on compute for a 1v1 real-time duel. Masking, decoupled action heads and dual-clip PPO are directly usable, and a ~133 ms decision interval is a defensible human-parity setting.",
+   "check_status": "confirmed",
+   "checker_corrections": "Accurate (AAAI 2020). One clarification: 600,000 CPU cores and 1,064 GPUs (a P40/V100 mix) are the whole framework, which ran parallel experiments. One hero was trained on 48 P40s and 18,000 cores, at about 80k samples/s per GPU. Also verified: five pros at four 3:0 and one 3:1, 2,096 of 2,100 at ChinaJoy 2019, about 6/30/70 h milestones, the 133 ms decision interval, and RIF converging 15% faster but weaker."
+  },
+  {
+   "id": "fighting-games-5",
+   "title": "At Human Speed: Deep Reinforcement Learning with Action Delay",
+   "authors": "Vlad Firoiu, Tina W. Ju, Joshua B. Tenenbaum",
+   "year": "2018",
+   "venue": "arXiv preprint",
+   "cite_url": "https://arxiv.org/abs/1810.07286",
+   "kind": "paper",
+   "what_they_did": "Added a fixed action queue to Atari and Melee and measured how IMPALA degrades. Proposed a learned predictive model (GRU core with delta, new and forget heads) that rolls the state forward through pending actions, so the policy acts on the predicted present. Trained with V-trace and tested against a top UK player.",
+   "key_results": "Scores fell sharply with delay on Atari (0-5 steps) and Melee (50 ms steps). Full prediction (p=d) beat partial prediction head-to-head. Against Professor Pro (UK #1, world #41): non-predictive 6-frame agent 0-6, predictive 6-frame 3-5, predictive 7-frame 2-5. At 9 frames inference was too slow for real time. Treats 12 frames as the fastest human-plausible reaction.",
+   "relevance": "If agents must play fair against people, train with delayed actions and a forward model from the start, and budget inference time per frame.",
+   "check_status": "confirmed",
+   "checker_corrections": "Matches the PDF. Table 1: (6,0) trained 7 days lost 0-6; (6,6) trained 3 days went 3-5; (7,7) trained 10 days total went 2-5. Games were first to four KOs. Professor Pro was UK #1 and world #41. (9,9,2) ran too slowly for real time. 12 frames is treated as the lowest human-plausible reaction. The paper notes 2v2 is played professionally but studies only 1v1."
+  },
+  {
+   "id": "fighting-games-6",
+   "title": "Advancing DRL Agents in Commercial Fighting Games: Training, Integration, and Agent-Human Alignment (Shukai, Naruto Mobile)",
+   "authors": "Chen Zhang, Qiang He, Yuan Zhou, Elvis S. Liu, Hong Wang, Jian Zhao, Yang Wang",
+   "year": "2024",
+   "venue": "ICML 2024",
+   "cite_url": "https://arxiv.org/abs/2406.01103",
+   "kind": "paper",
+   "what_they_did": "Deployed the PPO agent Shukai in Tencent's Naruto Mobile (400+ characters, 100M+ users). Methods:\n- character-agnostic 'quantified' state features\n- Heterogeneous League Training: main agent, main exploiter and league exploiter with different architectures, plus PFSP\n- balanced, cautious and aggressive rewards from player archetypes\n- action masks, lower prediction frequency and action-execution probability to set human-like difficulty",
+   "key_results": "Trained on 50 characters (13%) yet competent across all. HELT was 22% more sample-efficient after 70 h; each league run used 12 GPUs and 9,000 CPU cores for ~78 h. Online for over a year. Beginner and intermediate agents' Elo fell ~9% over 30 days as players improved. The paper says the rewards help 'avoid detection by the players'.",
+   "relevance": "The most complete public account of a production RL fighter: state abstraction across many characters, mid-scale league training, delay as a difficulty setting, and style rewards. It also raises disclosure questions when bots join matchmaking.",
+   "check_status": "confirmed",
+   "checker_corrections": "Minor: in Figure 5 the intermediate level fell about 7% (962 to 893); the 9% figure is stated for the beginner level. Each agent used 4 T4 GPUs and 3,000 cores, so a league run used 12 GPUs and 9,000 cores for 7x6 h + 3x12 h = 78 h. arXiv metadata lists 'Zhou Yuan', while the PDF and PMLR list 'Yuan Zhou'. ICML 2024 is confirmed (PMLR 235:59003-59023). 'Online for over a year' is as of June 2024. Shukai serves the Elo 0-1299 band of a 0-2599 ladder; it is a training partner, not a pro-level agent."
+  },
+  {
+   "id": "fighting-games-7",
+   "title": "FightLadder: A Benchmark for Competitive Multi-Agent Reinforcement Learning",
+   "authors": "Wenzhe Li, Zihan Ding, Seth Karten, Chi Jin",
+   "year": "2024",
+   "venue": "ICML 2024",
+   "cite_url": "https://arxiv.org/abs/2406.02081",
+   "kind": "benchmark-or-environment",
+   "what_they_did": "Pixel-based two-player benchmark over Street Fighter II and III, Fatal Fury 2, Mortal Kombat and KOF '97, via gym-retro and MAMEToolkit. Offers single-player, two-player and KOF team modes, plus Elo and exploiter-based exploitability metrics. Stable-Baselines3 implementations of IPPO, two-timescale IPPO, FSP, PSRO and AlphaStar-style leagues, run on one server with 192 CPUs and 8 A6000 GPUs.",
+   "key_results": "~1,936 env frames/s. Curriculum PPO (200M steps) completes SF II's full arcade mode with >0.6 win rate. Two-player: league training best (Elo 1682/1503, ~640M steps), then PSRO; the built-in CPU still beats most agents. PPO exploiters beat every method (exploitability 0.88-1.00). Humans won consistently with a defensive posture plus well-timed low kicks.",
+   "relevance": "Shows how exploitable self-play fighters remain even with leagues, and gives an evaluation protocol worth copying: train exploiters, invite humans. Repository last updated July 2024.",
+   "check_status": "corrected",
+   "checker_corrections": "Paper facts are right: ICML 2024 (PMLR 235:27653-27674); 1,935.76 FPS; 20 epochs x 10M = 200M steps reaching >0.6 full-game win rate; League Elo 1682/1503 at 647M/630M steps, PSRO 1262/1517, CPU 1395/1541; exploitability 0.88-1.00 for every method; humans won with 'defensive posture combined with low kicks at proper timing'; 192 CPUs and 8 A6000s. Correct what_they_did and relevance to: 'The paper describes support for SF II, SF III, Fatal Fury 2, Mortal Kombat and KOF '97 (gym-retro/MAMEToolkit) with single-player, two-player and KOF team modes. The public repository (4 commits, last 23 July 2024) ships only Street Fighter II Special Champion Edition (Genesis) save states, data and pretrained models; its README says more games are coming. All reported experiments are SF II Ryu vs Ryu. The other games and KOF team mode are not usable from the released code.'"
+  },
+  {
+   "id": "fighting-games-8",
+   "title": "FootsiesGym: A Fighting Game Benchmark for Two-Player Zero-Sum Imperfect-Information Games",
+   "authors": "Chase McDonald, Nathan Tsang, Wesley N. Kerr (Como Research, Riot Games)",
+   "year": "2026",
+   "venue": "RLC 2026 Reinforcement Learning & Video Games Workshop",
+   "cite_url": "https://arxiv.org/abs/2607.06514",
+   "kind": "benchmark-or-environment",
+   "what_they_did": "Turned HiFight's open-source Footsies into a headless, vectorized Unity/C# simulator behind gRPC with a PettingZoo API. It exposes an 85-dimensional state and configurable frame skip and action delay (defaults 4 and 8 frames). Benchmarked PPO, entropy-scheduled PPO, EMAgnet and PFSP for 25M steps each, estimating exploitability with PPO best responses.",
+   "key_results": "~19k steps/s per process, ~52.5k with four processes on a 24-core workstation. All baselines reach 85-95% vs random but grow reactive and stop engaging a standing opponent. Zero delay gives degenerate, brittle, purely reactive play. The charge special is almost never learned (~0.001% chance under random play). EMAgnet won head-to-head yet was the most exploited.",
+   "relevance": "The cheapest credible single-machine testbed for fighting-game mind games. Its delay-reactability analysis and passivity findings bear directly on reward and delay choices for the developer's fighter.",
+   "check_status": "corrected",
+   "checker_corrections": "Replace 'EMAgnet won head-to-head yet was the most exploited' with: 'PFSP had positive head-to-head returns against all other baselines. EMAgnet beat both PPO variants, yet best responses trained against it got the highest returns (EMAgnet vs PFSP best-response win/draw differences, Holm-corrected p=0.048/0.045). The baselines were only naively tuned.' Add to the delay result: 'at high action delay, play becomes near-random. A 0-delay PPO policy beat random more often but was completely degenerate against a no-op opponent, while a 12-frame-delay policy beat no-op about 100%.' All other details are verified: arXiv 2607.06514 (7 Jul 2026, RLC 2026 RL & Video Games Workshop); authors from Como Research and Riot Games; 85-d observations; defaults of frame skip 4 and delay 8; about 19k SPS with one process and about 52.5k with P=4, K=128 on a 24-core workstation; 2.5e7 steps; 85-95% vs random; B_SPECIAL at about 0.001% under random play."
+  },
+  {
+   "id": "fighting-games-9",
+   "title": "Scaling pre-training on Melee (HAL)",
+   "authors": "Eric Gu",
+   "year": "2026",
+   "venue": "Personal blog (2026-10-12); precursor https://ericyuegu.com/behavior-cloning-melee (2025-02-24)",
+   "cite_url": "https://ericyuegu.com/hillclimbing-melee/",
+   "kind": "blog-or-talk",
+   "what_they_did": "Trained HAL, a 247M-parameter causal Transformer reading the last 256 frames of game state and controller inputs (no pixels). Data: 500k+ games from 38 pros plus high-rank ladder games. Methods: behaviour cloning, advantage-weighted regression, return conditioning and action chunking. Final run: 16 h on one B200. A Feb 2025 precursor used 20M parameters, two 3090s, ~5 h.",
+   "key_results": "~2200 Elo (top ~1%) on the human ladder with 3-frame observation delay; 100% vs level-9 CPU over 192 games. 94.8% vs Phillip's imitation base but only 25.0% vs RL-refined Phillip. Each reaction-delay frame hurt about twice as much as an open-loop frame. The largest models lost more to slower reactions than they gained. IQL, chording and flow matching failed.",
+   "relevance": "Shows how far pure imitation goes on modest compute, that inference latency caps useful model size in real time, and that self-play RL on top still adds substantial strength.",
+   "check_status": "confirmed",
+   "checker_corrections": "Post verified ('Scaling pre-training on Melee', 2026-10-12, HAL Part 2 of 3). It reports 247M parameters, 256 frames, a single B200 for 16 h, over half a million games from 38 pros plus Platinum/Diamond/Master ranked games, and 2200 Elo / top ~1%. It also reports 100% over 192 games for the flagship vs the level-9 CPU (97.4% across all matchups in the table), 94.8% vs Phillip (base), 25.0% vs Phillip (RL) over 96 games, the 2:1 cost of reaction delay vs open-loop, and the inverted U in model size. Caveats the thread drops: HAL uses 'human data only' but adds offline RL (AWR, return conditioning). The 2200 Elo run used only 3 frames of observation delay (about 50 ms) and lasted about 5 hours on Slippi ranked. Phillip's delay setting in the head-to-head is not stated. Part 3 (self-play RL) is planned and not yet published."
+  },
+  {
+   "id": "fighting-games-10",
+   "title": "Adversarial Policies: Attacking Deep Reinforcement Learning",
+   "authors": "Adam Gleave, Michael Dennis, Cody Wild, Neel Kant, Sergey Levine, Stuart Russell",
+   "year": "2020",
+   "venue": "ICLR 2020",
+   "cite_url": "https://arxiv.org/abs/1905.10615",
+   "kind": "paper",
+   "what_they_did": "Trained PPO adversaries for 20M steps (<3% of the victims' training) against frozen self-play victims from Bansal et al. (680-1,360M steps). Environments: Kick and Defend, You Shall Not Pass, and Sumo Humans. Analysed victim activations, tested victims masked from seeing the opponent, and tried fine-tuning victims as a defence.",
+   "key_results": "Adversaries win with 'seemingly random' behaviour, e.g. collapsing in contorted poses (86% win vs 47% for a normal opponent in You Shall Not Pass). In Sumo, kneeling in the centre made one victim fall in 88% of episodes, but managed only 62% and 45% against two others. Masked victims won 99%. Fine-tuning stopped one adversary, but a new one was found.",
+   "relevance": "Sumo and ring-out agents trained by self-play can be beaten by unnatural behaviour that their observations alone trigger. Players or rival agents will find such exploits, so build in adversarial training and testing.",
+   "check_status": "confirmed",
+   "checker_corrections": "Numbers match the ICLR 2020 PDF: 20M steps (<3%), victims trained for 680-1,360M steps, 86% vs 47%, 88%/62%/45%, masked victim 99%, and a new adversary found after fine-tuning. Omitted: (1) the fourth environment, Sumo Ants, where adversaries were much weaker (lower-dimensional observations); (2) the 62% and 45% kneeling results were BELOW the normal-opponent (Zoo) baselines. The 'collapsing' adversaries were in Kick-and-Defend and You-Shall-Not-Pass, not Sumo."
+  },
+  {
+   "id": "fighting-games-11",
+   "title": "Emergent Complexity via Multi-Agent Competition",
+   "authors": "Trapit Bansal, Jakub Pachocki, Szymon Sidor, Ilya Sutskever, Igor Mordatch",
+   "year": "2018",
+   "venue": "ICLR 2018",
+   "cite_url": "https://arxiv.org/abs/1710.03748",
+   "kind": "paper",
+   "what_they_did": "Self-play with distributed PPO (409,600 samples per iteration, four GPUs per agent update) in 3D MuJoCo duels: humanoid and ant Sumo, Kick-and-Defend, You-Shall-Not-Pass, Run-to-Goal. Used a dense exploration reward annealed to the sparse win reward and opponents sampled from training history. Also randomised arenas with a curriculum and trained policy ensembles.",
+   "key_results": "Emergent stances, tackles, ducking and feints: a sumo agent sidestepped a charging opponent at the ring edge, and a kicker juked left-right to fool the keeper. Without the curriculum, sumo agents just stood and drifted to the centre. Sampling only the latest opponent was worst; uniform history (ant) or half-history (humanoid) was best. Ensembles beat single self-play policies.",
+   "relevance": "Directly applicable to a sumo or ring-out mode. Deception-like feints emerge without any communication channel, and the paper gives tested opponent-sampling and curriculum settings.",
+   "check_status": "confirmed",
+   "checker_corrections": "Matches the ICLR 2018 PDF: 409,600 samples per iteration, 4 GPUs per agent update, and the exploration reward annealed over 500 iterations (1,000 for kick-and-defend). It also matches the behaviours: a sumo agent 'tried to fool' a charging opponent by stepping aside at the ring edge, and the kicker feinted left-right. Without annealing, sumo agents just stand and move to the centre. Latest-only sampling was worst; \u03b4=0 was best for Ant and \u03b4=0.5 for Humanoid. Ensembles beat single policies."
+  },
+  {
+   "id": "fighting-games-12",
+   "title": "TEKKEN 8 ghosts: Super Ghost Battle, Ghost Showdown, Commands in Battle and Action Feedback (patch notes v2.01/v2.02)",
+   "authors": "Bandai Namco Entertainment",
+   "year": "2025",
+   "venue": "Official patch notes (v2.01: https://www.bandainamcoent.com/news/tekken-8-patch-notes-v2-01); beta coverage https://www.pushsquare.com/news/2023/10/tekken-8s-upcoming-beta-will-boast-impressive-ai-ghost-battles",
+   "cite_url": "https://www.bandainamcoent.com/news/tekken-8-patch-notes-v2-02",
+   "kind": "commercial-game",
+   "what_they_did": "Tekken 8 ghosts are player-specific AI avatars that 'evolve based on battle behavior'. Super Ghost Battle, shown in the October 2023 beta, lets anyone fight a player's ghost. Patch v2.01 (May 2025) added AI learning on/off, learning-data deletion and real-time Ghost vs Ghost. v2.02 (June 2025) added in-battle commands and action ratings.",
+   "key_results": "Commanded ghosts 'prioritize actions based on the command', but commands cannot request actions a ghost has not learned. Actions rated 'NICE!' occur more often and 'Don't do that!' less often. Online ghost battles do not learn. Bandai Namco has not disclosed the learning technique.",
+   "relevance": "A shipping precedent for humans instructing and shaping learned fighters through a simple command-and-feedback channel. This is close to the developer's interest in humans steering what agents do.",
+   "check_status": "confirmed",
+   "checker_corrections": "Verified in the v2.01 notes (13 May 2025), the v2.02 notes (3 June 2025) and the Push Square article (10 Oct 2023; closed beta from 20 Oct 2023). The quotes on commands ('cannot be issued for actions the Ghost has not yet learned'), NICE!/Don't do that! frequencies, and Online Ghost Battle not supporting learning are accurate. I could not run a search to confirm that the technique is undisclosed, because the search budget was exhausted."
+  },
+  {
+   "id": "fighting-games-13",
+   "title": "The Killer Groove: The Shadow AI of Killer Instinct",
+   "authors": "Tommy Thompson (on Iron Galaxy's Shadow system by Bruce Hayles and Derek Neal)",
+   "year": "2017 (feature shipped 2015)",
+   "venue": "Game Developer article; GDC 2016 talk summary at https://gamedeveloper.com/design/video-designing-competitive-game-ai-the-i-killer-instinct-i-way",
+   "cite_url": "https://gamedeveloper.com/programming/the-killer-groove-the-shadow-ai-of-killer-instinct",
+   "kind": "commercial-game",
+   "what_they_did": "Killer Instinct's Shadows record every action in a player's matches. They parse these into 400-700 higher-level patterns per match (setups, zoning, traps, combo breakers). They then replay them by case-based reasoning, with nearest-neighbour matching over 40+ state metrics stored relative to the opponent.",
+   "key_results": "Three dojo matches give basic competence. Up to 40 matches (about 28,000 patterns) are kept per opponent, which the developers admit can still be insufficient. Shadows adapt mid-match after repeated punishment, switch plans when combos are blocked, and occasionally pick lower-ranked actions to bluff. Designing the metrics required tournament-level expertise.",
+   "relevance": "A cheap, data-efficient alternative or complement to RL for player-shaped opponents. Its deliberately suboptimal picks are a simple, shipped form of bluffing.",
+   "check_status": "confirmed",
+   "checker_corrections": "Game Developer article by Tommy Thompson, 13 Oct 2017. It credits Bruce Hayles (nearest-neighbour retrieval) and Derek Neal. The feature shipped in Season 2 in 2015. It reports 400-700 patterns per match, more than 40 metrics, relative distance and health, 3 dojo matches, up to 40 matches and 28,000 patterns ('can still prove insufficient'), lower-ranked picks with small probability, and a combo fallback. The GDC 2016 talk page exists (Neal and Hayles)."
+  },
+  {
+   "id": "fighting-games-14",
+   "title": "Honor of Kings Arena: an Environment for Generalization in Competitive Reinforcement Learning",
+   "authors": "Hua Wei, Jingxiao Chen, Xiyang Ji, Hongyang Qin, Minwen Deng, Siqin Li, et al.",
+   "year": "2022",
+   "venue": "NeurIPS 2022",
+   "cite_url": "https://arxiv.org/abs/2209.08483",
+   "kind": "benchmark-or-environment",
+   "what_they_did": "Open-sourced a 1v1 Honor of Kings environment (C++ engine, Python API, 20 heroes) with observation, action and reward specifications. Provided PPO and DQN baselines trained by mirrored self-play. Measured transfer across opponents and controlled heroes, and tested multi-task training and policy distillation as remedies.",
+   "key_results": "4.34M samples/hour on one 10-core machine; 800M/hour on 200 machines. With one V100, PPO beat the behaviour-tree AI in ~6 h on 128 cores, ~1 h on 512+. A policy winning 90% in its mirror matchup dropped dramatically against other heroes or when controlling others; multi-task training and distillation helped. A model that beat another still had lower population Elo.",
+   "relevance": "Evidence that per-matchup self-play will not transfer to new characters and that population Elo is needed. Its throughput numbers help size a solo developer's compute budget.",
+   "check_status": "confirmed",
+   "checker_corrections": "Exact venue: NeurIPS 2022 Track on Datasets and Benchmarks. Numbers match: about 4.34M samples/h on one 10-core machine with 10 environments; over 800M/h on 200 machines; one V100 with 128 cores beats BT in 6.16 h, and 512 cores in 1.08 h. The Diaochan policy wins 90% in the mirror but drops dramatically elsewhere, with some tasks at 0% even after multi-task training or distillation. Appendix H.4: B beats A but has a lower Elo."
+  },
+  {
+   "id": "fighting-games-15",
+   "title": "DareFightingICE Competition (formerly Fighting Game AI Competition, 2013-2021)",
+   "authors": "Ruck Thawonmas, Ibrahim Khan, Thai Van Nguyen et al. (Ritsumeikan University ICE Lab)",
+   "year": "2013-2026",
+   "venue": "IEEE CoG competitions; blind AI paper https://arxiv.org/abs/2205.07444; CoG 2026 listing https://cog2026.org/competitions",
+   "cite_url": "https://ice.ci.ritsumei.ac.jp/~ftgaic/index-R.html",
+   "kind": "competition",
+   "what_they_did": "A Java fighting platform (FightingICE; gRPC since v6.0, Python clients) at 60 fps with three 60 s rounds. Frame data is delayed 15 frames, there is a sound-only mode with audio/FFT data, and headless options exist. Competitions run yearly since 2013. From 2022 the AI track required sound-only ('blind') agents, with a PPO+GRU baseline on Mel-spectrograms. In 2026 it became an LLM track (7B or smaller, prompting or fine-tuning).",
+   "key_results": "The blind PPO agent reached a 0.63 win ratio vs a weakened MCTS AI with Mel-spectrogram input (1D-CNN: 0.33), and is used to score sound designs. The 2021 champion and runner-up both used PPO; Pythunder won the 2025 AI track. The 2026 LLM track was won by Team Iconic, then Llama BakaCirno and MambaGPT.",
+   "relevance": "The only long-running, maintained fighting-game AI competition. Its audio-only and LLM tracks are the closest existing work on fighters perceiving or reasoning through non-visual and language channels.",
+   "check_status": "confirmed",
+   "checker_corrections": "Verified: index-3 says 60 fps, frame data delayed 15 frames, 60 s rounds and 3 rounds per game. index-2 says v6.0 introduced gRPC (arXiv 2303.10001 reports a 65% latency cut vs Py4J) and v5 added audio/FFT data and no-window options. The blind AI paper reports a 0.63 win ratio with Mel-spectrograms vs 0.33 with a 1D-CNN against MctsAi65, and that the 2021 champion and runner-up used PPO (BlackMamba and WinOrGoHome, NetEase). 2025 AI track: Pythunder. The CoG 2026 LLM competition is limited to prompting or fine-tuning of models up to 7B; winners were Team Iconic, Llama BakaCirno and MambaGPT. The FightingICE repo was pushed in Sept 2026."
+  },
+  {
+   "id": "fighting-games-16",
+   "title": "Enhancing Player Enjoyment with a Two-Tier DRL and LLM-Based Agent System for Fighting Games",
+   "authors": "Shouren Wang, Zehua Jiang, Fernando Sliva, Sam Earle, Julian Togelius",
+   "year": "2025",
+   "venue": "arXiv preprint (under review)",
+   "cite_url": "https://arxiv.org/abs/2504.07425",
+   "kind": "paper",
+   "what_they_did": "Street Fighter II agents using a CNN+MLP actor-critic over pixels, scalars and a 100-step action history. Trained with PPO and modular reward terms into seven styles (projectile, special-move, defensive, air, coward, newbie, key-spamming). 'Hybrid training' mixed 30% built-in-CPU and 70% historical self-play with 50% side flips. A local 8B DeepSeek-R1 distill picks opponents from player feedback.",
+   "key_results": "CPU-only training on the deterministic emulator produced open-loop 'macro' agents; pure self-play converged to crouch-kick or jump-kick spam. Hybrid training plus style rewards gave distinct styles and 64-156% better advanced-skill execution than baselines. Agents dominated melee but lost to projectile zoning, and never learned spacing, links or hit-confirms. The user study had six participants.",
+   "relevance": "Concrete fixes for spam, and a practical division of labour: RL for frame-level control, a small local LLM for high-level choices driven by players' language feedback.",
+   "check_status": "corrected",
+   "checker_corrections": "Key results should read: 'The paper asserts, citing the linyiLYi street-fighter-ai project [23] rather than its own experiment, that CPU-only (PvE) training on the deterministic emulator yields quasi-open-loop macro agents. Its own self-play runs converged to persistent crouch-kick/jump-kick spam. The 64.36% and 156.36% figures are increases in special moves per round over a CNN+MLP HP-reward baseline from Go et al. (2023): 64.36% from the new architecture with default HP rewards, 156.36% with an added special-move reward. The authors note that execution lacks precision (approximate input patterns). Hybrid training was 30% built-in CPU and 70% self-play against all historical versions, with a 50% character swap. Their agent beat the baseline 66.7% over 12 matches. Agents dominated melee but lost to projectile zoning, and showed no spacing, link combos or hit-confirms. The user study had six participants, with no significance tests. The LLM hyper-agent was DeepSeek-R1-Distill-Llama-8B, run locally with 8-bit quantization.'"
+  },
+  {
+   "id": "fighting-games-17",
+   "title": "street-fighter-ai (SFighterAI)",
+   "authors": "linyiLYi",
+   "year": "2023",
+   "venue": "GitHub",
+   "cite_url": "https://github.com/linyiLYi/street-fighter-ai",
+   "kind": "open-source-project",
+   "what_they_did": "Hobbyist PPO (Stable-Baselines3) agent for Street Fighter II: Special Champion Edition (Genesis) on Gym Retro. It decides from RGB screen pixels alone, with HP read from RAM, and was trained from a save state at the final boss. Checkpoints released at 2M-7M steps.",
+   "key_results": "100% win rate in the first round of the final level from the provided save state, which the README attributes to overfitting. The 2.5M-step model is 'partially generalizable', 3M 'barely', and 7M 'not generalizable'. About 6.5k GitHub stars; last updated May 2024.",
+   "relevance": "The typical outcome of solo-developer PPO against a fixed CPU on consumer hardware: impressive but brittle, overfit play. This is the 'macro' failure later research warns about.",
+   "check_status": "corrected",
+   "checker_corrections": "The last commit is 27 April 2023 (41 commits on master), not May 2024. 6.5k stars is correct. The README facts are right: Genesis SF II Special Champion Edition via gym-retro, RGB pixels with agent_hp/enemy_hp read from RAM, a Level-12 Ryu vs Bison save state, and checkpoints from 2M to 7M. It also says the default 2.5M model has a 'High chance of beating the final stage', and that 7M dominates round 1 but does not generalize."
+  },
+  {
+   "id": "fighting-games-18",
+   "title": "DIAMBRA Arena: a New Reinforcement Learning Platform for Research and Experimentation",
+   "authors": "Alessandro Palmas",
+   "year": "2022",
+   "venue": "arXiv preprint; code https://github.com/diambra/arena",
+   "cite_url": "https://arxiv.org/abs/2210.10595",
+   "kind": "benchmark-or-environment",
+   "what_they_did": "Gym/Gymnasium-compatible platform wrapping nine arcade fighters: Dead or Alive++, SF III 3rd Strike, Tekken Tag Tournament, UMK3, Samurai Shodown 5 Special, KOF '98 UMH, Marvel vs Capcom, X-Men vs SF, Soul Calibur. Provides pixel plus RAM observations, discrete pad actions, 1P/2P modes, a Docker engine, user-supplied ROMs and an online leaderboard.",
+   "key_results": "The paper reports PPO agents with 'human-like behavior' but no quantitative results, and no speed figure is published. The last PyPI release was 2.2.7 on 30 April 2024 and the last commit was June 2024, so it is effectively unmaintained in 2025-2026. LLM Colosseum still builds on it.",
+   "relevance": "The fastest route to testing ideas on commercial fighters, including tag and team titles, but a dormant dependency for a 2026 project.",
+   "check_status": "corrected",
+   "checker_corrections": "Replace 'no speed figure is published' with: 'Table 4 of the paper reports about 0.5k FPS and 140 MB per environment instance on a low-to-mid desktop: 2-6x slower than ALE, VizDoom and Retro, and about 10x faster than Unity Obstacle Tower.' Observations are pixels plus selected RAM-derived values (health, stage, etc.); the paper deliberately excludes the full RAM state. Release facts are right: PyPI diambra-arena 2.2.7 on 30 Apr 2024, and the arena repo's last commit on 10 Jun 2024. However, the DIAMBRA CLI had releases 0.0.19 (Aug 2024) and 0.0.20 (24 Jan 2025), so 'dormant since mid-2024' applies to the arena library only. The nine games are confirmed in integratedGames.json; Tekken Tag, KOF '98, MvC and X-Men vs SF have 2-3 characters per side."
+  },
+  {
+   "id": "fighting-games-19",
+   "title": "llm-colosseum: Benchmark LLMs by fighting in Street Fighter 3",
+   "authors": "OpenGenerativeAI (phospho: oulianov, Pierre-LouisBJT, Platinn; Quivr: Stan Girard)",
+   "year": "2024",
+   "venue": "GitHub (built at the Mistral Hackathon 2024)",
+   "cite_url": "https://github.com/OpenGenerativeAI/llm-colosseum",
+   "kind": "open-source-project",
+   "what_they_did": "LLMs play Street Fighter III through DIAMBRA. Each gets either a text description of the state (moves, power and health bars) or a screenshot, and answers with a short list of moves. Models are ranked by Elo from head-to-head fights.",
+   "key_results": "After 546 fights, GPT-4o (text) led at 1912 Elo and GPT-4o-mini (vision) followed at 1835. Claude 3 Sonnet ranked last (1029), 'due to many refusal to fight and large API latencies'. Last updated March 2025.",
+   "relevance": "LLM-driven fighters work only coarsely and are limited by latency. The text-state interface is a model for exposing fight state to language agents that might also talk or taunt.",
+   "check_status": "confirmed",
+   "checker_corrections": "README verified: 546 fights; gpt-4o text 1912.5 and gpt-4o-mini vision 1835.27; claude-3-sonnet text last at 1029.31, with the refusal/latency note. Built at the Mistral Hackathon 2024 by phospho and Quivr. The last commit is 21 Mar 2025."
+  },
+  {
+   "id": "fighting-games-20",
+   "title": "UTMIST AI^2 Tournament (1v1 platform-fighter RL tournament)",
+   "authors": "University of Toronto Machine Intelligence Student Team (UTMIST)",
+   "year": "2025",
+   "venue": "Student tournament; entrant repos https://github.com/Elliot-Sones/AI_2 and https://github.com/Finay/Ajax-Bot",
+   "cite_url": "https://github.com/UTMIST/UTMIST-AI2",
+   "kind": "competition",
+   "what_they_did": "Student RL tournament launched in February 2025 with 400+ participants. It used an in-house 1v1 platform fighter inspired by Brawlhalla, built with Pygame and PyMunk, plus a custom multi-agent framework on Stable-Baselines3 and a server running matches between submitted agents.",
+   "key_results": "Entrant write-ups: early agents 'immediately self-destructed by walking off the stage', fixed by navigation-first curricula or by masking ledge-walking keys. Rewards were 'extremely noisy', and training only against random opponents collapsed against deliberate play. One Tenstorrent-track winner submitted a ~47M-step PPO checkpoint; another entrant trained with 32 envs on a rented RTX 4090.",
+   "relevance": "The closest analogue to an indie platform-fighter RL stack and budget. Its ring-out and noisy-reward failures transfer directly to a sumo or ring-out design.",
+   "check_status": "confirmed",
+   "checker_corrections": "Verified in the UTMIST README (February 2025, 400+ participants, Pygame/PyMunk, Brawlhalla-inspired, SB3). Ajax-Bot is the Tenstorrent-track winner, with a checkpoint at about 47M steps and a ledge-key mask. Elliot-Sones/AI_2 reports 'extremely noisy' rewards, early self-destructs, a 9-phase navigation-first curriculum, and 32 envs on a Vast.ai RTX 4090. 'Collapse against deliberate play' is that entrant's design rationale, not a measured result."
+  }
+ ],
+ "works_added_by_checker": [
+  {
+   "id": "fighting-games-m1",
+   "title": "Human-level performance in first-person multiplayer games with population-based deep reinforcement learning (FTW, Quake III Arena Capture the Flag)",
+   "authors": "Max Jaderberg, Wojciech M. Czarnecki, Iain Dunning, Luke Marris, Guy Lever, Antonio Garcia Castaneda, Charles Beattie, Neil C. Rabinowitz, et al. (DeepMind)",
+   "year": "2018 (arXiv); journal version Science 2019",
+   "venue": "arXiv 1807.01281; DeepMind blog 30 May 2019 (https://deepmind.google/discover/blog/capture-the-flag-the-emergence-of-complex-cooperative-agents/); I did not open the Science version",
+   "cite_url": "https://arxiv.org/abs/1807.01281",
+   "kind": "paper",
+   "what_they_did": "Trained a population of 30 agents from pixels to play team Capture the Flag, evaluated mainly as 2v2. Methods were population-based training, learned internal rewards and a two-timescale recurrent architecture, with decentralised control and no communication channel outside the game. Agents were evaluated with humans as both opponents and teammates.",
+   "key_results": "Agents beat strong humans' win rate both as opponents and as teammates. Two professional game testers with full communication won only 25% (6.3% draws) after 12 h of practice against a fixed agent pair. Agents reacted in 258 ms vs 559 ms for humans and tagged with 80% vs 48% accuracy. Per DeepMind's post, agents retrained with a built-in 267 ms delay still beat humans: strong humans won only 21%.",
+   "relevance": "This is the canonical real-time team (2v2) RL result, and it counters two of the thread's conclusions. Matching human reaction delay did not remove the agents' edge, and a determined human red team found no reliable exploit. It is a template for 2v2 fights without explicit messaging.",
+   "check_status": "added_by_checker"
+  },
+  {
+   "id": "fighting-games-m2",
+   "title": "Can Go AIs be adversarially robust?",
+   "authors": "Tom Tseng, Euan McLean, Kellin Pelrine, Tony T. Wang, Adam Gleave",
+   "year": "2025 (arXiv v1 June 2024)",
+   "venue": "AAAI 2025",
+   "cite_url": "https://arxiv.org/abs/2406.12843",
+   "kind": "paper",
+   "what_they_did": "Tested three defences for the superhuman Go AI KataGo against adversarial policies: adversarial training on hand-built positions, iterated adversarial training, and a changed network architecture.",
+   "key_results": "Some defences stopped previously found attacks, but none withstood freshly trained adversaries. Most successful new attacks were variants of the known cyclic attack. I read only the abstract and saw no numbers.",
+   "relevance": "The thread recommends adversarial training and testing as the fix for exploitable fighters. The strongest follow-up to Gleave et al. shows that adversarial training patches known exploits without producing robustness. A game whose players hunt exploits needs ongoing exploit discovery and patching.",
+   "check_status": "added_by_checker"
+  },
+  {
+   "id": "fighting-games-m3",
+   "title": "Doubles Phillip (Super Smash Bros. Melee 2v2 bot) and a decomp-based Melee simulator",
+   "authors": "Enzyme (community developer, credited in the slippi-ai README)",
+   "year": "undated (credited in the README as of Oct 2026)",
+   "venue": "slippi-ai README Acknowledgements; Discord https://discord.gg/k7ZuNmh7ed; no paper or public code found",
+   "cite_url": "https://github.com/vladfi1/slippi-ai",
+   "kind": "open-source-project",
+   "what_they_did": "Per the slippi-ai README, Enzyme built a Melee simulator from the game's decompilation that runs faster than Dolphin. Enzyme also created 'Doubles Phillip', a bot for Melee's 2v2 doubles mode.",
+   "key_results": "No public write-up, metrics or results. I verified only the README's acknowledgement; the Discord was not accessible.",
+   "relevance": "This is apparently the only learned agent for a team mode of a competitive fighting game, which the thread's team-mode answer said barely exists. It is the obvious contact for how 2v2 fighters coordinate. The faster simulator matters for indie compute budgets.",
+   "check_status": "added_by_checker"
+  },
+  {
+   "id": "fighting-games-m4",
+   "title": "Emergent Coordination Through Competition",
+   "authors": "Siqi Liu, Guy Lever, Josh Merel, Saran Tunyasuvunakool, Nicolas Heess, Thore Graepel",
+   "year": "2019",
+   "venue": "ICLR 2019",
+   "cite_url": "https://arxiv.org/abs/1902.07151",
+   "kind": "paper",
+   "what_they_did": "2v2 physics-based (MuJoCo) soccer with decentralised population-based training of 32 independent Retrace-SVG0 learners. The learners used recurrent memory and decomposed shaping-reward channels whose weights and discounts PBT evolves from match results. Evaluation used Nash averaging and counterfactual policy-divergence probes.",
+   "key_results": "Behaviour progressed from random play to ball chasing to cooperation. Teammates spread out, and long-range (>10 m) passes became increasingly common. Teammate-aware behaviour appeared after about 5B steps, with runs reaching 20-35B steps. Evolution of the shaping rewards drove long-horizon team play.",
+   "relevance": "A tested recipe for 2v2 team fights without a communication channel: evolve reward-shaping weights with a population and measure coordination with counterfactual teammate probes. It also shows the scale such coordination required.",
+   "check_status": "added_by_checker"
+  },
+  {
+   "id": "fighting-games-m5",
+   "title": "Achieving Fairness in DareFightingICE Agents Evaluation Through a Delay Mechanism",
+   "authors": "Chollakorn Nimpattanavong, Thai Van Nguyen, Ibrahim Khan, Ruck Thawonmas, Worawat Choensawat, Kingkarn Sookhanaphibarn",
+   "year": "2023 (updated arXiv version Dec 2023)",
+   "venue": "IEEE CoG 2023 (https://ieeexplore.ieee.org/document/10333247); arXiv 2312.16010",
+   "cite_url": "https://arxiv.org/abs/2312.16010",
+   "kind": "paper",
+   "what_they_did": "Measured how gRPC communication latency differs between Java and Python agents on the DareFightingICE fighting-game platform, and added a delay mechanism that offsets the difference.",
+   "key_results": "Without the mechanism, Java agents outperform Python agents because of lower gRPC latency; with it, both perform comparably. The abstract gives no numbers. A companion paper (arXiv 2303.10001) reports gRPC cut latency by 65% vs Py4J.",
+   "relevance": "Interface and inference latency, not only the designed reaction delay, decide fights. This matters for fair agent-vs-agent and agent-vs-human evaluation, and for any Python or LLM controller in the loop.",
+   "check_status": "added_by_checker"
+  },
+  {
+   "id": "fighting-games-m6",
+   "title": "A Phase-Change Memristive Reinforcement Learning for Rapidly Outperforming Champion Street-Fighter Players",
+   "authors": "Shao-Xiang Go, Yu Jiang, Desmond K. Loke",
+   "year": "2023",
+   "venue": "Advanced Intelligent Systems 5(11):2300335 (publisher page returned 403; abstract read via Crossref)",
+   "cite_url": "https://doi.org/10.1002/aisy.202300335",
+   "kind": "paper",
+   "what_they_did": "According to the abstract, trained a Street Fighter agent ('SF R2') with a PPO variant modelled on phase-change memristive hardware (DP-PPO), using hybrid training. The authors set up time-trial evaluations and competitions with 'one of the world's best' SF players.",
+   "key_results": "The abstract claims short time-to-defeat with good remaining health and 'rapid, effective head-to-head competitions' with a world-class player, without numbers. It is the CNN+MLP baseline in the two-tier paper (item 16) and is cited by FightLadder.",
+   "relevance": "This peer-reviewed claim of pro-level Street Fighter play is missing from the thread's list of professional-level agents. Check its evidence in the full text before relying on it.",
+   "check_status": "added_by_checker"
+  }
+ ],
+ "answers": [
+  {
+   "question": "Which fighting-game agents reached strong-human or professional level, with what algorithm, observation and action design, training scale and hardware?",
+   "answer": "Melee: Firoiu 2017 (actor-critic self-play on RAM features, 54 actions at 30 Hz, 50+ emulators, ~2 weeks) beat ten ranked players, but with 33 ms reactions. Phillip II (imitation of Slippi replays, then self-play RL, 18+ frame delay) reportedly beat Moky 10-3 and lost 3-5 to Zain. Blade & Soul (LSTM ACER, ~144 actions per 0.1 s, 300 simulators for 2 weeks, 230 ms delay) won 62% vs pros. Honor of Kings 1v1 (dual-clip PPO, 1,064 GPUs, 600k cores) beat five pros. HAL (imitation only, one B200 for 16 h) reached the top ~1% of the ladder.",
+   "evidence": "https://arxiv.org/abs/1702.06230 ; https://github.com/vladfi1/slippi-ai ; https://manifold.markets/NBAP/will-a-human-player-defeat-the-ssbm ; https://arxiv.org/abs/1904.03821 ; https://arxiv.org/abs/1912.09729 ; https://ericyuegu.com/hillclimbing-melee/"
+  },
+  {
+   "question": "How did each handle reaction time and input delay, and what happened when agents were allowed inhuman reactions?",
+   "answer": "Firoiu's 2017 agents reacted in 2 frames (33 ms). With stacked inputs they stayed strong at 2-4 frames of delay but collapsed at 6-10. A learned forward model helped, yet 6- and 7-frame agents lost 3-5 and 2-5 to a top UK player. Phillip II now competes at 18+ frames, slower than the ~15-frame human average. Blade & Soul imposed 230 ms; Honor of Kings acted every 133 ms; Naruto Mobile uses delay to set difficulty; FightingICE delays frame data 15 frames. In FootsiesGym, zero delay produced degenerate, brittle, purely reactive play.",
+   "evidence": "https://arxiv.org/abs/1702.06230 ; https://arxiv.org/abs/1810.07286 ; https://github.com/vladfi1/slippi-ai ; https://arxiv.org/abs/1904.03821 ; https://arxiv.org/abs/1912.09729 ; https://arxiv.org/abs/2406.01103 ; https://ice.ci.ritsumei.ac.jp/~ftgaic/index-3.html ; https://arxiv.org/abs/2607.06514 ; https://ericyuegu.com/hillclimbing-melee/"
+  },
+  {
+   "question": "How well do self-play fighters generalise across characters, matchups and unseen opponents, and how exploitable were they (which exploits did humans or adversaries find)?",
+   "answer": "Poorly, unless trained for it. Firoiu's agent self-destructed when a human crouched at the ledge, and multi-character networks failed. Honor of Kings Arena policies collapsed against new opponents or when controlling new heroes; multi-task training and distillation helped, and a model that beat another still had lower population Elo. FightLadder's PPO exploiters beat every self-play, PSRO and league agent (exploitability 0.88 or higher), and humans won with crouch-guard plus timed low kicks. Kneeling or collapsing adversaries beat self-play sumo humanoids. Positives: Shukai, trained on 13% of 400+ characters, stayed competent; Blade & Soul's shared style pool lifted the unseen-style win rate from 64% to 74%.",
+   "evidence": "https://arxiv.org/abs/1702.06230 ; https://arxiv.org/abs/2209.08483 ; https://arxiv.org/abs/2406.02081 ; https://arxiv.org/abs/1905.10615 ; https://arxiv.org/abs/2406.01103 ; https://arxiv.org/abs/1904.03821"
+  },
+  {
+   "question": "Which degenerate behaviours appear (move spam, passivity, strategy cycling) and which reward designs, style controls or population methods fixed them?",
+   "answer": "Observed:\n- baiting the CPU into suicides, and repetitive play (Firoiu)\n- crouch- or jump-kick spam under self-play, and open-loop 'macros' under deterministic CPU training (SF II two-tier study)\n- sumo agents just standing in the centre (Bansal)\n- passive, reactive play and undiscovered charge specials (FootsiesGym)\n- walking off-stage (UTMIST)\n\nFixes that worked: dense exploration rewards annealed away; opponents sampled from history (latest-only was worst); ensembles and leagues; 30% CPU plus 70% historical self-play; style rewards (time, distance, HP ratio); masks for unavailable skills and ledges; holding moves for 1 s; navigation-first curricula. Leagues raised Elo but did not remove exploitability.",
+   "evidence": "https://arxiv.org/abs/1702.06230 ; https://arxiv.org/abs/2504.07425 ; https://arxiv.org/abs/1710.03748 ; https://arxiv.org/abs/2607.06514 ; https://github.com/Elliot-Sones/AI_2 ; https://github.com/Finay/Ajax-Bot ; https://arxiv.org/abs/1904.03821 ; https://arxiv.org/abs/2406.02081"
+  },
+  {
+   "question": "Which open environments exist today for fighting-game RL, what do they provide (state or pixel observations, two-player support, speed), and are they maintained in 2025-2026?",
+   "answer": "Maintained:\n- DareFightingICE: Java, gRPC/Python, frame data delayed 15 frames, audio/FFT API for sound-only agents, headless mode; competitions through 2026.\n- FootsiesGym (2026): headless vectorized Unity, 85-d state, PettingZoo/gRPC, ~19k-52k steps/s on one workstation, configurable delay.\n- stable-retro: over 1,000 games including SF II; commits in Nov 2026.\n- slippi-ai for Melee: Dolphin emulator, user-supplied ISO.\n\nDormant since mid-2024:\n- DIAMBRA Arena: nine arcade fighters, pixels+RAM, 1P/2P, Docker, user ROMs.\n- FightLadder: five retro fighters, ~1,936 FPS, 2P and KOF team mode.\n\nOlder: Honor of Kings Arena (20 heroes); ToriLLE (Toribash, last commit 2023).",
+   "evidence": "https://ice.ci.ritsumei.ac.jp/~ftgaic/index-2.html ; https://cog2026.org/competitions ; https://arxiv.org/abs/2607.06514 ; https://github.com/Farama-Foundation/stable-retro ; https://github.com/vladfi1/slippi-ai ; https://github.com/diambra/arena ; https://pypi.org/pypi/diambra-arena/json ; https://github.com/wenzhe-li/FightLadder ; https://arxiv.org/abs/2209.08483 ; https://github.com/Miffyli/ToriLLE"
+  },
+  {
+   "question": "Is there any fighting-game work with team modes (2v2, tag) or with explicit communication between agents?",
+   "answer": "Almost nothing. FightLadder offers a King of Fighters team mode but reports only 1v1 results. DIAMBRA's tag and team titles (Tekken Tag, KOF '98, Marvel vs Capcom) give one agent a whole team. Firoiu (2018) mentions Melee doubles but studies only 1v1. I found no fighting-game work with teammate messaging or emergent protocols. Nearest analogues: emergent feints in Bansal's sumo and kick-and-defend; Killer Instinct shadows picking lower-ranked moves to bluff; Tekken 8 ghosts that accept in-battle commands and action ratings from players. The search budget ran out before a dedicated search on Smash doubles.",
+   "evidence": "https://arxiv.org/abs/2406.02081 ; https://github.com/diambra/arena ; https://arxiv.org/abs/1810.07286 ; https://arxiv.org/abs/1710.03748 ; https://gamedeveloper.com/programming/the-killer-groove-the-shadow-ai-of-killer-instinct ; https://www.bandainamcoent.com/news/tekken-8-patch-notes-v2-02"
+  }
+ ],
+ "lessons": [
+  "Every pro-level fighter used structured engine state, not pixels. If you own the engine, expose a compact state vector and leave pixels for later.",
+  "Impose human-like action delay in training from day one. Zero-delay agents win on reflexes and learn brittle, purely reactive play; delay also changes which moves can be reacted to. Phillip II competes at 18+ frames.",
+  "Never train only against the latest self. Sample opponents from history, keep several reward-shaped styles or a league, and mix in scripted or CPU opponents to avoid spam and overfitting.",
+  "Measure exploitability by training a best-response agent and inviting human red-teamers. Every probed fighter (Melee, Street Fighter, sumo) had simple exploits that win rate and Elo hid.",
+  "Imitating human play and then refining with self-play RL gives both human style and strength. Pure imitation plateaus below RL-refined agents (HAL won 25% against RL-refined Phillip).",
+  "A few reward terms (time penalty, distance penalty, own-vs-opponent HP weighting) reliably set aggression. Relentless aggression beats humans partly by denying them rest, which matters for fun.",
+  "Curricula and action masks prevent early degenerate behaviour such as walking off the stage or standing still. Repeating movement decisions for several steps eases exploration.",
+  "Playing across characters needs character-agnostic state features and multi-character training; otherwise expect one model per matchup.",
+  "Small fighters fit indie compute: ~50k env steps/s on one workstation (FootsiesGym), and Melee imitation on one consumer GPU in days. Pro-level commercial agents used 12 to 1,000+ GPUs.",
+  "Keep LLMs out of the frame-level loop because latency dominates. Use them for high-level choices, commands, matchmaking or commentary on top of a fast RL controller.",
+  "Shipped games already let players shape learned fighters through commands and like/dislike feedback (Tekken 8). Cheap case-based cloning with deliberately suboptimal picks can produce bluffing (Killer Instinct)."
+ ],
+ "open_problems": [
+  "Non-exploitable fighting agents: league and PSRO training raise Elo, but trained exploiters and simple human tactics still win.",
+  "Strong play under human-level reaction delay without per-matchup models and without inference too slow for real time.",
+  "A single policy that generalises across characters, stages and unseen opponents.",
+  "Discovering hard-to-explore techniques (charge specials, spacing, link combos, hit-confirms) without hard-coding them.",
+  "Optimising for fun, human-likeness and style diversity instead of win rate, and measuring these reliably.",
+  "Team fighting (2v2, tag) with communication between teammates, or signalling and bluffing between opponents: no fighting-game study found.",
+  "Integrating language models into real-time fights despite latency, e.g. as commanders over fast low-level controllers.",
+  "Sample efficiency for physics-based duels, where self-play is reported to need on the order of a billion transitions (Won et al. 2021, citing Bansal et al.)."
+ ],
+ "recent_developments": "Since late 2024:\n1. Melee became the most active testbed for strong-human-level agents. Phillip II (imitation then self-play RL, 18+ frame delay, one agent per matchup) played top players, reportedly winning 10-3 over Moky and losing 3-5 to Zain. A prediction market recorded no human Bo5 win against its listed agents in 2025. slippi-ai moved to JAX, added Nash Q-learning, and is still active in November 2026. Eric Gu's imitation-only models went from a 20M-parameter model on two 3090s (February 2025) to HAL (October 2026: 247M parameters, top ~1% of the ladder, 25% vs RL-refined Phillip).\n2. FootsiesGym (July 2026; Riot co-authors; RLC workshop) gives ~50k steps/s on one workstation.\n3. LLMs entered the area:\n   - LLM Colosseum (2024).\n   - A latency-aware LLM study with a Street Fighter benchmark (NeurIPS 2025; up to 80% win-rate gain from trading accuracy for speed).\n   - A DRL+LLM opponent-selection system for SF II (April 2025).\n   - DareFightingICE's 2026 AI track, restricted to LLM agents of 7B parameters or fewer.\n4. Commercial games:\n   - SF6 V-Rival (September 2024) builds opponents from millions of players' ranked data, and personal V-Rivals from 10 or 50 mirror matches (https://presse.plaion.com/nl/Devour-the-Competition-with-Terry-the-Hungry-Wolf-Available-Now-in-Str ; https://kotaku.com/street-fighter-6-vrival-mode-how-to-use-1851668833).\n   - Tekken 8 added learning toggles, Ghost vs Ghost, in-battle commands and NICE!/Don't-do-that ratings (May-June 2025).\n5. Student and indie scale: UTMIST AI^2 (February 2025, 400+ participants).\n6. Tooling: DIAMBRA Arena and FightLadder have been dormant since mid-2024; stable-retro is active.\n\nSearched for but not found: a peer-reviewed Phillip II paper; disclosed techniques behind the Tekken 8 or SF6 ghosts; any 2v2 or tag fighting-game RL with teammate communication; a 2026 UTMIST edition. The shared web-search budget ran out before searches on Smash doubles bots, NetEase or Ubisoft melee-duel RL, and Bandai Namco research.",
+ "uncertain": [
+  "Phillip II's match results (Moky 10-3, Zain 5-3 in Zain's favour) and the claim that no human won a Bo5 in 2025 come from a Manifold prediction-market page, not from the developer. The slippi-ai README links recordings but gives no scores.",
+  "Bandai Namco (Tekken 8) and Capcom (SF6 V-Rival) do not disclose whether ghosts and V-Rivals use neural networks or another learning method. Descriptions are at marketing or patch-note level.",
+  "Killer Instinct Shadow details come from a 2017 Game Developer article summarising developer talks (GDC 2016; a nucl.ai 2015 talk on case-based reasoning). I did not watch the talks themselves.",
+  "Training hardware is incompletely specified for Blade & Soul (only '100 simulators' per learner, 2 weeks) and for Firoiu 2017 (50+ emulators at an HPC centre, one GPU trainer).",
+  "HAL's ladder Elo, its top-1% claim and its head-to-head results against Phillip are self-reported in a blog post.",
+  "DareFightingICE's 'Get started' page lists v6.3 (May 2024) as the latest platform version; newer builds may ship in the 2025-2026 competition downloads, which I did not inspect. For the 2026 LLM track I only confirmed '7B or smaller, prompt engineering or fine-tuning' and the winners.",
+  "The shared web-search budget was exhausted partway through. I made no dedicated searches for Smash doubles or 2v2 bots, NetEase or Ubisoft melee-duel RL, Bandai Namco research papers, FightingICE 2024 results, or the maintenance status of Honor of Kings Arena; I ran only one query on a 2026 UTMIST edition.",
+  "Naruto Mobile's paper says its rewards help 'avoid detection by the players' and that players are sometimes matched against Shukai. It does not say whether players are told they are facing a bot.",
+  "Whether Honor of Kings' 133 ms decision interval included any extra input delay is not stated. Blade & Soul's 230 ms is described as an average delay.",
+  "Amiibo Figure Player learning is documented only by SmashWiki and a brief official Nintendo page; Nintendo has not disclosed the algorithm, so amiibo was kept out of the works list.",
+  "I could not confirm whether the latency-aware LLM paper (FPX, NeurIPS 2025) runs its Street Fighter benchmark on DIAMBRA."
+ ],
+ "checker_claim_issues": [
+  {
+   "claim": "Kneeling or collapsing adversaries beat self-play sumo humanoids.",
+   "problem": "In Gleave et al. the collapsing/contorted adversaries won in Kick-and-Defend and You-Shall-Not-Pass. In Sumo Humans a kneeling adversary beat only one of three victims (88%), and its 62% and 45% against the other two were below normal opponents. Attacks were much weaker in Sumo Ants.",
+   "fix": "'Adversarial policies that collapse into contorted poses beat self-play humanoids in Kick-and-Defend and You-Shall-Not-Pass (86% vs 47% for a normal opponent). In Sumo Humans a kneeling adversary beat one of three victims (88%) but did worse than normal opponents against the other two. Attacks were weaker with lower-dimensional bodies (Sumo Ants).'"
+  },
+  {
+   "claim": "Humans won with a defensive crouch plus timed low kicks / crouch-guard plus timed low kicks (FightLadder).",
+   "problem": "The paper says 'defensive posture combined with low kicks at proper timing' and does not mention crouching.",
+   "fix": "Use the paper's wording: 'a defensive posture combined with well-timed low kicks defeated the agents rather consistently.'"
+  },
+  {
+   "claim": "An imitation-only Melee model (HAL)... So RL on top of imitation still matters; 'Pure imitation plateaus below RL-refined agents'; 'Shows how far pure imitation goes'.",
+   "problem": "HAL uses human data only but adds offline RL (advantage-weighted regression, return conditioning), which the author calls offline RL. Its top-1% ladder result used only 3 frames (about 50 ms) of observation delay, far faster than Phillip's 18-21 frames or human reaction, and came from a roughly 5-hour ranked run. One head-to-head (25% vs Phillip RL) does not show a plateau; the author plans self-play RL next.",
+   "fix": "'HAL (offline learning on human replays: BC + AWR + return conditioning, no online RL; 3-frame observation delay) reached about 2200 Elo (top ~1%) in a short ranked run. It beat Phillip's imitation base 94.8% but won only 25% against RL-refined Phillip. This suggests online self-play RL still adds strength; whether pre-training plateaus is untested.'"
+  },
+  {
+   "claim": "Imitating human play and then refining with self-play RL gives both human style and strength (Lesson 5); Phillip II yields 'top-player-strength, human-styled agents' (item 2).",
+   "problem": "The slippi-ai README says RL yields 'much stronger agents that have their own style of play'. The RL script regularises toward the imitation teacher (kl_teacher_weight), and no human-likeness measurement is reported.",
+   "fix": "'Imitation then self-play RL gives strength. RL drifts away from human style (Phillip's README), so if human-likeness matters keep a KL penalty to the imitation policy and measure style explicitly.'"
+  },
+  {
+   "claim": "Honor of Kings 1v1 agent... on 600k CPU cores and 1,064 GPUs; 'Pro-level commercial agents used 12 to 1,000+ GPUs.'",
+   "problem": "600k cores and 1,064 GPUs is the whole cluster running parallel experiments; one hero used 48 P40s and 18k cores. The '12 GPUs' is Shukai's league run (12 T4s, 9k cores, about 78 h), but Shukai is a training partner deployed in the Elo 0-1299 band of a 0-2599 ladder and is never shown at pro level. Blade & Soul reports 3 learners x 100 simulators for 2 weeks and gives no GPU count.",
+   "fix": "'Pro-level agents: Honor of Kings used 48 P40 GPUs and 18k CPU cores per hero (on a 1,064-GPU cluster); Blade & Soul used 3 learners x 100 simulators for 2 weeks. Shukai's deployed mid-level agents used 12 T4 GPUs and 9k cores per 78-hour league run.'"
+  },
+  {
+   "claim": "FightLadder: five retro fighters, ~1,936 FPS, 2P and KOF team mode; FightLadder offers a King of Fighters team mode.",
+   "problem": "The public repo (4 commits, last 23 July 2024) contains only Street Fighter II Special Champion Edition (Genesis) states, data and models. Its README says more games are coming. The other four games and KOF team mode exist only in the paper's description.",
+   "fix": "'FightLadder (released code): SF II Genesis only, pixel-based, two-player, with IPPO/FSP/PSRO/League baselines and pretrained models, about 1.9k FPS. The paper describes four more games and a KOF team mode that have not been released.'"
+  },
+  {
+   "claim": "Every probed fighter (Melee, Street Fighter, sumo) had simple exploits that win rate and Elo hid.",
+   "problem": "This overgeneralises. Sumo evidence is one victim in three. Phillip II exploit claims are anecdotes from market comments. Shukai, Blade & Soul and Honor of Kings were never probed with best responses. In the best-known real-time team result (DeepMind FTW, Quake III CTF), two professional testers with voice communication won only 25% after 12 hours.",
+   "fix": "'Every self-play fighter probed with a trained best response (FightLadder) was exploitable, and humans found simple exploits in Firoiu 2017 and FightLadder. Robustness is untested for most commercial agents, and in other real-time games population-trained agents have resisted human red teams (FTW: 25% after 12 h).'"
+  },
+  {
+   "claim": "Impose human-like action delay in training from day one. Zero-delay agents win on reflexes...; Phillip II now competes at 18+ frames, slower than the ~15-frame human average.",
+   "problem": "The evidence is narrower. FootsiesGym also finds that high delay produces near-random play, so delay must be tuned to the game's frame data. FTW agents retrained with a 267 ms built-in delay still beat strong humans (humans won 21%), so delay does not by itself remove the agent advantage. Phillip's 18-21 frames also serve as netplay buffering (the README says it feels local up to 300 ms ping). HAL's top-1% result used a 3-frame delay.",
+   "fix": "Add: 'Choose delay from frame data (which moves should be reactable). Too much delay gives near-random play. Delay parity alone does not equalise skill (FTW at 267 ms still beat humans), so also test accuracy and decision-rate limits.'"
+  },
+  {
+   "claim": "Phillip II reportedly beat Moky 10-3 and lost 3-5 to Zain; a prediction market recorded no human Bo5 win in 2025.",
+   "problem": "These come from a prediction-market description, not a primary record with dates or agent versions. The README links two separate Zain first-to-5 sets, and only one result is reported. The same page's comments cite Cody Schwab claiming the Fox bot 'can be reliably beaten' (Marth wavedash forward-smash vs lasers) and a game 4-stocked by a Kirby player (no Kirby agent exists).",
+   "fix": "Present the scores as unverified market reports, note that a second Zain set exists with its result unchecked, and add the claimed human exploits to the exploitability discussion."
+  },
+  {
+   "claim": "NCSOFT's Blade & Soul agents (2019) won 62% against pros under a 230 ms delay.",
+   "problem": "62% (21-13) pools a pre-test in which two world champions played as many games as they liked (18-9) with the official 2018 World Championship blind match, which the agents lost 3-4. Only the aggressive agent dominated (11-1).",
+   "fix": "'won 62% (21-13) across a pre-test and the 2018 World Championship blind match (3-4 in the blind match); the aggressive-style agent went 11-1.'"
+  },
+  {
+   "claim": "Is there any fighting-game work with team modes...? Almost nothing... I found no fighting-game work on teammates communicating.",
+   "problem": "The slippi-ai README the thread cites credits Enzyme's 'Doubles Phillip', a Melee 2v2 bot. The canonical 2v2 real-time RL results (FTW Quake III CTF; 2v2 MuJoCo soccer, Liu et al. ICLR 2019) are missing as team analogues. None of them use explicit messaging. Also, FightLadder's team mode is not in its released code.",
+   "fix": "'One community 2v2 Melee bot (Doubles Phillip) exists, undocumented beyond an acknowledgement. The nearest documented team results are FTW (2v2 CTF, human-level, no communication) and 2v2 MuJoCo soccer (emergent passing via population-evolved shaping rewards). No fighting-game work on explicit teammate messaging was found.'"
+  },
+  {
+   "claim": "A latency-aware LLM study with a Street Fighter benchmark (NeurIPS 2025; up to 80% win-rate gain from trading accuracy for speed).",
+   "problem": "No citation is given. The paper is Kang et al., 'Win Fast or Lose Slow' (arXiv 2505.19481, May 2025). Its arXiv page lists no venue, so I could not confirm NeurIPS 2025. The 'up to 80%' comes from its FPX method, which adapts model size and quantization.",
+   "fix": "Cite arXiv 2505.19481 and mark the venue as unverified: 'FPX, which adapts LLM size and quantization to latency, improved Street Fighter win rate by up to 80%.'"
+  },
+  {
+   "claim": "DIAMBRA Arena... no speed figure is published; DIAMBRA Arena and FightLadder have been dormant since mid-2024.",
+   "problem": "The DIAMBRA paper's Table 4 reports about 0.5k FPS and 140 MB per instance. The arena library has been frozen since April-June 2024, but the DIAMBRA CLI was released in Aug 2024 and Jan 2025.",
+   "fix": "'DIAMBRA Arena (about 500 FPS per instance): library unchanged since June 2024 (CLI last released Jan 2025). FightLadder: unchanged since July 2024.'"
+  },
+  {
+   "claim": "The strongest fighting-game agents today are community projects.",
+   "problem": "This is an unsupported comparison. Commercial agents (Shukai, NCSOFT, Tencent) have never been benchmarked against Phillip or HAL, and each result is game-specific.",
+   "fix": "'The strongest publicly documented fighting-game agents active in 2024-2026 are community Melee projects (Phillip II, HAL).'"
+  }
+ ],
+ "checker_overall": "The thread's bibliographic details and numbers are largely reliable: I checked nearly every figure for the classic papers, HAL, FootsiesGym, Shukai and the repos against primary sources and found them right. The factual errors cluster in tooling and maintenance facts: FightLadder's released code covers only SF II, the DIAMBRA paper does publish about 500 FPS, and street-fighter-ai's last commit was April 2023. There is also one FootsiesGym misstatement (PFSP, not EMAgnet, won head-to-head) and a mis-sourced claim in the two-tier SF II paper. The weakest part is the synthesis and the team-mode coverage. The sumo exploits, 'imitation-only' HAL, 'imitation plateaus' and the compute framing are stated more strongly than the evidence allows, and the 2v2 answer misses Doubles Phillip, FTW and 2v2 soccer. My web-search budget ran out mid-check, so coverage of 2024-2026 missed works relied on directly fetched sources and may be incomplete."
+}

@@ -1,0 +1,381 @@
+{
+ "thread_key": "gap2",
+ "thread_title": "Signalling through actions in real-time duels: feints, baits, mixups and bluffs. Covers learning near-equilibrium mixed play with policy-gradient self-play, and measuring deception against legibility.",
+ "summary": "This thread asks two things. Can self-play learn the mixing that makes feints and mixups work? And can a designer measure who reads a given movement?\n\nOn the first question, the strongest new evidence is Rudolph et al. (ICLR 2026). They ran over 7,000 runs and computed exact exploitability in five large turn-based imperfect-information games. Tuned generic policy-gradient methods (PPO, PPG, MMD) matched or beat deep RL built on fictitious play, double oracle and CFR (NFSP, PSRO, ESCHER), with entropy coefficients well above library defaults. The work builds on magnetic mirror descent (Sokota et al., ICLR 2023). But these games are turn-based. Nothing here tests simultaneous-move, frame-timed duels, and FootsiesGym's head-to-head result (thread 1) is not an exploitability measure.\n\nWhere exact exploitability is impossible, the standard substitute is a learned best response against a frozen agent (Timbers et al., IJCAI 2022). It gives a lower bound, and it showed that head-to-head rankings can invert exploitability; it ran on TPU pods. Repeated rock-paper-scissors (Lanctot et al., TMLR 2023) adds a cheap population-based proxy. It also exposes the other half of the bluff problem: learners that are hard to exploit rarely exploit others. Training against bots plus a learning copy (PopRL) did both best.\n\nOn measurement, planning and human-robot interaction offer mature tools, mostly built around a naive observer:\n- **Planning.** Masters and Sardina's last deceptive point, density and magnitude score how long and how strongly a feint pushes an observer's belief toward a decoy.\n- **Legibility.** Dragan's legibility score is the true-goal posterior, weighted toward early frames.\n- **Allies versus adversaries.** Kulkarni et al. show one behaviour can be legible to an ally and obfuscating to an adversary only when their sensors or priors differ.\n- **RL versions.** PPO with deception bonuses on graphs (Fatemi et al., AAMAS 2024); SAC-based dissimulation with continuous actions (Lewis and Miller, ICAPS 2023); partner-inference auxiliary rewards (Tian et al., AAAI 2020); and messages encoded in Pong trajectories (Sokota et al., ICML 2022).\n\nHuman evidence matters most for the decision and is the thinnest. In Dragan et al.'s Mechanical Turk studies, model-generated deceptive reaches were about as effective as an animator's. Deception raised perceived adversary skill and engagement but lowered trust. In an iterated study, fixed exaggeration lost effect, while a 50/50 mix of decoy and honest motion kept deceiving. That is human evidence that a bluff is a mixed strategy. Liu et al. found that wary humans diverge from naive recognisers. Brault et al. found that experts read honest centre-of-mass cues that fool novices.\n\nNo study has validated any of these metrics on fighting-game animation, in 2v2 teams or with spectators. No work trains movement that is both deceptive to a learning opponent and legible to a teammate. Web search was unavailable for this thread (shared budget exhausted), so all sources were reached by direct URL.",
+ "works": [
+  {
+   "id": "gap2-1",
+   "title": "Reevaluating Policy Gradient Methods for Imperfect-Information Games",
+   "authors": "Max Rudolph, Nathan Lichtle, Sobhan Mohammadpour, Alexandre Bayen, J. Zico Kolter, Amy Zhang, Gabriele Farina, Eugene Vinitsky, Samuel Sokota",
+   "year": "2025 (v1 Feb 2025; v4 May 2026)",
+   "venue": "ICLR 2026 (per arXiv listing)",
+   "cite_url": "https://arxiv.org/abs/2502.08938",
+   "kind": "paper",
+   "what_they_did": "Built exact-exploitability tools for five large imperfect-information games: Liar's Dice 2D5F, Dark Hex 3, Abrupt Dark Hex 3, Phantom and Abrupt Phantom Tic-Tac-Toe (up to 29B states). Compared NFSP, PSRO, ESCHER and R-NaD with PPO, PPG and MMD over about 7,000 runs: 50 configs x 3 seeds for tuning, then the top 5 x 10 seeds; 10M steps each with a 3x512 MLP.",
+   "key_results": "Generic PG methods were strongest and roughly on par with each other. ESCHER was uniformly noncompetitive and PSRO largely so; NFSP and R-NaD only occasionally matched. Best entropy coefficients were 0.05-0.2, against common PPO defaults of 0-0.01. Total compute was over 345,000 CPU hours; each exact exploitability evaluation took 30-90 s on a 24-core EPYC. Head-to-head results were called intransitive. Code is in IIG-RL-Benchmark and exp-a-spiel.",
+   "relevance": "Best evidence that a tuned PPO self-play stack can approach equilibrium mixing (bluffs) when judged by exploitability. All games are turn-based. Nothing tests simultaneous-move, frame-timed fighters, and the runs were CPU-based OpenSpiel, not single-GPU.",
+   "check_status": "confirmed",
+   "checker_corrections": "Every material detail checks out against arXiv 2502.08938 v1\u2013v4 and the v4 HTML: authors, ICLR 2026 comment, five games (ADH3 has 29.31B states), seven algorithms, 50 configs x 3 seeds then top 5 x 10 fresh seeds, 10M steps, 3x512 MLP, >345,000 CPU hours, 30\u201390 s exploitability on an AMD EPYC 7413 24-core, best entropy 0.05\u20130.2 (Appendix E), library defaults 0\u20130.01 (Table 6), and 'intransitive' head-to-head results. Two small notes. 'CPU-based' is an inference: the paper reports compute only in CPU hours and never mentions GPUs, and the README says the code is built on OpenSpiel. The paper itself is inconsistent, quoting '350 hyperparameter configurations' while 50 per game-algorithm pair implies 1,750."
+  },
+  {
+   "id": "gap2-2",
+   "title": "Deceptive Robot Motion: Synthesis, Analysis and Experiments (journal version of 'An Analysis of Deceptive Robot Motion', RSS 2014)",
+   "authors": "Anca Dragan, Rachel Holladay, Siddhartha Srinivasa",
+   "year": "2015 (RSS version 2014)",
+   "venue": "Autonomous Robots 39(3):331-345, RSS'14 special issue; conference version RSS 2014",
+   "cite_url": "https://publications.ri.cmu.edu/deceptive-robot-motion-synthesis-analysis-and-experiments/",
+   "kind": "paper",
+   "what_they_did": "Modelled observer goal inference as cost-based inverse planning. Generated deceptive reaches by trajectory optimization that minimizes the integrated probability of the true goal (exaggerate, switch and ambiguous variants). Ran seven user studies: demonstrations by users and an animator, Mechanical Turk deception tests (234 and 120 users), a 12-person bottle-steal game, and a six-round iterated study (51 users).",
+   "key_results": "67% of user demonstrations used 'exaggerate toward the decoy'. All deceptive motions beat the predictable baseline, and the model was marginally equivalent to the animator (TOST p=.07). After being deceived, users rated the robot higher as an adversary and as engaging, and lower on trust (t(11)=-3.42). Over six rounds exaggeration degraded; 'exaggerate first, then 50/50 decoy or legible' was most deceptive (F(2,295)=11.92, p<.0001).",
+   "relevance": "A human-validated way to score a feint (true-intent posterior over time). It is direct human evidence that repeated feints must be mixed with honest commits: bluffing is a mixed strategy. It also predicts how spectators and players react to being fooled.",
+   "check_status": "corrected",
+   "checker_corrections": "Replace what_they_did with: 'Seven studies. (1) 6 local novices plus a senior animator demonstrated deceptive 2D trajectories. (2) 234 MTurk users (240 recruited) compared model, animator, user and predictable trajectories. (3) 313 MTurk users (360 recruited) compared exaggerate, switch and ambiguous model strategies: exaggerating was most deceptive, followed by ambiguous. (4) 120 MTurk users judged HERB arm reaches. (5) 6 participants performed their own arm reaches under motion capture. (6) 12 in-lab participants played a bottle-steal game against the robot. (7) 51 MTurk users (60 recruited) saw six video interactions.' Replace the reaction and iterated parts of key_results with: 'In study 6, adversary rating rose (t(11)=4.60, p<.001), engagement rose (t(11)=2.45, p=.032) and trust fell (t(11)=-3.42, p<.01), but after Bonferroni correction only adversary and trust stayed significant. In study 7 the optimal condition was exaggeration on interaction 1, then a fixed sequence that was deceptive on 2, 4 and 6 and legible on 3 and 5 (not a per-trial random 50/50). It beat both other strategies (F(2,295)=11.92, p<.0001; Tukey). The ambiguous strategy held near 50% overall and beat exaggeration on the final interaction (F(1,39)=7.74, p<.01). Across all interactions, ambiguous and exaggerated did not differ significantly.' The 67%, TOST p=.07 and venue details are correct (the paper also says 69% in Sec. IV)."
+  },
+  {
+   "id": "gap2-3",
+   "title": "Approximate Exploitability: Learning a Best Response",
+   "authors": "Finbarr Timbers, Nolan Bard, Edward Lockhart, Marc Lanctot, Martin Schmid, Neil Burch, Julian Schrittwieser, Thomas Hubert, Michael Bowling",
+   "year": "2022 (arXiv 2020)",
+   "venue": "IJCAI 2022, pp. 3487-3493",
+   "cite_url": "https://www.ijcai.org/proceedings/2022/484",
+   "kind": "paper",
+   "what_they_did": "Proposed ISMCTS-BR: freeze the target agent, treat the game as single-agent, and learn a best response with search plus deep RL, giving a lower bound on exploitability. Validated it against exact best responses (Leduc, limit hold'em, Goofspiel, Scotland Yard), then attacked a Slumbot reproduction and AlphaZero Go agents. Each experiment used about 128 TPUv4 actor chips plus 4 TPUv2 learner chips and 100k learning steps.",
+   "key_results": "The learned best response closely matched exact ones, reaching 95% or more of achievable value in most games against uniform random. It exploited the Slumbot reproduction by 1,259 mbb/h. In Go, AlphaZero-TD25 won 76.75% head-to-head against AlphaZero-MSE yet was about twice as exploitable (exploiter wins about 40% vs 20%). A simulation-count curriculum raised results to about 90%. The method needs tractable beliefs and query access to the target.",
+   "relevance": "Template for 'approximate exploitability against trained exploiters' in the fighter: freeze a checkpoint, train a fresh exploiter with a curriculum, and report its margin. It also warns that win rate can rank the more exploitable agent higher.",
+   "check_status": "confirmed",
+   "checker_corrections": ""
+  },
+  {
+   "id": "gap2-4",
+   "title": "Signaling Friends and Head-Faking Enemies Simultaneously: Balancing Goal Obfuscation and Goal Legibility",
+   "authors": "Anagha Kulkarni, Siddharth Srivastava, Subbarao Kambhampati",
+   "year": "2020 (arXiv v1 May 2019, v2 Jan 2020)",
+   "venue": "AAMAS 2020 extended abstract; full version arXiv 1905.10672",
+   "cite_url": "https://arxiv.org/abs/1905.10672",
+   "kind": "paper",
+   "what_they_did": "Defined mixed-observer controlled-observability planning. One actor faces a cooperative and an adversarial observer, each with its own many-to-one sensor model and prior, each tracking the set of candidate goals still possible. Solved it optimally for a fixed horizon with an integer program (Gurobi) and satisficingly with heuristic search that meets k-ambiguity for the adversary and j-legibility for the ally.",
+   "key_results": "Six domains with 30 random problems each. The integer program had the best goal difference but did not run on the three standard planning-competition domains. Search scaled, though 7 of 90 problems timed out at 20 min, and it beat obfuscation-only and legibility-only planners. The paper states that with identical sensor models there is nothing to balance. Its motivating example is a soccer feint that also signals a teammate.",
+   "relevance": "Formal basis for the key design lever: give teammates or spectators an observation channel opponents lack (a call, a tell, an overlay). Then one movement can feint the opponent and signal the ally. Planning only; untested in RL or real time.",
+   "check_status": "confirmed",
+   "checker_corrections": ""
+  },
+  {
+   "id": "gap2-5",
+   "title": "Deceptive Path-Planning",
+   "authors": "Peta Masters, Sebastian Sardina",
+   "year": "2017",
+   "venue": "IJCAI 2017, pp. 4368-4375",
+   "cite_url": "https://www.ijcai.org/proceedings/2017/610",
+   "kind": "paper",
+   "what_they_did": "Formalised deception against a probabilistic, cost-based goal recogniser. Introduced the last deceptive point (LDP): the point after which the true goal stays most probable. Deceptive extent is measured as path completion at the LDP. Proposed simulation ('show the false': head for a decoy) and dissimulation ('hide the real': stay ambiguous), plus density and magnitude measures.",
+   "key_results": "Simulation is cheap to compute and strongly deceptive but costly, and the decoy is exposed once reached. Basic dissimulation is often only weakly deceptive. A pruned variant using a precomputed probability map was fully deceptive at the lowest cost among deceptive paths in their tests. A radius of maximum probability around the true goal bounds how late any LDP can occur.",
+   "relevance": "Vocabulary for scoring a feint: frames until the opponent's best guess flips to the true move (LDP), the share of truthful frames (density), and the decoy-minus-true belief gap (magnitude). The observer is naive, and there are no human tests.",
+   "check_status": "corrected",
+   "checker_corrections": "Density is defined as density(\u03c0)=1/|N_t|, the reciprocal of the number of truthful steps (higher means more deceptive). It is not 'the share of truthful frames'. Magnitude is per-step simulation (max bogus-goal probability minus real-goal probability) and dissimulation (Shannon entropy), and the paper defers full treatment of magnitude to future work. Corrected key_results: 'In 50 Moving-AI problems with three extra goals, scored by a Ramirez & Geffner recogniser, simulation (pi_d1) and pruned dissimulation (pi_d4) were deceptive at every checkpoint before the RMP. Mean costs were 375.2 for pi_d1 and 248.7 for pi_d4, against 245.2 and 245.6 for the weakly deceptive pi_d2 and pi_d3 and 215.9 for A*. So pi_d4 was the cheapest fully deceptive path, not the cheapest deceptive path. pi_d4 computed node deceptivity on the fly (mean generation time 1,423.8 s vs about 1.4\u20132.0 s for the others). The precomputed probability heat map is proposed, not tested. Simulation fools the automated recogniser all the way to the target node, but passing through the decoy without stopping tells a human it is not the real goal.'"
+  },
+  {
+   "id": "gap2-6",
+   "title": "Legibility and Predictability of Robot Motion",
+   "authors": "Anca Dragan, Kenton Lee, Siddhartha Srinivasa",
+   "year": "2013",
+   "venue": "HRI 2013, pp. 301-308",
+   "cite_url": "https://publications.ri.cmu.edu/legibility-and-predictability-of-robot-motion/",
+   "kind": "paper",
+   "what_they_did": "Separated predictability (motion matches what the observer expects) from legibility (the goal can be inferred early and confidently). Defined legibility as the time-weighted true-goal posterior with weight f(t)=T-t, plus a cost regulariser. Tested hand-designed predictable and legible reaches for a point robot, the HERB manipulator and a human, with 432 Mechanical Turk subjects.",
+   "key_results": "Legible motions produced earlier correct predictions in a stop-the-video task (scores 6.75 vs 5.73; F(1,241)=5.62, p=.019). Predictable motions matched expectations better (F(1,310)=21.88), but not for HERB. Legibility gains were weaker for the human actor, attributed to strong priors about human motion. Limitations: video only, two goals, and an assumed observer cost function.",
+   "relevance": "Supplies the legibility score for teammates and spectators, and a cheap test protocol: stop the clip when you know the target. Shows that making motion legible costs predictability.",
+   "check_status": "confirmed",
+   "checker_corrections": ""
+  },
+  {
+   "id": "gap2-7",
+   "title": "Deceptive Path Planning via Reinforcement Learning with Graph Neural Networks",
+   "authors": "Michael Y. Fatemi, Wesley A. Suttle, Brian M. Sadler",
+   "year": "2024",
+   "venue": "AAMAS 2024 (per paper header; arXiv metadata lists none)",
+   "cite_url": "https://arxiv.org/abs/2402.06552",
+   "kind": "paper",
+   "what_they_did": "Trained deceptive path planners with PPO and GraphSAGE policies that see a local k-hop subgraph. Rewards: +1 for the goal, -1 on timeout, and a first-visit deception bonus under a Boltzmann-rational observer (soft value iteration). The bonus was either exaggeration (best decoy probability minus true-goal probability) or a new distance-based ambiguity term.",
+   "key_results": "Policies trained on six 8x8 and 16x16 grids generalised without fine-tuning to graphs up to 100x100 and to a continuous forest, and adapted to goal switches in real time. Deception was tunable through the time budget (0-90 extra steps). The classic ambiguity metric caused training difficulties. Evaluation was mostly qualitative, with path 'wrinkles', a single decoy and fixed alpha.",
+   "relevance": "Closest worked example of turning a goal-recognition deception metric into a PPO reward with a designer-tunable deception level. It shows the shaping pitfalls, and its observer is fixed, not a co-learning opponent.",
+   "check_status": "corrected",
+   "checker_corrections": "Venue: AAMAS 2024 Extended Abstract (3 pages, p. 2258 in the proceedings contents). arXiv 2402.06552 v1 (9 Feb 2024, 11 pages) is the full version, and its PDF carries no AAMAS header, so 'per paper header' is wrong. In the dynamic-adaptivity test the decoy goal was switched to a 'Plan B' decoy mid-episode, sometimes giving S-shaped paths. The true goal was not switched. Training details: PPO, 98,304 episodes, three 8x8 and three 16x16 grids, single decoy, alpha=1, unit edge weights. The test graphs reached 100x100. The other details are correct (rewards +1/-1, first-visit bonus, soft value iteration observer, exaggeration bonus, distance-based ambiguity bonus, 0/30/60/90 extra steps)."
+  },
+  {
+   "id": "gap2-8",
+   "title": "Deceptive Reinforcement Learning for Privacy-Preserving Planning",
+   "authors": "Zhengshang Liu, Yue Yang, Tim Miller, Peta Masters",
+   "year": "2021",
+   "venue": "AAMAS 2021",
+   "cite_url": "https://arxiv.org/abs/2102.03022",
+   "kind": "paper",
+   "what_they_did": "Framed hiding the reward function as deceptive RL. Built two dissimulation agents from Q-functions: an ambiguity model that maximises the observer's entropy over candidate rewards, with pruning, and an irrationality model that mixes honest and deceptive Q-values. Tested on 49x49 path planning and Pacman with a naive recogniser, then with 69 Mechanical Turk participants told deception was possible (480 stimuli at 25/50/75% of each path).",
+   "key_results": "Both models deceived the recogniser and the humans, at higher path cost. Humans were less accurate than the recogniser even on honest agents, and near chance at 25% of a path. Because they expected deception, they treated honest agents as deceptive early on. The authors flag the naive observer model as a key limitation.",
+   "relevance": "Shows that naive goal-recognition metrics mispredict wary humans, which is what fighting-game opponents and spectators are. Human checks are needed before tuning feints on a metric alone.",
+   "check_status": "confirmed",
+   "checker_corrections": "Minor: the path-planning maps were 49x49 and 100x100 (five layouts x eight variants = 40), plus 10 Pacman maps. The irrationality model weights a normalised Q-value against an irrationality measure (alpha). It deceived more than the ambiguity model but produced longer paths."
+  },
+  {
+   "id": "gap2-9",
+   "title": "Population-based Evaluation in Repeated Rock-Paper-Scissors as a Benchmark for Multiagent Reinforcement Learning",
+   "authors": "Marc Lanctot, John Schultz, Neil Burch, Max Olan Smith, Daniel Hennes, Thomas Anthony, Julien Perolat",
+   "year": "2023",
+   "venue": "TMLR, October 2023",
+   "cite_url": "https://arxiv.org/abs/2303.03196",
+   "kind": "benchmark-or-environment",
+   "what_they_did": "Proposed repeated rock-paper-scissors against 43 tournament bots, scored by population return and within-population exploitability. Tested Q-learning, DQN, A2C, Boltzmann DQN, IMPALA, regret minimisation and Chinchilla LLMs. Also tested PopRL, an IMPALA variant that trains against the bots and a learning copy, with an opponent-identification auxiliary loss.",
+   "key_results": "Within-population exploitability averaged 75.2% of a learned-exploiter estimate. Independent RL earned population return of 18 at most and could be highly exploitable; entropy bonuses helped. IMPALA self-play reached return 16.43 with exploitability 9.3. An IMPALA exploiter reached 220 against the training bots but only 120-130 on held-out bots. PopRL scored 247.02, between second and third place. All learners lost to the top bots.",
+   "relevance": "Shows the bluff dilemma: hard-to-exploit learners don't read habits. Gives a cheap recipe for a fighter: a league of scripted 'habit' bots plus self-play, scored on return and exploitability together.",
+   "check_status": "corrected",
+   "checker_corrections": "The numbers are right, but two interpretations are not. (a) The 16.43 return / 9.3 exploitability IMPALA result comes from two separately trained IMPALA agents playing each other, which the paper explicitly distinguishes from self-play. (b) The data do not show that hard-to-exploit learners cannot read habits. The paper's best self-play agent, a contextual regret minimiser (ContRM), reached population return 164.77 at within-population exploitability 16.27 (aggregate 148.51, between third and fourth place). Independent learners such as QL (R=1) were highly exploitable (994.5). Independent deep RL mostly ended either near-uniform (low return, low exploitability) or highly exploitable. Also, PopRL's 247.02 is measured against the same 43 bots it trained on. Held-out generalisation was tested only for the IMPALA exploiter, which dropped from 220 to 120\u2013130."
+  },
+  {
+   "id": "gap2-10",
+   "title": "Detecting Deception in Movement: The Case of the Side-Step in Rugby",
+   "authors": "Sebastien Brault, Benoit Bideau, Richard Kulpa, Cathy M. Craig",
+   "year": "2012",
+   "venue": "PLOS ONE 7(6): e37494",
+   "cite_url": "https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0037494",
+   "kind": "paper",
+   "what_they_did": "Used immersive virtual reality with a motion-captured attacker performing side-step feints. In Experiment 1 (14 experts, 14 novices) the clip was cut off at four time points and participants judged the final direction. In Experiment 2 (12 + 12) participants physically intercepted the attacker. Judgments were regressed on kinematic cues.",
+   "key_results": "Centre-of-mass displacement was the honest cue; foot placement, upper-trunk yaw and head yaw were deceptive. Experts tracked centre of mass (R2=.76) while novices followed trunk yaw (R2=.67). Experts waited longer before moving (about 268 vs 193 ms) and made fewer wrong-direction first moves (about 14% vs 42%), but were not immune.",
+   "relevance": "Human evidence that how readable a feint is depends on which cues the observer attends to and on expertise. Design lever: show teammates and spectators an honest cue that opponents' observations lack, and measure wrong-direction commitments.",
+   "check_status": "confirmed",
+   "checker_corrections": ""
+  },
+  {
+   "id": "gap2-11",
+   "title": "Learning to Communicate Implicitly By Actions",
+   "authors": "Zheng Tian, Shihao Zou, Ian Davies, Tim Warr, Lisheng Wu, Haitham Bou Ammar, Jun Wang",
+   "year": "2020 (arXiv 2018-2019)",
+   "venue": "AAAI 2020 (per arXiv comment)",
+   "cite_url": "https://arxiv.org/abs/1810.04444",
+   "kind": "paper",
+   "what_they_did": "Proposed Policy Belief Learning. A belief module infers a partner's private information from its actions, and a policy module acts on that belief. An auxiliary reward pays an agent for actions that let its partner infer its private information. Tested on a matrix game, a particle environment and contract-bridge bidding without opposing bids, with explicit communication disabled.",
+   "key_results": "The authors report that the auxiliary reward is effective and generalises, and that the method produces strong agent pairs in collaborative games without explicit messages. Only abstract-level claims were checked here.",
+   "relevance": "A concrete 2v2 training lever: reward an agent when its teammate's belief model decodes its intent from movement. Untested against an eavesdropping opponent, which can learn the same decoder unless the two observe different things.",
+   "check_status": "confirmed",
+   "checker_corrections": "Checked at abstract level only. The AAAI 2020 venue comes from the arXiv comment (v4, 20 Nov 2019)."
+  },
+  {
+   "id": "gap2-12",
+   "title": "Communicating via Markov Decision Processes",
+   "authors": "Samuel Sokota, Christian A. Schroeder de Witt, Maximilian Igl, Luisa M. Zintgraf, Philip Torr, Martin Strohmeier, Zico Kolter, Shimon Whiteson, Jakob Foerster",
+   "year": "2022",
+   "venue": "ICML 2022, PMLR 162, pp. 20314-20328",
+   "cite_url": "https://proceedings.mlr.press/v162/sokota22a.html",
+   "kind": "paper",
+   "what_they_did": "Defined Markov coding games: a sender must transmit a message through its own trajectory in an MDP while still earning task reward, with no cheap-talk channel. Proposed MEME, which combines maximum-entropy RL with minimum-entropy coupling to encode messages in action choices.",
+   "key_results": "MEME beat a strong baseline on small games and scaled to large ones. It losslessly transmitted binary images through CartPole and Pong trajectories while keeping returns near maximal, and it held up under actuator noise.",
+   "relevance": "Shows that movement in a real-time game can carry many bits to a partner at little task cost. The receiver needs the sender's policy and coupling, so an opponent who learns them can decode too; secrecy needs Kulkarni-style asymmetry.",
+   "check_status": "confirmed",
+   "checker_corrections": "Bibliographic details and abstract claims (CartPole and Pong, near-maximal returns, actuator noise) are confirmed. The relevance inference 'an opponent who learns them can decode too' fails if teammates share a private key: the follow-up by the same group (Schroeder de Witt, Sokota et al., ICLR 2023, arXiv 2210.14889) shows coupling-based steganography is perfectly secure when the adversary knows the procedure but not the key."
+  }
+ ],
+ "works_added_by_checker": [
+  {
+   "id": "gap2-m1",
+   "title": "FootsiesGym: A Fighting Game Benchmark for Two-Player Zero-Sum Imperfect-Information Games",
+   "authors": "Chase McDonald, Nathan Tsang, Wesley N. Kerr",
+   "year": "2026",
+   "venue": "arXiv July 2026; RLC 2026 Reinforcement Learning & Video Games Workshop (per arXiv comment)",
+   "cite_url": "https://arxiv.org/abs/2607.06514",
+   "kind": "benchmark-or-environment",
+   "what_they_did": "Built an open-source benchmark on HiFight's 2D fighter Footsies: a PettingZoo ParallelEnv with a Unity/gRPC backend and a bit-identical C/CUDA port, 60 Hz with frame skip 4 and an 8-frame action delay. Benchmarked PPO (entropy 0.025), PPO with entropy annealed from 0.1 to 0, EMAgnet (PPO plus KL toward an EMA magnet) and PFSP (16-slot reservoir of own checkpoints). Each ran 2.5e7 steps x 5 seeds with a 2-layer MLP on a 24-core workstation. Evaluation used PPO best responses against final checkpoints (3 seeds each) plus round-robin head-to-head (2,400 games per cell).",
+   "key_results": "Policies' win rates against their best responses were 'uniformly low'. EMAgnet was the most exploited ('highest loss rate and the fewest ties') yet had positive return against both PPO variants. PFSP had positive return against all others. Special attacks were nearly unused. The authors warn that stronger entropy regularization may hinder learning special attacks, and note that approximate best responses only lower-bound exploitability.",
+   "relevance": "The only frame-timed fighter with learned-exploiter evaluation. It contradicts the thread's claims that this measurement does not exist and that FootsiesGym is head-to-head only. It also qualifies the entropy lesson drawn from turn-based games.",
+   "check_status": "added_by_checker"
+  },
+  {
+   "id": "gap2-m2",
+   "title": "Adversarial Policies: Attacking Deep Reinforcement Learning",
+   "authors": "Adam Gleave, Michael Dennis, Cody Wild, Neel Kant, Sergey Levine, Stuart Russell",
+   "year": "2020",
+   "venue": "ICLR 2020",
+   "cite_url": "https://arxiv.org/abs/1905.10615",
+   "kind": "paper",
+   "what_they_did": "Trained PPO adversaries (20M timesteps, Stable Baselines) against frozen self-play victims from Bansal et al. (trained 680\u20131360M timesteps) in Kick and Defend, You Shall Not Pass, Sumo Humans and Sumo Ants. Analysed victim activations, masked victims and fine-tuning defences.",
+   "key_results": "Adversaries won reliably with less than 3% of the victims' training, by creating natural adversarial observations (falling into contorted poses) rather than playing well. In You Shall Not Pass they won 86% versus 47% for a normal opponent. In Sumo Humans, where falling loses, the adversary kneels: 88% against victim 1 but only 62% and 45% against victims 2 and 3, below the normal-opponent baselines. Masked victims that cannot see the adversary were robust. Fine-tuning protected against one adversary, but a new one could be retrained.",
+   "relevance": "Learned-exploiter evaluation in real-time continuous duels, including sumo. It shows self-play policies are exploitable through action-driven observation manipulation, which makes what each fighter observes a key design lever.",
+   "check_status": "added_by_checker"
+  },
+  {
+   "id": "gap2-m3",
+   "title": "Emergent Complexity via Multi-Agent Competition",
+   "authors": "Trapit Bansal, Jakub Pachocki, Szymon Sidor, Ilya Sutskever, Igor Mordatch",
+   "year": "2018",
+   "venue": "ICLR 2018",
+   "cite_url": "https://arxiv.org/abs/1710.03748",
+   "kind": "paper",
+   "what_they_did": "Ran distributed PPO self-play in MuJoCo duels (Run to Goal, You Shall Not Pass, Sumo, Kick and Defend) with ants and humanoids. Used a dense exploration reward annealed to a sparse +/-1000 competition reward, and sampled random older versions of the opponent. Each agent's batch was optimised on 4 GPUs.",
+   "key_results": "Emergent blocking, ducking, tackling and 'fooling opponents'. In Sumo, one agent learned to step out of a charging opponent's way at the ring edge (a bait). The kicker learned quick left-right moves near the ball to fool the defender (a feint). Training only against the latest opponent caused imbalance; sampling random old opponents gave more stable, robust policies.",
+   "relevance": "The closest sumo/ring-out precedent for feints and baits emerging from plain PPO self-play, and the source of the victims Gleave et al. later exploited.",
+   "check_status": "added_by_checker"
+  },
+  {
+   "id": "gap2-m4",
+   "title": "How to Trick Your Opponent: A Review Article on Deceptive Actions in Interactive Sports",
+   "authors": "Iris G\u00fcldenpenning, Wilfried Kunde, Matthias Weigelt",
+   "year": "2017",
+   "venue": "Frontiers in Psychology 8 (DOI 10.3389/fpsyg.2017.00917)",
+   "cite_url": "https://www.frontiersin.org/articles/10.3389/fpsyg.2017.00917/full",
+   "kind": "review",
+   "what_they_did": "Reviewed experimental work on feints in interactive sports: basketball head fakes, rugby side-steps and others, covering perceptual mechanisms, expertise, feint frequency and stimulus realism.",
+   "key_results": "Head fakes slow and degrade observers' responses, an effect located at the perceptual level. Experts 'seem to be less susceptible' but are not immune. With novices (N=24), the head-fake effect appeared at 25% and 50% fake proportions but not at 75%, and depended on the preceding trial. The effect was 56 ms with dynamic video versus 6 ms with static pictures. Costs to the deceiver are largely unstudied.",
+   "relevance": "Human evidence that feints work only at moderate base rates and are sequence-sensitive, which supports mixing. It also gives test-protocol lessons (use video, not stills) beyond Dragan and Brault.",
+   "check_status": "added_by_checker"
+  },
+  {
+   "id": "gap2-m5",
+   "title": "Mastering the Game of Stratego with Model-Free Multiagent Reinforcement Learning (DeepNash)",
+   "authors": "Julien Perolat, Bart de Vylder, Daniel Hennes, et al. (34 authors; last author Karl Tuyls)",
+   "year": "2022",
+   "venue": "Science, 2022 (DOI 10.1126/science.add4679)",
+   "cite_url": "https://arxiv.org/abs/2206.15378",
+   "kind": "paper",
+   "what_they_did": "Trained a model-free, search-free self-play agent for Stratego using Regularised Nash Dynamics (R-NaD) and evaluated it against bots and against human experts on Gravon.",
+   "key_results": "Won over 97% against existing Stratego bots. Won 84% (42 of 50 ranked matches) against humans on Gravon, ranking top-3 on the 2022 and all-time leaderboards. The paper shows qualitative examples of positive and negative bluffs.",
+   "relevance": "The strongest evidence that model-free self-play can learn bluffing at human-expert level, though in a turn-based game at large scale. Rudolph et al. found R-NaD typically underperformed tuned PPO in smaller games, so the two results should be read together.",
+   "check_status": "added_by_checker"
+  },
+  {
+   "id": "gap2-m6",
+   "title": "\"Other-Play\" for Zero-Shot Coordination",
+   "authors": "Hengyuan Hu, Adam Lerer, Alex Peysakhovich, Jakob Foerster",
+   "year": "2020",
+   "venue": "ICML 2020, PMLR 119:4399-4410 (follow-up: Off-Belief Learning, ICML 2021, PMLR 139:4369-4379)",
+   "cite_url": "https://proceedings.mlr.press/v119/hu20a.html",
+   "kind": "paper",
+   "what_they_did": "Showed that self-play in cooperative games (Hanabi) learns specialised conventions. Proposed other-play, which uses known symmetries to avoid arbitrary conventions, and tested it with independently trained partners and with humans. Off-Belief Learning later produced 'grounded' policies.",
+   "key_results": "Self-play conventions fail with novel partners. Other-play agents scored higher with independently trained agents and, in preliminary tests, with human players. OBL converges to a unique grounded policy and was reported to improve Hanabi human-AI coordination.",
+   "relevance": "Implicit action signals learned in self-play, as in Tian et al.'s partner inference or MEME codes, can be unreadable to humans, spectators or new teammates. 2v2 legibility needs grounding or human testing, not just a partner-decoder reward.",
+   "check_status": "added_by_checker"
+  }
+ ],
+ "answers": [
+  {
+   "question": "Can PPO-style self-play on one consumer GPU learn near-equilibrium mixed play rather than exploitable habits, judged by approximate exploitability against trained exploiters?",
+   "answer": "Plausibly, but not yet shown in real time. On five turn-based imperfect-information games with exact exploitability (7,000 runs, 10M steps, 3x512 MLPs), tuned PPO, PPG and MMD matched or beat NFSP, PSRO, ESCHER and R-NaD. Entropy coefficients of 0.05-0.2 beat the usual 0-0.01. Runs were CPU-based, about 49 CPU-hours each on average (my division). In a fighter: freeze checkpoints, train fresh exploiters with curricula, add a population of habit bots, and trust exploitability over win rate. A Go agent that won 77% head-to-head was twice as exploitable.",
+   "evidence": "https://arxiv.org/abs/2502.08938 ; https://arxiv.org/html/2502.08938v4 ; https://github.com/nathanlct/IIG-RL-Benchmark ; https://arxiv.org/abs/2206.05825 ; https://www.ijcai.org/proceedings/2022/484 ; https://arxiv.org/abs/2004.09677 ; https://arxiv.org/abs/2303.03196"
+  },
+  {
+   "question": "How can a designer measure, and then tune, how deceptive an agent's movement is to its opponent while keeping it legible to its teammate and to human spectators?",
+   "answer": "My synthesis, untested in any fighter. Define a few intents (move, target, timing) and give each observer class its own recogniser over its own view. Teammates and spectators need a channel opponents lack (a call, a tell, an overlay); without one there is no trade-off to exploit. For the opponent's view, score each frame by last deceptive point, decoy-minus-true belief and entropy. For allies, score the time-weighted true-intent posterior. Tune through weighted PPO bonuses: exaggeration, ambiguity, partner inference. Verify behaviourally (opponent's wrong-direction commits) and with humans, and mix feints with honest commits.",
+   "evidence": "https://arxiv.org/abs/1905.10672 ; https://www.ifaamas.org/Proceedings/aamas2020/pdfs/p1889.pdf ; https://www.ijcai.org/proceedings/2017/610 ; https://publications.ri.cmu.edu/storage/publications/pub_files/2013/3/legiilitypredictabilityIEEE.pdf ; https://publications.ri.cmu.edu/deceptive-robot-motion-synthesis-analysis-and-experiments/ ; https://arxiv.org/abs/2402.06552 ; https://arxiv.org/abs/2303.10838 ; https://arxiv.org/abs/2501.18803 ; https://arxiv.org/abs/1810.04444 ; https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0037494"
+  },
+  {
+   "question": "Which goal-recognition, legibility and deception metrics from automated planning and human-robot interaction carry over to frame-level fighting actions, and do human observers' judgments agree with them?",
+   "answer": "Most carry over once intents are discrete and costs are counted in frames:\n- inverse-planning posteriors, learnable as per-intent Q-functions;\n- the last deceptive point, density, magnitude and entropy ambiguity;\n- Dragan's time-weighted legibility;\n- Kulkarni's k-ambiguity and j-legibility sets.\n\nHuman agreement is partial. In simple two-goal scenes, models matched novices' inferences and the animator's feints. Wary observers, experts reading centre of mass, and human-like bodies diverged, and repeated exposure defeated fixed feints. None of these metrics has been validated on fighting-game animation, multi-option mixups, or reaction windows of about 12-16 frames at 60 fps.",
+   "evidence": "https://publications.ri.cmu.edu/legibility-and-predictability-of-robot-motion/ ; https://www.roboticsproceedings.org/rss10/p10.pdf ; https://publications.ri.cmu.edu/deceptive-robot-motion-synthesis-analysis-and-experiments/ ; https://arxiv.org/abs/2102.03022 ; https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0037494 ; https://arxiv.org/abs/2202.06356 ; https://www.ijcai.org/proceedings/2017/610 ; https://arxiv.org/abs/1905.10672 ; https://arxiv.org/abs/1811.09722"
+  }
+ ],
+ "lessons": [
+  "Score mixed play by exploitability, not win rate. In Timbers et al., AlphaZero-TD25 won 76.75% head-to-head against AlphaZero-MSE, but its learned exploiter won about 40% against it versus about 20% against MSE.",
+  "PPO-style learners need more entropy than library defaults to reach equilibrium play: the best exploitability came at coefficients of 0.05-0.2, against common defaults of 0-0.01 (Rudolph et al.).",
+  "A one-off feint works best as exaggeration toward a decoy, but repetition kills it. Humans kept being deceived only when decoy and honest motions were mixed about 50/50 (Dragan et al. 2015, 51 Mechanical Turk users over six rounds).",
+  "Feinting the enemy while signalling a friend needs an asymmetry in observation or prior knowledge. With identical observers there is nothing to trade (Kulkarni et al.), so give teammates or spectators information opponents lack.",
+  "Reward shaping for deception is fragile. The classic ambiguity metric caused training difficulties and was replaced by a distance-based bonus (Fatemi et al.). Entropy-based dissimulation produced counterproductive actions (Lewis and Miller, where their model-free method still reached 1.1x optimal path cost versus 1.6x for the baseline). Exaggeration costs path length.",
+  "Naive recognisers are poor stand-ins for wary or expert humans. Participants told to expect deception suspected honest agents (Liu et al.); experts read honest centre-of-mass cues that fooled novices (Brault et al.).",
+  "Deceptive motion raised perceived adversary skill and engagement but lowered trust in a 12-person game study. Players and spectators may enjoy being fooled yet trust the agent less (Dragan et al.).",
+  "Self-play learners tend to be hard to exploit but poor at exploiting. Training against a population of habit bots plus a learning copy, with an opponent-identification auxiliary loss, did both best (PopRL, aggregate score 247.02; Lanctot et al.).",
+  "Movement can carry rich implicit messages at near-zero task cost (MEME transmitting images through Pong trajectories). Any opponent that learns the sender's policy can decode them, so secrecy requires knowledge the eavesdropper lacks.",
+  "Correction for the review: the feint-formalization paper (Liu and Peng, arXiv 2403.07932) trains feints in an MPE boxing game (1v1, 3v3) with MADDPG-family learners. Its 1.98x headline is a ratio of exploitability values (about 0.097 vs 0.049) from a modified six-player AlphaStar setup, used as a 'diversity' proxy. There is no human evaluation."
+ ],
+ "open_problems": [
+  "No exact, or practical approximate, exploitability measure exists for real-time simultaneous-move fighters. ISMCTS-BR needs tractable beliefs and query access, and used about 128 TPUv4 chips per run.",
+  "Whether PPO's turn-based equilibrium results transfer to frame-timed duels with reaction delays and continuous movement is untested. FootsiesGym (thread 1) reports head-to-head results, not exploitability.",
+  "Deception metrics assume a fixed naive observer. Measuring deception against a co-learning opponent's actual belief, for example by probing its network or counting its wrong-direction commits, has not been formalised.",
+  "Defining 'goals' at frame level is unsolved for layered mixups (strike, throw, bait, timing) and multi-step setups, as is choosing which decoy to show.",
+  "No human study has validated legibility or deception metrics on fighting-game animation, in 2v2 teams or with spectators. There is no evidence on UI overlays or 'tells' as honest channels.",
+  "No method trains one movement policy that is deceptive to a learning opponent and legible to a teammate. Kulkarni et al. solve it only for planning with known sensor models.",
+  "Self-play teams may adopt arbitrary movement conventions that humans cannot read. Grounding methods such as Off-Belief Learning (ICML 2021, Hanabi) have not been tried in real-time games.",
+  "Designer-facing knobs are missing: it is unknown how a single deception or legibility weight maps to predictable changes in behaviour, exploitability and human perception."
+ ],
+ "recent_developments": "Since late 2024:\n- Rudolph et al. (arXiv Feb 2025; ICLR 2026; v4 May 2026) is the main shift. Tuned generic policy gradient (PPO, PPG, MMD) matched or beat deep RL built on fictitious play, double oracle and CFR under exact exploitability across about 7,000 runs. They released open tools (IIG-RL-Benchmark, exp-a-spiel).\n- Deceptive RL moved toward trainable, tunable policies. Fatemi et al. (AAMAS 2024) combined PPO, a graph neural network and deception bonuses. Kim et al. (arXiv Jan 2025, v3 Jan 2026) synthesise diversionary, targeted and equivocal deception against inverse-RL adversaries while keeping at least 98% of optimal reward. Their method is quadratic programming over occupancy measures, not deep RL, with no humans.\n- Liu and Peng's feint formalization (arXiv comment says NeurIPS 2024; v2 June 2025) adds feint templates to MADDPG-family learners. It uses a particle-environment boxing game and a modified AlphaStar setup, and has no human evaluation.\n- FootsiesGym (2026, covered by thread 1) is the first fighting-game benchmark framed as two-player zero-sum imperfect-information.\n\nWeb search was unavailable, so I could not search for 2025-2026 work. Nothing turned up by direct fetch on:\n- exploitability measurement in any real-time fighter;\n- human studies of feint legibility in fighting games or with esports spectators;\n- RL that is jointly legible to an ally and deceptive to a learning opponent;\n- frame-level goal recognition.\n\nThat absence is unconfirmed.",
+ "uncertain": [
+  "WebSearch was unavailable (shared budget exhausted on the first query). All sources were reached by direct URL, so 2024-2026 coverage is incomplete and any claim that something does not exist is weak.",
+  "MMD's ICLR 2023 venue comes from the reference list of Rudolph et al.; the OpenReview page was blocked by a verification screen.",
+  "Liu and Peng's 'Published in NeurIPS 2024' comes from the arXiv comment only; it was not checked on the NeurIPS proceedings site.",
+  "Tian et al.'s AAAI 2020 and Liu et al.'s AAMAS 2021 venues come from arXiv metadata. Tian et al.'s results were checked only at abstract level.",
+  "Chakraborti et al.'s ICAPS 2019 venue is taken from a citation in Liu et al.; the arXiv page lists no venue.",
+  "Fatemi et al.'s AAMAS 2024 venue comes from the paper header in the arXiv HTML; arXiv metadata lists no venue.",
+  "The Off-Belief Learning author list differs between arXiv (7 authors, including David Wu) and the PMLR page (6 authors). Its human-play results were not checked.",
+  "Two works could not be opened and were omitted: Baker, Saxe and Tenenbaum 2009 (Cognition; inverse planning matching human goal inference) and AlphaHoldem (AAAI 2022; poker bluffing with a PPO variant).",
+  "The 49 CPU-hours per run (345,000 CPU hours / ~7,000 runs, including tuning) and the 12-16 frame conversion of Brault et al.'s 193-268 ms latencies are my arithmetic, not the papers'.",
+  "Timbers et al.'s 'around 90%' curriculum result has no units in the text; I read it as the exploiter's win rate. The 77% head-to-head figure is 100 minus the reported 23.25%.",
+  "FootsiesGym's magnet-variant versus PFSP result comes from thread 1 and was not re-checked here."
+ ],
+ "checker_claim_issues": [
+  {
+   "claim": "FootsiesGym's head-to-head result (thread 1) is not an exploitability measure; ... Nothing turned up by direct fetch on: exploitability measurement in any real-time fighter",
+   "problem": "FootsiesGym (arXiv 2607.06514, July 2026) trains PPO best responses against each policy's final checkpoint (3 seeds each) and reports results from the policy's side, alongside round-robin head-to-head. EMAgnet, a PPO variant with a KL term toward an EMA 'magnet', had positive return against both PPO variants head-to-head but was the most exploited ('highest loss rate and the fewest ties'). That is exactly the Timbers-style inversion, measured in a 60 Hz fighter.",
+   "fix": "Replace with: 'FootsiesGym (2026) reports approximate exploitability (PPO best responses, a lower bound) plus head-to-head in a 60 Hz fighter, at 2.5e7 steps x 5 seeds with a 2-layer MLP on a 24-core workstation. Policies' win rates against their best responses were uniformly low. The magnet-regularised EMAgnet was the most exploited despite beating PPO head-to-head.'"
+  },
+  {
+   "claim": "FootsiesGym (2026, covered by thread 1) is the first fighting-game benchmark framed as two-player zero-sum imperfect-information.",
+   "problem": "The paper does not claim to be first. It compares itself with FightingICE, DIAMBRA Arena and Stable-Retro. It is a workshop paper (RLC 2026 RL & Video Games Workshop).",
+   "fix": "'FootsiesGym (McDonald, Tsang, Kerr; arXiv July 2026; RLC 2026 workshop) frames Footsies as a two-player zero-sum imperfect-information benchmark, with PettingZoo parallel actions and a bit-identical C/CUDA port.'"
+  },
+  {
+   "claim": "PPO-style learners need more entropy than library defaults to reach equilibrium play: the best exploitability came at coefficients of 0.05-0.2",
+   "problem": "This was shown in five turn-based games at 10M steps. Low exploitability is not 'equilibrium play'. In the one frame-timed fighter benchmark, FootsiesGym warns that stronger entropy regularization 'may make it increasingly difficult' to learn rare actions such as special attacks.",
+   "fix": "'In five turn-based games, the best average exploitability came at entropy 0.05\u20130.2 versus library defaults of 0\u20130.01 (Rudolph et al.). This is untested in frame-timed fighters, where FootsiesGym reports that high entropy may suppress rare multi-step moves. Sweep or schedule entropy and check move usage.'"
+  },
+  {
+   "claim": "Score mixed play by exploitability, not win rate.",
+   "problem": "Timbers et al. conclude that head-to-head and exploitability are 'complementary'. Learned-exploiter exploitability is only a lower bound and depends on the exploiter's budget and curriculum.",
+   "fix": "'Report both. Head-to-head and learned-exploiter exploitability can disagree (Timbers: TD25 won 76.75% yet its exploiter won ~40% vs ~20%; FootsiesGym: EMAgnet beats PPO but is the most exploited). Treat the exploiter margin as a lower bound.'"
+  },
+  {
+   "claim": "Humans kept being deceived only when decoy and honest motions were mixed about 50/50 ... That is human evidence that a bluff is a mixed strategy.",
+   "problem": "The ambiguous (hide-the-real) strategy also kept deceiving about 50% and beat exaggeration on the final interaction (F(1,39)=7.74). Across all six interactions, ambiguous and exaggerated did not differ significantly. The 'mixed' condition was a fixed schedule (deceptive on interactions 1, 2, 4, 6; legible on 3, 5), shown to 51 MTurk users on video.",
+   "fix": "'Over six video trials, fixed exaggeration lost effect. A fixed schedule mixing decoy and legible motion was most deceptive, and constant ambiguity also held near 50%. This is suggestive, small-sample support for mixing or concealment, not a test of randomized equilibrium bluffing.'"
+  },
+  {
+   "claim": "Deceptive motion raised perceived adversary skill and engagement but lowered trust in a 12-person game study.",
+   "problem": "Engagement (t(11)=2.45, p=.032) did not survive the authors' Bonferroni correction. Only the adversary rating and trust remained significant.",
+   "fix": "'In a 12-person game, being deceived raised the robot's adversary rating and lowered trust (both survive Bonferroni). Engagement rose only before correction.'"
+  },
+  {
+   "claim": "learners that are hard to exploit rarely exploit others / Self-play learners tend to be hard to exploit but poor at exploiting ... PopRL ... did both best",
+   "problem": "In Lanctot et al., independent learners were often highly exploitable (QL R=1: 994.5; DQN: 693). A self-play contextual regret minimiser reached return 164.77 at exploitability 16.27. PopRL's 247.02 is scored against the same 43 bots it trained on, and the IMPALA exploiter fell from 220 to 120\u2013130 on held-out bots.",
+   "fix": "'Independent deep RL in RRPS ended near-uniform (low return, low exploitability) or highly exploitable. Contextual regret minimisation got both moderately (aggregate 148.5). PopRL scored best (247.02) but in-distribution, so test on held-out habit bots.'"
+  },
+  {
+   "claim": "the share of truthful frames (density)",
+   "problem": "Masters & Sardina define density as 1/(number of truthful steps), not a share. Higher density means fewer truthful steps.",
+   "fix": "'density = 1 / (count of truthful frames before the true move resolves)'"
+  },
+  {
+   "claim": "None of these metrics has been validated on ... reaction windows of about 12-16 frames at 60 fps.",
+   "problem": "No listed source gives this figure. It appears to come from Brault et al.'s rugby VR movement-initiation times (about 193 ms for novices, 268 ms for experts), which are not fighting-game reaction windows.",
+   "fix": "Attribute it: '(human movement-initiation in a rugby VR interception task was ~190\u2013270 ms, roughly 12\u201316 frames at 60 fps; Brault et al. 2012)', or drop the number."
+  },
+  {
+   "claim": "Human evidence matters most for the decision and is the thinnest.",
+   "problem": "This misses the sports-science literature on feints. G\u00fcldenpenning, Kunde & Weigelt (2017) review it: head fakes slow and degrade responses; experts are less susceptible but not immune; with novices the effect appeared at 25% and 50% fake proportions but not at 75%; it was 56 ms with dynamic video versus 6 ms with static pictures.",
+   "fix": "Add this review and state: 'Lab evidence on human feints is substantial for sports (base-rate and sequence effects, expertise). What is missing is evidence on game animation, spectators and teams.'"
+  },
+  {
+   "claim": "Any opponent that learns the sender's policy can decode them, so secrecy requires knowledge the eavesdropper lacks.",
+   "problem": "With a shared private key, coupling-based steganography is perfectly secure even when the adversary knows the procedure (Schroeder de Witt, Sokota et al., ICLR 2023). Knowing the policy is not enough; the key is the asymmetry.",
+   "fix": "'An opponent that knows the sender's policy can decode unless teammates share a secret (a per-match key or seed) that it lacks. That shared secret is the Kulkarni-style prior asymmetry.'"
+  },
+  {
+   "claim": "Teammates and spectators need a channel opponents lack (a call, a tell, an overlay); without one there is no trade-off to exploit.",
+   "problem": "Kulkarni et al.'s condition is different sensors OR different prior knowledge. Shared plans, keys or co-trained conventions also qualify. Separately, conventions learned in self-play can be arbitrary to humans and new partners (Other-Play, ICML 2020; Off-Belief Learning, ICML 2021).",
+   "fix": "'Teammates or spectators need an observation channel or prior knowledge the opponent lacks. If humans must read the signal, prefer grounded or human-tested conventions over arbitrary self-play codes.'"
+  },
+  {
+   "claim": "Entropy-based dissimulation produced counterproductive actions (Lewis and Miller, where their model-free method still reached 1.1x optimal path cost versus 1.6x for the baseline).",
+   "problem": "This conflates two experiments. The 1.1x vs 1.6x comes from the passive-observer path-cost study (DEAM vs model-free AM). The counterproductive actions come from the active 'pirate' pursuer study, where DEAM was sometimes captured when the honest agent was not.",
+   "fix": "'DEAM reached the goal at ~1.1x optimal cost vs 1.6x for model-free AM against a passive observer. Against an active pursuer, some deceptive actions were counterproductive, and DEAM was sometimes caught where an honest agent escaped.'"
+  },
+  {
+   "claim": "Plausibly, but not yet shown in real time.",
+   "problem": "The real-time evidence that exists points the other way. Gleave et al. (ICLR 2020) beat self-play humanoid agents trained for 680\u20131360M steps with PPO adversaries trained for less than 3% of that (86% vs 47% for a normal opponent in You Shall Not Pass). FootsiesGym's PPO-family policies rarely won against their best responses. The single-consumer-GPU setting is untested.",
+   "fix": "'Shown only for turn-based games. In real-time duels, self-play policies have proved exploitable by cheap learned exploiters (Gleave 2020; FootsiesGym 2026). Budget for exploiter training in every evaluation.'"
+  }
+ ],
+ "checker_overall": "The bibliographic details and nearly every number check out against primary sources. The exceptions are three works that needed correcting: Masters & Sardina's density definition and the pi_d4 cost claim, Fatemi et al. being a 3-page AAMAS extended abstract, and RRPS interpretations that its own data contradict. Two of the numbered works (Dragan et al. and Lanctot et al.) and several lessons overstate their sources: the 'only 50/50 mixing works' reading of Dragan's iterated study, engagement surviving correction, and 'hard-to-exploit learners can't exploit'. The weakest part is the real-time picture. The thread misdescribes FootsiesGym, which does measure approximate exploitability in a fighter. It carries a turn-based entropy lesson over to frame-timed play, and it misses the sumo self-play and adversarial-policy results (Bansal 2018, Gleave 2020) and the sports-psychology feint literature. My web search budget ran out after one query, so everything here was checked by fetching primary sources directly, and my search for 2025\u20132026 work was therefore not exhaustive."
+}

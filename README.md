@@ -4,6 +4,8 @@ A research review on training reinforcement-learning agents to fight each other 
 
 Open [`fighters-that-talk.html`](fighters-that-talk.html) in a browser. It is a single self-contained page. Only its fonts load from Google Fonts, and it falls back to system fonts offline.
 
+[`using-a-real-game.md`](using-a-real-game.md) is a follow-up on training the agents in an existing game instead, such as Rocket League or Super Smash Bros. Melee.
+
 ## Contents
 
 1. What I'd build: the recommended game, the evidence behind each design choice, a six-step build order, player roles and a compute estimate

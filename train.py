@@ -15,7 +15,8 @@ from stable_baselines3 import PPO
 from stable_baselines3.common.logger import configure
 from stable_baselines3.common.vec_env import VecNormalize
 
-from games import ALL_GAMES, open_games
+from games import ALL_GAMES, TEAM_GAMES, open_games
+from games.past_selves import PastSelves, remember
 
 SAVE_EVERY = 50_000
 
@@ -44,6 +45,8 @@ def main():
     if agent.exists() and not args.resume:
         ask.error(f"{agent} already exists. Add --resume to carry on, or rename its folder to start over.")
     games = open_games(args.game, args.copies)
+    if args.game in TEAM_GAMES:
+        games = PastSelves(games, folder / "past")
 
     # Pong pays 1 point and Doom pays 100, so points are rescaled to a similar size for every game.
     if args.resume:
@@ -65,6 +68,8 @@ def main():
         while brain.num_timesteps < goal:
             brain.learn(min(SAVE_EVERY, goal - brain.num_timesteps), reset_num_timesteps=False)
             save(brain, games, folder)
+            if args.game in TEAM_GAMES:
+                remember(brain.policy, brain.num_timesteps, folder / "past")
         print(f"saved {agent}")
     finally:
         games.close()

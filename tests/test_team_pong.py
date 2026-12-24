@@ -1,6 +1,7 @@
 """2v2 Pong: four players, two teams, and optionally one word at a time between teammates."""
 import numpy as np
 
+from games.common import read_word
 from games.team_pong import WORD_ROWS, TeamPong
 
 STAY, UP, DOWN = 0, 1, 2
@@ -15,12 +16,13 @@ def play(game, actions, steps):
 def test_teammates_share_points_and_rivals_lose_the_same():
     game = TeamPong(matches=1)
     game.reset()
-    rng, scored = np.random.default_rng(0), 0
-    for _ in range(1500):
+    rng, lead = np.random.default_rng(0), 0
+    for _ in range(600):
         _, points, _, _ = game.step(rng.integers(0, 3, 4))
         assert points[0] == points[2] == -points[1] == -points[3]
-        scored += abs(points[0])
-    assert scored > 0, "nobody scored, so this test proved nothing"
+        lead += points[0]
+    left, right = game.matches[0].getRAM()[[13, 14]].tolist()  # the scoreboard, from the game's own memory
+    assert lead == right - left != 0
 
 
 def test_every_player_sees_their_own_paddle_move_on_the_right():
@@ -47,6 +49,13 @@ def test_a_word_reaches_the_teammate_and_nobody_else():
     spoken = game.step(np.array([[STAY, 5], [STAY, 0], [STAY, 0], [STAY, 0]]))[0]
     heard = [bool((quiet[p][:WORD_ROWS] != spoken[p][:WORD_ROWS]).any()) for p in range(4)]
     assert heard == [False, False, True, False]
+
+
+def test_words_stay_inside_their_own_match():
+    game = TeamPong(matches=2, talk=True)
+    game.reset()
+    game.words[:] = np.arange(8).reshape(2, 4)  # everyone says their own number
+    assert [read_word(view) for m in range(2) for view in game._pictures(m)] == [2, 3, 0, 1, 6, 7, 4, 5]
 
 
 def test_talkers_each_see_only_half_the_court():

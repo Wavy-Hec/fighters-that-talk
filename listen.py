@@ -3,7 +3,9 @@ and see how often they would now press a different button.
 
     python listen.py doom-2v2-talk
 
-0% means nobody listens. Do this before believing that talking helps: agents often learn to ignore each other.
+Every trained agent reacts a little to any change in its picture, even one that never heard a word. So if you
+also trained doom-2v2, that team is shown the same pictures. Only a clearly higher number than theirs means
+that teammates listen. Check this before believing that talking helps: agents often learn to ignore each other.
 """
 import argparse
 from pathlib import Path
@@ -28,7 +30,8 @@ class Brain:
         for start in range(0, len(pictures), 256):
             with torch.no_grad():
                 seen, _ = self.ppo.policy.obs_to_tensor(pictures[start : start + 256])
-                button, _ = self.ppo.policy.get_distribution(seen).distribution  # the other one is the word
+                choice = self.ppo.policy.get_distribution(seen).distribution
+                button = choice[0] if isinstance(choice, list) else choice  # agents that talk also choose a word
                 chances.append(button.probs.cpu().numpy())
         return np.concatenate(chances)
 
@@ -42,17 +45,21 @@ def watch(games, brain, moves):
     return np.concatenate(seen)
 
 
-def how_much_they_listen(games, brain, moves):
-    """The share of moves on which a different word would have led to a different button, from 0 to 1."""
-    seen = watch(games, brain, moves)
+def swap_words(seen):
+    """The pictures as they were, and the same ones with a different word that was said at another moment."""
     heard = np.array([read_word(picture) for picture in seen])
-    swapped = np.random.default_rng(0).permutation(heard)  # real words, but from other moments
+    swapped = np.random.default_rng(0).permutation(heard)
     changed = heard != swapped
-    if not changed.any():
-        return 0.0  # they always say the same thing, so there is nothing to listen to
     before, after = seen[changed], seen[changed].copy()
     for picture, word in zip(after, swapped[changed]):
         draw_word(picture[:, :, -1:], word)  # the last of the four pictures is the newest one
+    return before, after
+
+
+def how_much_they_listen(brain, before, after):
+    """The share of moves on which a different word would have led to a different button, from 0 to 1."""
+    if not len(before):
+        return 0.0  # they always say the same thing, so there is nothing to listen to
     return np.abs(brain.button_chances(before) - brain.button_chances(after)).sum(axis=1).mean() / 2
 
 
@@ -63,14 +70,27 @@ def main():
     ask.add_argument("--runs", type=Path, default=Path("runs"))
     args = ask.parse_args()
 
-    brain = Brain(args.runs / args.game / "agent.zip")
+    agent = args.runs / args.game / "agent.zip"
+    if not agent.exists():
+        ask.error(f"there is no trained agent yet. Train one first: python train.py {args.game}")
+
+    brain = Brain(agent)
     games = open_games(args.game, copies=4)
     try:
-        share = how_much_they_listen(games, brain, args.moves)
-        words = np.bincount([read_word(picture) for picture in watch(games, brain, 30)], minlength=WORDS)
+        seen = watch(games, brain, args.moves)
     finally:
         games.close()
-    print(f"{args.game}: a different word changes the next button {share:.1%} of the time (0% means nobody listens)")
+    pictures = swap_words(seen)
+    print(f"{args.game}: a different word changes the next button {how_much_they_listen(brain, *pictures):.1%} of the time")
+
+    quiet_game = args.game.removesuffix("-talk")
+    quiet_team = args.runs / quiet_game / "agent.zip"
+    if quiet_team.exists():
+        print(f"{quiet_game} never heard a word, and scores {how_much_they_listen(Brain(quiet_team), *pictures):.1%}")
+    else:
+        print(f"To know if that is a lot, also train a team that never hears a word: python train.py {quiet_game}")
+
+    words = np.bincount([read_word(picture) for picture in seen], minlength=WORDS)
     print("how often each word is used:", ", ".join(
         f"{word or 'quiet'} {count / words.sum():.0%}" for word, count in enumerate(words)))
 

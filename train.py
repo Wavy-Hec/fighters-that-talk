@@ -7,7 +7,6 @@
 The agent is saved every 50,000 steps, so you can stop with Ctrl+C at any time and resume later.
 """
 import argparse
-import signal
 import sys
 from pathlib import Path
 
@@ -63,7 +62,6 @@ def main():
     brain.set_logger(configure(str(folder / f"log-from-{brain.num_timesteps}"), ["stdout", "csv"]))
 
     goal = brain.num_timesteps + args.steps
-    signal.signal(signal.SIGTERM, lambda *_: sys.exit("stopped"))  # so that "kill" also closes the games
     try:
         while brain.num_timesteps < goal:
             brain.learn(min(SAVE_EVERY, goal - brain.num_timesteps), reset_num_timesteps=False)
@@ -71,6 +69,8 @@ def main():
             if args.game in TEAM_GAMES:
                 remember(brain.policy, brain.num_timesteps, folder / "past")
         print(f"saved {agent}")
+    except KeyboardInterrupt:
+        sys.exit("stopped. Add --resume to carry on from the last save." if agent.exists() else "stopped before the first save")
     finally:
         games.close()
 

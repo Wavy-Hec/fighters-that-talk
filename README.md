@@ -183,9 +183,10 @@ The arena is drawn as text in `games/arena.py`. Move the walls (`#`) and spawn p
 
 ### Play it yourself
 
-Take the first seat: you and a trained teammate against two trained rivals.
+Take the first seat: you and a trained teammate against two trained rivals. Train them first, because the trained agents are too big to include here (about 21 MB each).
 
 ```bash
+python train.py doom-2v2-talk
 python play.py doom-2v2-talk
 ```
 

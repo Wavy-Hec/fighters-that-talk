@@ -70,7 +70,13 @@ Film what it learned, saved as `gifs/doom-basic.gif`:
 python record.py doom-basic
 ```
 
-Swap `doom-basic` for any name in the table below. Useful options:
+See how good it is, compared with pressing random buttons:
+
+```bash
+python versus.py doom-basic
+```
+
+Swap `doom-basic` for any name in the table below. Useful options for training:
 
 | Option | What it does |
 |---|---|
@@ -100,11 +106,7 @@ On a 4-core machine without a GPU, the default million steps takes about half an
 
 In Pokémon, each try starts in the bedroom of a new game and lasts 2,048 button presses. That is enough to get the first Pokémon. To aim for gym badges, raise `PRESSES_PER_TRY` in `games/pokemon.py` and carry on with `--resume`. The agent has no Start or Select button, which keeps it out of the main menu.
 
-In the 2v2 games, one team's points are the other's losses, so the average score in the training log is always 0. To see how good a team really is, let it play matches against random buttons:
-
-```bash
-python versus.py doom-2v2
-```
+In the 2v2 games, one team's points are the other's losses, so the average score in the training log is always 0. Use `versus.py` to see how good a team really is. It plays your team against random buttons and counts the wins.
 
 ## Pokémon Red: bring your own copy
 
@@ -119,7 +121,8 @@ The game is **not included**. You need your own copy of Pokémon Red (the USA/Eu
 ```
 train.py               teaches an agent to play any game
 record.py              films a game as a GIF
-versus.py              tests a 2v2 agent against random buttons
+versus.py              compares an agent with random buttons
+listen.py              checks whether teammates listen to each other
 games/
     __init__.py        the list of games
     common.py          turns any screen into the picture the agent sees
@@ -143,7 +146,15 @@ Talking only helps when your teammate knows something you don't, so in both talk
 
 Each time they move, players can also say one of seven words or stay quiet, and only their teammate hears it. Nobody tells them what the words mean. They have to work that out by playing. All four players share one network, which learns by playing against itself.
 
-After a short first training of 300,000 steps, the talking Doom team won 10 of 12 matches against random buttons. Whether the talking is what helps is still an open question. To find out, train both versions of a game for equally long and compare them with `versus.py`.
+Are they listening? Agents that can talk often learn to ignore each other, so check before believing in it:
+
+```bash
+python listen.py doom-2v2-talk
+```
+
+It swaps the word a player hears for one that was said at another moment, and counts how often they would now press a different button. 0% means nobody listens.
+
+**First results.** After a short training of 300,000 steps, the talking Doom team won 10 of 12 matches against random buttons. A different word changed a player's next button about 5% of the time, against 0% for a team that was never trained. So they have started to react to words. Whether that helps them win is still an open question. To find out, train `doom-2v2` and `doom-2v2-talk` for equally long, several times each, and compare them.
 
 <img src="gifs/pong-2v2-talk.gif" width="200">
 

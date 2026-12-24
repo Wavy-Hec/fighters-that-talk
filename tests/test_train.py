@@ -36,8 +36,8 @@ def test_an_agent_can_be_trained_resumed_and_filmed(game, tmp_path):
     with Image.open(gif) as clip:
         assert clip.format == "GIF" and clip.n_frames > 10
 
-    if "2v2" in game:
-        assert "of 2 matches" in run("versus.py", game, "--matches", 2, "--runs", tmp_path)
+    result = run("versus.py", game, "--games", 2, "--runs", tmp_path)
+    assert ("of 2 matches" if "2v2" in game else "over 2 tries") in result
 
 
 def test_resuming_keeps_the_points_scale_learned_so_far(tmp_path):

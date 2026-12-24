@@ -1,55 +1,185 @@
 # Fighters That Talk
 
-A research review on training reinforcement-learning agents to fight each other and to communicate. It ends in a build plan for a small game: a top-down 2v2 arena brawler in which each fighter sees only part of the arena and teammates send short callouts.
+One small trainer that learns to play Atari, Doom and Pokémon Red, alone or in teams of two that talk to each other. The agent only sees the screen and only presses buttons, like a person would.
 
-Open [`fighters-that-talk.html`](fighters-that-talk.html) in a browser. It is a single self-contained page. Only its fonts load from Google Fonts, and it falls back to system fonts offline.
+<table>
+<tr>
+<td align="center"><img src="gifs/doom-2v2.gif" width="400"><br><b>doom-2v2</b><br>random buttons</td>
+<td align="center"><img src="gifs/doom-2v2-talk.gif" width="400"><br><b>doom-2v2-talk</b><br>trained for 300,000 steps</td>
+</tr>
+</table>
 
-[`using-a-real-game.md`](using-a-real-game.md) is a follow-up on training the agents in an existing game instead, such as Rocket League or Super Smash Bros. Melee.
+Red team on the left, blue team on the right. The numbers are the words the players say to their teammate.
 
-## Contents
+<table>
+<tr>
+<td align="center"><img src="gifs/doom-basic.gif" width="220"><br><b>doom-basic</b><br>trained for 120,000 steps</td>
+<td align="center"><img src="gifs/pokemon.gif" width="220"><br><b>pokemon</b><br>trained for 150,000 steps</td>
+<td align="center"><img src="gifs/pong-2v2.gif" width="160"><br><b>pong-2v2</b><br>random buttons</td>
+</tr>
+<tr>
+<td align="center"><img src="gifs/doom-defend.gif" width="220"><br><b>doom-defend</b><br>random buttons</td>
+<td align="center"><img src="gifs/doom-corridor.gif" width="220"><br><b>doom-corridor</b><br>random buttons</td>
+<td align="center"><img src="gifs/doom-deathmatch.gif" width="220"><br><b>doom-deathmatch</b><br>random buttons</td>
+</tr>
+<tr>
+<td align="center"><img src="gifs/pong.gif" width="160"><br><b>pong</b><br>random buttons</td>
+<td align="center"><img src="gifs/boxing.gif" width="160"><br><b>boxing</b><br>random buttons</td>
+<td align="center"><img src="gifs/breakout.gif" width="160"><br><b>breakout</b><br>random buttons</td>
+</tr>
+<tr>
+<td align="center"><img src="gifs/space-invaders.gif" width="160"><br><b>space-invaders</b><br>random buttons</td>
+<td align="center"><img src="gifs/ms-pacman.gif" width="160"><br><b>ms-pacman</b><br>random buttons</td>
+<td align="center"><img src="gifs/doom-health.gif" width="220"><br><b>doom-health</b><br>random buttons</td>
+</tr>
+</table>
 
-1. What I'd build: the recommended game, the evidence behind each design choice, a six-step build order, player roles and a compute estimate
-2. Fighting games and duels: what has been done
-3. Training agents against each other
-4. 3D physics fighters: what they cost
-5. Communication: learned channels, talk between opponents, teams and play calls, feints and bluffing, language models
-6. Games where players train or program fighters
-7. Stack and compute budget
-8. Open problems you could own
-9. How this review was made
-10. Sources
+"Random buttons" means that game has not been trained yet. The Pokémon clip runs at 10x speed and shows the agent leaving home, meeting Professor Oak and picking its first Pokémon.
 
-## Rebuilding the page
+## Set up
+
+Tested on Linux with Python 3.12.
 
 ```bash
-python3 report/assemble.py
+python3 -m venv .venv && source .venv/bin/activate
 ```
 
-This writes `fighters-that-talk.html` at the repository root and prints a per-section report ending in `total problems=0`. The assembler:
+```bash
+pip install torch --index-url https://download.pytorch.org/whl/cpu
+```
 
-- checks each evidence section against a small set of allowed tags and classes;
-- checks that every citation points to a known source with a matching link;
-- rejects a short list of banned phrases;
-- numbers the sources in order of first citation.
+```bash
+pip install -r requirements.txt
+```
 
-Options:
+Skip the second command if you have an NVIDIA GPU. The third one then installs the GPU version, and training uses it automatically.
 
-- `--out PATH` writes somewhere else.
-- `--bare` writes only the page body, for hosts that wrap pages in their own document skeleton.
+Doom and Atari work straight away. Pokémon needs [your own copy of the game](#pokémon-red-bring-your-own-copy).
 
-## Layout
+## Use it
 
-| Path | What it holds |
-| --- | --- |
-| `report/BRIEF.md` | The writing brief and house rules every section follows |
-| `report/shell.html` | Page template, styles and scripts |
-| `report/editor/` | Sections 1, the section 5 introduction, 8 and 9 |
-| `report/sections_out/` | Evidence sections 2 to 7 |
-| `report/sections_in/` | The research thread behind each section: works found, key results, open questions and each work's check status |
-| `report/all_works.json` | Every work the research threads found, cited or not |
-| `report/bib_fixes.json` | Corrected titles, authors, years and links for entries the checkers fixed |
-| `report/to_text.py` | Converts the built page to plain text for proofreading (`python3 report/to_text.py IN.html OUT.md`) |
+Teach an agent to play:
 
-## How it was made
+```bash
+python train.py doom-basic
+```
 
-It was compiled between 14 and 23 November 2026 with AI research agents. Separate agents found the sources, checked each citation, spot-checked key figures against the primary papers and repositories, and read the finished page for contradictions and unclear wording. Inline flags mark preprints, self-reported numbers and claims that could not be verified. Section 9 of the page describes the method in full.
+Film what it learned, saved as `gifs/doom-basic.gif`:
+
+```bash
+python record.py doom-basic
+```
+
+Swap `doom-basic` for any name in the table below. Useful options:
+
+| Option | What it does |
+|---|---|
+| `--steps 5_000_000` | Practise for longer. The default is 1,000,000 button presses. |
+| `--copies 16` | Play more copies of the game at once. The default is 8, which uses about 2 GB of memory. More is faster until you run out of CPU cores. |
+| `--resume` | Carry on from the saved agent. Without it, training refuses to start if there is already an agent, so nothing gets overwritten. |
+
+Agents are saved in `runs/` every 50,000 steps, so you can stop with Ctrl+C and resume later.
+
+On a 4-core machine without a GPU, the default million steps takes about half an hour for Atari, 45 minutes for Doom and the 2v2 games, and 75 minutes for Pokémon. Hard games need many more steps than that.
+
+## The games and how they are scored
+
+| Name | The goal | What earns points |
+|---|---|---|
+| `pong` `boxing` `breakout` `space-invaders` `ms-pacman` | Beat the Atari game | The game's own score |
+| `doom-basic` | Shoot the one monster in the room | +106 for the kill, -5 per shot, -1 per tic (35 tics is one second) |
+| `doom-defend` | Hold the middle of a round room | +1 per kill, -1 for dying |
+| `doom-corridor` | Reach the armour at the end of a guarded corridor | Points for getting closer, +1000 for reaching it, -100 for dying |
+| `doom-health` | Stay alive on a poisonous floor by finding medkits | +1 per tic alive, -100 for dying |
+| `doom-deathmatch` | Fight every kind of monster in an arena | Points per kill, more for tougher monsters |
+| `pokemon` | Explore, build a team and follow the story | +0.1 per new tile, +1 per team level, +2 per story event, +10 per gym badge |
+| `pong-2v2` | Win at Pong as a team of two | +1 for your team's points, -1 for theirs |
+| `pong-2v2-talk` | The same, but you can only see half the court | The same |
+| `doom-2v2` | Win a two against two gunfight | +1 for every 100 damage and +1 for every kill by your team, and the same taken away for theirs |
+| `doom-2v2-talk` | The same, with teammates that talk | The same |
+
+In Pokémon, each try starts in the bedroom of a new game and lasts 2,048 button presses. That is enough to get the first Pokémon. To aim for gym badges, raise `PRESSES_PER_TRY` in `games/pokemon.py` and carry on with `--resume`. The agent has no Start or Select button, which keeps it out of the main menu.
+
+In the 2v2 games, one team's points are the other's losses, so the average score in the training log is always 0. To see how good a team really is, let it play matches against random buttons:
+
+```bash
+python versus.py doom-2v2
+```
+
+## Pokémon Red: bring your own copy
+
+The game is **not included**. You need your own copy of Pokémon Red (the USA/Europe version) saved as `roms/PokemonRed.gb`. The code checks that it is the right version. Everything in `roms/` is ignored by git, so the game cannot be uploaded by accident.
+
+## How it works
+
+1. The screen is shrunk to a small grey picture. The agent sees the last four, so it can tell what is moving.
+2. A small neural network looks at them and picks a button.
+3. After every batch of tries, the network is nudged toward whatever earned more points than expected. This method is called PPO, and it comes from [Stable-Baselines3](https://github.com/DLR-RM/stable-baselines3).
+
+```
+train.py               teaches an agent to play any game
+record.py              films a game as a GIF
+versus.py              tests a 2v2 agent against random buttons
+games/
+    __init__.py        the list of games
+    common.py          turns any screen into the picture the agent sees
+    atari.py           Pong, Boxing, Breakout, Space Invaders, Ms. Pac-Man
+    doom.py            five Doom levels
+    team_doom.py       2v2 Doom, with or without talking
+    arena.py           the 2v2 Doom arena, drawn as text
+    pokemon.py         Pokémon Red
+    team_pong.py       2v2 Pong, with or without talking
+roms/                  your own game files, never uploaded
+tests/                 checks that every game works
+research/              the review this project started from
+```
+
+## Teammates that talk
+
+Talking only helps when your teammate knows something you don't, so in both talking games the players see different things:
+
+- **`doom-2v2-talk`**: everyone only sees what is in front of them, and crates block the view.
+- **`pong-2v2-talk`**: one teammate sees only the top half of the court and the other only the bottom half. Both can always see their own team's paddles.
+
+Each time they move, players can also say one of seven words or stay quiet, and only their teammate hears it. Nobody tells them what the words mean. They have to work that out by playing. All four players share one network, which learns by playing against itself.
+
+After a short first training of 300,000 steps, the talking Doom team won 10 of 12 matches against random buttons. Whether the talking is what helps is still an open question. To find out, train both versions of a game for equally long and compare them with `versus.py`.
+
+<img src="gifs/pong-2v2-talk.gif" width="200">
+
+## 2v2 Doom
+
+A match lasts one minute. Everyone has a pistol that never runs out, and players who die come back about a second later. Teammates cannot hurt each other. In the picture the agent sees, rivals are painted white and the teammate black.
+
+The arena is drawn as text in `games/arena.py`. Move the walls (`#`) and spawn points (`S`) around and you have a new battlefield:
+
+```
+################
+#S....S..S....S#
+#..............#
+#..##..##..##..#
+#..#...##...#..#
+#......##......#
+#......##......#
+#..#...##...#..#
+#..##..##..##..#
+#..............#
+#S....S..S....S#
+################
+```
+
+**Before you train it:** Doom runs a match as a small network game between four copies of itself. While it runs, each match keeps one port open that other devices on your network could reach, so don't train it on public Wi-Fi.
+
+If a match ever freezes, training stops with an error instead of hanging, and `--resume` carries on from the last save.
+
+## The research behind it
+
+The [`research/`](research/README.md) folder holds the review this project started from: what others have found about training agents to fight each other and to communicate. Open `research/fighters-that-talk.html` in a browser to read it.
+
+## Run the checks
+
+```bash
+python -m pytest
+```
+
+The Pokémon checks are skipped if you have not added the game.

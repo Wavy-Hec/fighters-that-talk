@@ -1,0 +1,174 @@
+"""2v2 Doom. Red team against blue team in a small arena, with pistols. Everyone respawns until time is up.
+
+Every player is a separate copy of Doom, and the four copies of a match join one local
+network game. So while a match runs, it keeps a port open on this computer.
+
+Each player only sees what is in front of them. With talk=True they can also say one of
+7 words, or stay quiet, every time they move. Only their teammate hears it.
+"""
+import socket
+import subprocess
+import tempfile
+from concurrent.futures import ThreadPoolExecutor, wait
+from pathlib import Path
+
+import cv2
+import gymnasium as gym
+import numpy as np
+import vizdoom as vzd
+
+from .arena import ARENA, build_arena
+from .common import PICTURE, WORDS, TeamGame, draw_word, shrink
+
+BUTTONS = ("MOVE_FORWARD", "MOVE_BACKWARD", "MOVE_LEFT", "MOVE_RIGHT", "TURN_LEFT", "TURN_RIGHT", "ATTACK")
+FACTS = ("DAMAGE_TAKEN", "DEATHCOUNT", "HEALTH", "POSITION_X", "POSITION_Y")  # what we read about each player
+# Teammates cannot hurt each other, bullets never run out, and dead players come back by themselves
+# after about a second, as far from everybody else as possible.
+RULES = (
+    "-deathmatch +teamplay 1 +teamdamage 0 +sv_infiniteammo 1 +sv_noautoaim 1 "
+    "+sv_forcerespawn 1 +sv_spawnfarthest 1"
+)
+TICS = 4  # each button is held for 4 of Doom's 35 tics per second, like the solo levels
+RED, BLUE = (200, 40, 40), (60, 90, 230)
+
+
+def free_ports(count):
+    sockets = [socket.socket(socket.AF_INET, socket.SOCK_DGRAM) for _ in range(count)]
+    for one in sockets:
+        one.bind(("127.0.0.1", 0))
+    ports = [one.getsockname()[1] for one in sockets]
+    for one in sockets:
+        one.close()
+    return ports
+
+
+def score(before, after):
+    """Points for every player: +1 for each 100 damage and +1 for each kill by their team, and the rivals lose the same."""
+    damage, deaths = (after - before)[:, :2].T
+    harm = damage / 100 + deaths  # what happened to each player
+    red, blue = harm.reshape(-1, 2, 2).sum(axis=1).T  # what happened to each team, match by match
+    return np.stack([blue - red, red - blue, blue - red, red - blue], axis=1).reshape(-1).astype(np.float32)
+
+
+class TeamDoom(TeamGame):
+    """Players 0 and 2 are the red team, 1 and 3 the blue team. Button 0 does nothing."""
+
+    def __init__(self, matches=4, talk=False, seed=0, seconds=60, smooth=False, patience=60):
+        self.talk, self.first_seed, self.smooth, self.patience = talk, seed, smooth, patience
+        self.length = int(seconds * 35 / TICS)
+        actions = len(BUTTONS) + 1
+        super().__init__(
+            matches * 4, PICTURE, gym.spaces.MultiDiscrete([actions, WORDS]) if talk else gym.spaces.Discrete(actions)
+        )
+        self.threads = ThreadPoolExecutor(self.num_envs)
+        self.ports = free_ports(matches)
+        self.folder = tempfile.TemporaryDirectory()
+        self.map = build_arena(ARENA, Path(self.folder.name) / "arena.wad")
+        self.players = self._everyone(self._join)
+
+    def _join(self, p):
+        match, player = divmod(p, 4)
+        doom = vzd.DoomGame()
+        doom.set_doom_scenario_path(str(self.map))
+        doom.set_doom_map("map01")
+        doom.set_seed(self.first_seed + match)  # so that matches start differently
+        doom.set_mode(vzd.Mode.PLAYER)  # the game waits for the agent instead of running by itself
+        doom.set_window_visible(False)
+        doom.set_screen_resolution(vzd.ScreenResolution.RES_160X120)
+        doom.set_screen_format(vzd.ScreenFormat.RGB24)
+        doom.set_render_hud(False)
+        doom.set_labels_buffer_enabled(True)  # says which pixels belong to which player
+        doom.set_available_buttons([getattr(vzd.Button, name) for name in BUTTONS])
+        doom.set_available_game_variables([getattr(vzd.GameVariable, name) for name in FACTS])
+        doom.add_game_args(f"-host 4 {RULES}" if player == 0 else "-join 127.0.0.1")
+        doom.add_game_args(f"-port {self.ports[match]} +name Player{player} +team {player % 2}")
+        doom.init()
+        return doom
+
+    def _everyone(self, job):
+        """Do a job for every player at once. A match only moves on when all four of its players do."""
+        waiting = [self.threads.submit(job, p) for p in range(self.num_envs)]
+        try:
+            return [one.result(timeout=self.patience) for one in waiting]
+        except TimeoutError:
+            # Asking a frozen Doom to close would freeze us too. Stop its processes instead (the ports are
+            # ours alone), and wait until every thread has noticed that its Doom is gone.
+            for port in self.ports:
+                subprocess.run(["pkill", "-KILL", "-f", f"vizdoom.*-port {port} "])
+            wait(waiting, timeout=10)
+            raise RuntimeError("A Doom match froze. Your agent is saved, so start again with --resume.") from None
+
+    def _look(self):
+        """What every player sees now."""
+        self.states = [doom.get_state() for doom in self.players]
+        self.facts = np.array([state.game_variables for state in self.states])
+        return np.stack([self._picture(p) for p in range(self.num_envs)])
+
+    def _picture(self, p):
+        state = self.states[p]
+        view = state.screen_buffer.copy()
+        # In grey, red and blue armour look the same. So paint rivals white and the teammate black.
+        for label in state.labels:
+            for other in range(p - p % 4, p - p % 4 + 4):
+                _, _, health, x, y = self.facts[other]
+                is_them = abs(x - label.object_position_x) < 1 and abs(y - label.object_position_y) < 1
+                if other != p and health > 0 and is_them and label.object_name == "DoomPlayer":
+                    view[state.labels_buffer == label.value] = 0 if other % 2 == p % 2 else 255
+        picture = shrink(view)
+        if self.talk:
+            draw_word(picture, self.words[p ^ 2])  # p ^ 2 is the teammate: 0 and 2, 1 and 3
+        return picture
+
+    def reset(self):
+        for doom in self.players:
+            doom.set_action([False] * len(BUTTONS))  # let go of the buttons from the last match
+        self._everyone(lambda p: self.players[p].new_episode())
+        # Two players can start on the same spot, which kills one of them. Wait until everybody is there.
+        while any(doom.is_player_dead() for doom in self.players):
+            self._everyone(lambda p: self.players[p].advance_action(1, True))
+        self.moves, self.words = 0, np.zeros(self.num_envs, int)
+        return self._look()
+
+    def step_wait(self):
+        choices = self.actions.reshape(self.num_envs, -1)
+        before = self.facts
+        for doom, button in zip(self.players, choices[:, 0]):
+            doom.set_action([n + 1 == button for n in range(len(BUTTONS))])
+        if self.talk:
+            self.words = choices[:, 1]
+        self.frames = []
+        # Doom freezes if players move several tics at a time, so go one tic at a time together.
+        for tic in range(TICS):
+            look = self.smooth or tic == TICS - 1  # drawing is slow, so only draw when somebody will look
+            self._everyone(lambda p: self.players[p].advance_action(1, look))
+            if self.smooth:
+                self.states = [doom.get_state() for doom in self.players]
+                self.frames += self.get_images()[:1]
+        pictures = self._look()
+
+        points = score(before, self.facts)
+        self.moves += 1
+        over, infos = self.moves == self.length, [{} for _ in range(self.num_envs)]
+        if over:
+            for info, picture in zip(infos, pictures):
+                info.update({"terminal_observation": picture, "TimeLimit.truncated": True})
+            pictures = self.reset()
+        return pictures, points, np.full(self.num_envs, over), infos
+
+    def get_images(self):
+        """Each match for people watching: the red team's two views on the left, the blue team's on the right."""
+        matches = []
+        for first in range(0, self.num_envs, 4):
+            views = [self.states[p].screen_buffer.copy() for p in range(first, first + 4)]
+            for player, view in enumerate(views):
+                view[:4] = BLUE if player % 2 else RED
+                if self.words[first + player]:
+                    word = str(self.words[first + player])
+                    cv2.putText(view, word, (5, 22), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 2)
+            matches.append(np.vstack([np.hstack(views[:2]), np.hstack(views[2:])]))
+        return matches
+
+    def close(self):
+        self._everyone(lambda p: self.players[p].close())
+        self.threads.shutdown()
+        self.folder.cleanup()

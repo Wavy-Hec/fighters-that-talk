@@ -173,6 +173,7 @@ def main():
     if "--out" in sys.argv:
         out = sys.argv[sys.argv.index("--out") + 1]
     report = []
+    all_problems = 0
     frags = {}
     for sid, num, title, path, strict in SECTIONS:
         if path is None:
@@ -180,12 +181,12 @@ def main():
         p = os.path.join(R, path)
         if not os.path.exists(p):
             report.append(f"[{sid}] MISSING {path}")
+            all_problems += 1
             frags[sid] = f'<section id="{sid}"><h{3 if sid.startswith("s5-") else 2}>{num} {html.escape(title)}</h{3 if sid.startswith("s5-") else 2}><p><em>This section is not ready yet.</em></p></section>'
             continue
         frags[sid] = open(p, encoding="utf-8").read().strip()
 
     cited_order = []  # (section id, canonical id)
-    all_problems = 0
     for sid, num, title, path, strict in SECTIONS:
         if sid not in frags:
             continue
@@ -307,13 +308,19 @@ def main():
     leftover = re.findall(r"\{\{[A-Z0-9_]+\}\}", page)
     if leftover:
         report.append(f"leftover placeholders: {sorted(set(leftover))}")
+        all_problems += 1
+    ids = set(re.findall(r'\bid="([^"]+)"', page))
+    for target in sorted(set(re.findall(r'href="#([^"]+)"', page)) - ids):
+        report.append(f"link to a section that does not exist: #{target}")
+        all_problems += 1
     if "--bare" not in sys.argv:
         page = SKELETON_OPEN + page + SKELETON_CLOSE
     open(out, "w", encoding="utf-8").write(page)
     report.append(f"entries={n_entries} distinct={n_distinct} cited={len(numbered)} uncited={len(uncited)} statuses={stc}")
     report.append(f"total problems={all_problems}; wrote {out} ({len(page)} bytes)")
     print("\n".join(report))
+    return 1 if all_problems else 0  # so that a script or CI can tell that the page is broken
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

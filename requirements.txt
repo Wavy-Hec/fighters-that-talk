@@ -1,0 +1,10 @@
+# The versions this project was tested with, on Linux with Python 3.12.
+stable-baselines3==2.9.2
+gymnasium==1.4.0
+ale-py==0.12.1
+multi-agent-ale-py==0.1.12
+vizdoom==1.3.3
+pyboy==2.9.1
+opencv-python-headless==5.1.0.95
+pillow==13.0.0
+pytest==9.2.0

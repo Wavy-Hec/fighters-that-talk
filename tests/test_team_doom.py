@@ -1,0 +1,210 @@
+"""2v2 Doom: red team (players 0 and 2) against blue team (players 1 and 3), each seeing only their own view."""
+import math
+import os
+import random
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import numpy as np
+import pytest
+import vizdoom as vzd
+
+from games.team_doom import TeamDoom, score
+
+ROOT = Path(__file__).parent.parent
+NOTHING, FORWARD, TURN_LEFT, TURN_RIGHT, SHOOT = 0, 1, 5, 6, 7
+X, Y = vzd.GameVariable.POSITION_X, vzd.GameVariable.POSITION_Y
+
+
+@pytest.fixture
+def match():
+    games = []
+
+    def start(**options):
+        games.append(TeamDoom(matches=1, **options))
+        games[-1].reset()
+        return games[-1]
+
+    yield start
+    for game in games:
+        game.close()
+
+
+def seen_by(game, viewer, other):
+    """Where player `other` is on the viewer's screen, or None if they are hidden or dead."""
+    if game.players[other].is_player_dead():
+        return None
+    spot = [game.players[other].get_game_variable(v) for v in (X, Y)]
+    for label in game.players[viewer].get_state().labels:
+        if label.object_name == "DoomPlayer" and math.dist(spot, (label.object_position_x, label.object_position_y)) < 1:
+            return label
+
+
+def hunt(game, hunter, targets):
+    """A simple bot: wander until it sees a target, then turn toward the target and shoot."""
+    here = [game.players[hunter].get_game_variable(v) for v in (X, Y)]
+    fresh = {"was": (0, 0), "walked": False, "turning": 0, "dice": random.Random(hunter)}
+    memory = game.__dict__.setdefault("bots", {}).setdefault(hunter, fresh)
+    stuck = memory["walked"] and math.dist(here, memory["was"]) < 5
+    memory["was"], memory["walked"] = here, False
+    in_view = [label for label in (seen_by(game, hunter, t) for t in targets) if label]
+    if in_view:
+        middle = max(in_view, key=lambda label: label.width).x + max(in_view, key=lambda label: label.width).width / 2
+        return TURN_LEFT if middle < 70 else TURN_RIGHT if middle > 90 else (SHOOT, FORWARD)[game.moves % 3 == 0]
+    if not memory["turning"] and (stuck or memory["dice"].random() < 0.05):
+        memory["turning"], memory["way"] = memory["dice"].randint(2, 10), memory["dice"].choice([TURN_LEFT, TURN_RIGHT])
+    if memory["turning"]:
+        memory["turning"] -= 1
+        return memory["way"]
+    memory["walked"] = True
+    return FORWARD
+
+
+def test_damage_and_deaths_cost_the_team_and_pay_the_rivals():
+    nothing = np.zeros((4, 5))
+    hurt, dead = nothing.copy(), nothing.copy()
+    hurt[1, 0] = 50  # player 1 (blue) lost 50 health
+    dead[2, :2] = 30, 1  # player 2 (red) lost their last 30 health and died
+    assert score(nothing, hurt).tolist() == pytest.approx([0.5, -0.5, 0.5, -0.5])
+    assert score(nothing, dead).tolist() == pytest.approx([-1.3, 1.3, -1.3, 1.3])
+    assert score(hurt, hurt).tolist() == [0, 0, 0, 0]
+    # Two matches side by side: what happens in one does not count in the other.
+    assert score(np.zeros((8, 5)), np.vstack([hurt, dead])).tolist() == pytest.approx([0.5, -0.5] * 2 + [-1.3, 1.3] * 2)
+
+
+def test_everybody_is_alive_when_a_match_starts(match):
+    game = match()
+    for _ in range(6):
+        game.reset()
+        assert not any(doom.is_player_dead() for doom in game.players)
+
+
+def test_a_fight_goes_on_after_the_first_kill_and_both_teams_score(match):
+    game, swings, deaths = match(seconds=600), 0, 0
+    for _ in range(1500):
+        before = game.facts[:, 1].sum()
+        _, points, _, _ = game.step(np.array([hunt(game, p, [1, 3] if p % 2 == 0 else [0, 2]) for p in range(4)]))
+        assert points[0] == points[2] == -points[1] == -points[3]
+        swings += abs(points[0])
+        deaths += game.facts[:, 1].sum() - before
+        if deaths >= 3:
+            break
+    assert deaths >= 3 and swings > 3
+
+
+def test_shooting_a_teammate_does_nothing(match):
+    game, clear_shots = match(seconds=600), 0
+    for _ in range(1500):  # the red players hunt each other while the blue team stands still
+        moves = [hunt(game, 0, [2]), NOTHING, hunt(game, 2, [0]), NOTHING]
+        clear_shots += (moves[0] == SHOOT) + (moves[2] == SHOOT)
+        _, points, _, _ = game.step(np.array(moves))
+        assert points[0] >= 0, "a red player was hurt, and only their teammate was shooting"
+        if clear_shots >= 40:
+            break
+    assert clear_shots >= 40
+
+
+def test_rivals_look_white_and_teammates_black_to_every_player(match):
+    game, checked = match(seconds=600), {0: 0, 255: 0}
+    for _ in range(1500):
+        everyone = [[q for q in range(4) if q != p] for p in range(4)]
+        pictures, *_ = game.step(np.array([hunt(game, p, everyone[p]) for p in range(4)]))
+        for p in range(4):
+            for other in everyone[p]:
+                label = seen_by(game, p, other)
+                if label and label.width >= 16 and label.x > 0 and label.x + label.width < 159:
+                    x, y = label.x + label.width // 2, label.y + label.height // 3  # their chest on the 160x120 screen
+                    around = game.players[p].get_state().labels_buffer[y - 2 : y + 3, x - 2 : x + 3]
+                    if (around == label.value).all():  # nobody stands in front of them
+                        shade = 0 if other % 2 == p % 2 else 255
+                        assert pictures[p][round(y * 84 / 120), round(x * 84 / 160), 0] == shade
+                        checked[shade] += 1
+        if min(checked.values()) >= 5:
+            break
+    assert min(checked.values()) >= 5, checked
+
+
+def test_a_word_reaches_the_teammate_and_nobody_else(match):
+    game = match(talk=True)
+    for speaker, listener in ((0, 2), (1, 3), (2, 0), (3, 1)):
+        words = [[NOTHING, 6 if p == speaker else 0] for p in range(4)]
+        pictures, *_ = game.step(np.array(words))
+        heard = [bool(pictures[p][:8].any()) for p in range(4)]
+        assert heard == [p == listener for p in range(4)]
+
+
+def test_without_talking_the_whole_view_is_shown(match):
+    pictures, *_ = match().step(np.zeros(4, int))
+    assert all(pictures[p][:8].any() for p in range(4))
+
+
+def test_a_match_ends_on_time_and_the_next_one_starts(match):
+    game = match(seconds=2)
+    ends = []
+    for n in range(40):
+        pictures, _, over, infos = game.step(np.zeros(4, int))
+        assert pictures.shape == (4, 84, 84, 1)
+        if over.any():
+            assert over.all()
+            assert all(i["TimeLimit.truncated"] and i["terminal_observation"].shape == (84, 84, 1) for i in infos)
+            ends.append(n)
+    assert ends == [16, 33]  # 2 seconds is 70 tics, or 17 moves of 4 tics
+
+
+def test_people_watching_see_all_four_views(match):
+    game = match(smooth=True)
+    game.step(np.zeros(4, int))
+    assert len(game.frames) == 4 and game.frames[0].shape == (240, 320, 3)
+
+
+def doom_copies(*whose):
+    return len(subprocess.run(["pgrep", *whose, "-f", "vizdoom/vizdoom "], capture_output=True).stdout.split())
+
+
+def test_closing_a_match_stops_its_four_copies_of_doom():
+    mine = "-P", str(os.getpid())
+    before = doom_copies(*mine)
+    game = TeamDoom(matches=1)
+    assert doom_copies(*mine) == before + 4
+    game.close()
+    time.sleep(1)
+    assert doom_copies(*mine) == before
+
+
+FREEZE = """
+import numpy as np
+from games.team_doom import TeamDoom, score
+
+class Asleep:  # this player's moves never arrive, so the other three wait for them inside Doom
+    def __init__(self, real): self.real = real
+    def set_action(self, buttons): pass
+    def advance_action(self, tics, look): pass
+    def get_state(self): return self.real.get_state()
+    def close(self): self.real.close()
+
+game = TeamDoom(matches=1, patience=2)
+try:
+    game.reset()
+    game.players[3] = Asleep(game.players[3])
+    for _ in range(50):
+        game.step(np.zeros(4, int))
+finally:
+    game.close()
+"""
+
+
+def test_a_frozen_match_stops_with_an_error_and_cleans_up():
+    frozen = subprocess.Popen(
+        [sys.executable, "-c", FREEZE], cwd=ROOT, stderr=subprocess.PIPE, text=True, start_new_session=True
+    )
+    try:
+        _, error = frozen.communicate(timeout=20)
+    except subprocess.TimeoutExpired:
+        pytest.fail("the program hung")
+    finally:
+        left = doom_copies("-s", str(frozen.pid))
+        subprocess.run(["pkill", "-KILL", "-s", str(frozen.pid)])
+    assert "A Doom match froze" in error and "--resume" in error
+    assert left == 0

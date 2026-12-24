@@ -9,6 +9,7 @@ Each player only sees what is in front of them. With talk=True they can also say
 import os
 import socket
 import subprocess
+import sys
 import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor, wait
@@ -60,6 +61,9 @@ def free_ports(count):
 def hidden_terminal():
     """While Doom starts, it stops the terminal from showing what you type. With four copies at once it often
     stays that way. So let them start without a terminal, and give it back afterwards."""
+    if sys.stdin is None:  # this program has no terminal either
+        yield
+        return
     terminal, nothing = os.dup(0), os.open(os.devnull, os.O_RDONLY)
     os.dup2(nothing, 0)
     try:
@@ -141,22 +145,25 @@ class TeamDoom(TeamGame):
     def _everyone(self, job):
         """Do a job for every player at once. A match only moves on when all four of its players do."""
         self.jobs = []
-        for p in range(self.num_envs):
-            self.jobs.append(self.threads.submit(job, p))
         try:
+            for p in range(self.num_envs):
+                self.jobs.append(self.threads.submit(job, p))
             return [one.result(timeout=self.patience) for one in self.jobs]
+        except KeyboardInterrupt:
+            self._stop_jobs()
+            raise
         except (TimeoutError, vzd.ViZDoomUnexpectedExitException, vzd.ViZDoomErrorException) as problem:
-            self._kill()
+            self._stop_jobs()
             raise RuntimeError(
                 f"A Doom match froze or crashed. {problem}\nStart again, with --resume if you were training."
             ) from problem
 
-    def _kill(self):
-        """Asking a frozen Doom to close would freeze us too. So stop its processes instead (the ports are ours
-        alone), and wait until every thread has noticed that its Doom is gone."""
-        for port in self.ports:
-            subprocess.run(["pkill", "-KILL", "-f", f"vizdoom.*-port {port} "])
-        wait(self.jobs, timeout=10)
+    def _stop_jobs(self):
+        """Give every player a moment to finish. Asking a frozen Doom to close would freeze us too, so then stop its
+        processes instead (the ports are ours alone), until every thread has noticed that its Doom is gone."""
+        while wait(self.jobs, timeout=0.5).not_done:
+            for port in self.ports:
+                subprocess.run(["pkill", "-KILL", "-f", f"vizdoom.*-port {port} "])
 
     def _look(self):
         """What every player sees now."""
@@ -167,14 +174,15 @@ class TeamDoom(TeamGame):
     def _picture(self, p):
         state = self.states[p]
         view = state.screen_buffer.copy()
+        match = self.facts[p - p % 4 :][:4]
         # In grey, red and blue armour look the same. So paint rivals white and the teammate black. Others see a
-        # moving player a few units behind where they really are, so look within half a body's width (16 units).
+        # moving player a little behind where they really are, so it is whoever stands closest to that spot.
         for label in state.labels:
-            for other in range(p - p % 4, p - p % 4 + 4):
-                _, _, health, x, y = self.facts[other]
-                is_them = abs(x - label.object_position_x) < 16 and abs(y - label.object_position_y) < 16
-                if other != p and health > 0 and is_them and label.object_name == "DoomPlayer":
-                    view[state.labels_buffer == label.value] = 0 if other % 2 == p % 2 else 255
+            if label.object_category == "Player":  # not a dead body, and not this player's own gun
+                away = np.abs(match[:, 3:] - (label.object_position_x, label.object_position_y)).max(axis=1)
+                away[p % 4], away[match[:, 2] <= 0] = np.inf, np.inf  # it is not themselves, and nobody dead
+                if away.min() < 40:
+                    view[state.labels_buffer == label.value] = 0 if away.argmin() % 2 == p % 2 else 255
         picture = shrink(view)
         # The teammate of p is p ^ 2: 0 and 2, 1 and 3. Without talking the word strip just stays empty, so
         # that both versions see the same part of the game and only differ in the words.
@@ -252,9 +260,7 @@ class TeamDoom(TeamGame):
         return matches
 
     def close(self):
-        # After Ctrl+C a move can still be going on, and closing Doom in the middle of one crashes Python.
-        if wait(self.jobs, timeout=10).not_done:
-            self._kill()
+        self._stop_jobs()  # after Ctrl+C a move can still be going on, and closing Doom then would crash Python
         self.threads.shutdown()
         for doom in self.players:
             doom.close()

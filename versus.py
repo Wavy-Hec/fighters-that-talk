@@ -68,8 +68,9 @@ def main():
                     [silent.predict(pictures)[0], np.zeros(games.num_envs, int)], axis=1)
             for name, rivals in opponents.items():
                 points = play_off(games, brain, rivals)
-                print(f"{args.game}: won {(points > 0).sum()} of {args.games} matches against {name}. "
-                      f"It drew {(points == 0).sum()}, and scored {points.mean():+.1f} points on average")
+                won, drawn, lost = (points > 0).sum(), (points == 0).sum(), (points < 0).sum()
+                print(f"{args.game} against {name}: {won} won, {drawn} drawn, {lost} lost, "
+                      f"{points.mean():+.1f} points per match")
         else:
             trained = one_try_each(games, lambda pictures: brain.predict(pictures)[0])
             # Atari games only start over after a real game over. So open new ones, or random buttons would

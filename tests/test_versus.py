@@ -72,8 +72,8 @@ def test_a_talking_team_also_plays_the_team_that_cannot_talk(tmp_path, monkeypat
     monkeypatch.setattr(sys, "argv", ["versus.py", "doom-2v2-talk", "--games", "2", "--runs", str(tmp_path)])
     versus.main()
     random_rivals, silent_rivals = capsys.readouterr().out.splitlines()
-    assert "won 2 of 2 matches against random buttons" in random_rivals
-    assert "won 0 of 2 matches against doom-2v2" in silent_rivals and "drew 2" in silent_rivals  # both always press 1
+    assert "against random buttons: 2 won, 0 drawn, 0 lost, +12.0 points per match" in random_rivals
+    assert "against doom-2v2, which cannot talk: 0 won, 2 drawn, 0 lost" in silent_rivals  # both always press 1
     # The talking team has players 0 and 2 in the first match, and 1 and 3 in the second. Only they speak.
     assert (np.array(games.said) == [5, 0, 5, 0, 0, 5, 0, 5]).all()
 

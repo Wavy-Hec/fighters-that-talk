@@ -106,7 +106,7 @@ On a 4-core machine without a GPU, the default million steps takes about half an
 
 In Pokémon, each try starts in the bedroom of a new game and lasts 2,048 button presses. That is enough to get the first Pokémon. To aim for gym badges, raise `PRESSES_PER_TRY` in `games/pokemon.py` and carry on with `--resume`. The agent has no Start or Select button, which keeps it out of the main menu.
 
-In the 2v2 games, one team's points are the other's losses, so the average score in the training log is always 0. Use `versus.py` to see how good a team really is. It plays your team against random buttons and counts the wins.
+In the 2v2 games, the average score in the training log is above 0 when the team is beating its older versions. Use `versus.py` to see how good a team really is. It plays your team against random buttons and counts the wins.
 
 ## Pokémon Red: bring your own copy
 
@@ -130,6 +130,7 @@ games/
     doom.py            five Doom levels
     team_doom.py       2v2 Doom, with or without talking
     arena.py           the 2v2 Doom arena, drawn as text
+    past_selves.py     2v2 practice against older versions of the agent
     pokemon.py         Pokémon Red
     team_pong.py       2v2 Pong, with or without talking
 roms/                  your own game files, never uploaded
@@ -144,7 +145,7 @@ Talking only helps when your teammate knows something you don't, so in both talk
 - **`doom-2v2-talk`**: everyone only sees what is in front of them, and crates block the view.
 - **`pong-2v2-talk`**: one teammate sees only the top half of the court and the other only the bottom half. Both can always see their own team's paddles.
 
-Each time they move, players can also say one of seven words or stay quiet, and only their teammate hears it. Nobody tells them what the words mean. They have to work that out by playing. All four players share one network, which learns by playing against itself.
+Each time they move, players can also say one of seven words or stay quiet, and only their teammate hears it. Nobody tells them what the words mean. They have to work that out by playing. All four players share one network, which learns by playing against itself. In one of every four matches the rivals are an older version of it, so new tricks don't make it forget the old ones.
 
 Are they listening? Agents that can talk often learn to ignore each other, so check before believing in it:
 

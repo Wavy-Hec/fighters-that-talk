@@ -29,6 +29,8 @@ def test_an_agent_can_be_trained_resumed_and_filmed(game, tmp_path):
 
     run("train.py", game, "--steps", 512, "--copies", 2, "--runs", tmp_path, "--resume")
     assert agent.read_bytes() != first, "resuming did not change the agent"
+    rivals_kept = len(list((tmp_path / game / "past").glob("*.zip")))
+    assert rivals_kept == (2 if "2v2" in game else 0)  # one older version from each run
 
     gif = tmp_path / "clip.gif"
     out = run("record.py", game, "--seconds", 2, "--runs", tmp_path, "--out", gif)

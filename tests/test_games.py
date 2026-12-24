@@ -1,5 +1,6 @@
 """Every game must fit the one shared trainer: same picture size, sane rewards."""
 import subprocess
+from functools import partial
 from pathlib import Path
 
 import numpy as np
@@ -38,11 +39,14 @@ def test_running_out_of_time_in_doom_is_not_treated_as_dying():
     # Otherwise the agent learns that surviving to the end is as bad as being killed.
     game = SOLO_GAMES["doom-basic"]()
     game.reset(seed=0)
+    total = 0
     for _ in range(100):  # do nothing until the level's 300-tic limit
-        picture, _, died, out_of_time, _ = game.step(0)
+        picture, points, died, out_of_time, _ = game.step(0)
+        total += points
         if died or out_of_time:
             break
     assert out_of_time and not died
+    assert total == -300  # this level takes 1 point for every tic
     assert picture.any(), "the last picture is Doom's blank end screen"
     game.close()
 
@@ -93,6 +97,25 @@ def test_pokemon_forgets_old_ground_when_a_new_try_starts():
 
 
 @needs_pokemon
+@pytest.mark.parametrize("where, worth", [(0xD18C, 1), (0xD747, 2), (0xD356, 10)], ids=["level", "story event", "badge"])
+def test_pokemon_pays_for_levels_story_events_and_badges(where, worth):
+    game = PokemonRed()
+    game.reset()
+    game.game.memory[where] += 1
+    _, points, *_ = game.step(game.BUTTONS.index("b"))
+    assert points == pytest.approx(worth)
+    game.close()
+
+
+@needs_pokemon
+def test_running_out_of_time_in_pokemon_is_not_treated_as_dying():
+    game = PokemonRed(max_steps=2)
+    game.reset()
+    assert [game.step(0)[2:4] for _ in range(2)] == [(False, False), (False, True)]  # (died, out of time)
+    game.close()
+
+
+@needs_pokemon
 def test_pokemon_leaves_no_files_next_to_the_game():
     before = set(ROM.parent.iterdir())
     game = PokemonRed()
@@ -102,7 +125,8 @@ def test_pokemon_leaves_no_files_next_to_the_game():
 
 
 def test_git_never_tracks_game_files():
-    tracked = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True).stdout.split("\n")
-    assert not [f for f in tracked if f.endswith((".gb", ".gbc", ".nes", ".wad", ".state", ".sav", ".bin"))]
-    ignored = subprocess.run(["git", "check-ignore", "roms/PokemonRed.gb", "copy.gb"], cwd=ROOT, capture_output=True, text=True)
-    assert ignored.stdout.split() == ["roms/PokemonRed.gb", "copy.gb"]
+    git = partial(subprocess.run, cwd=ROOT, capture_output=True, text=True)
+    tracked = git(["git", "ls-files"]).stdout.splitlines()
+    assert {Path(file).suffix for file in tracked} == {"", ".py", ".md", ".txt", ".gif", ".html", ".json"}
+    never = ["roms/anything.txt", "copy.gb", "COPY.GB", "Game (USA).zip", "DOOM2.WAD", "vizdoom-crash.log"]
+    assert git(["git", "check-ignore", *never]).stdout.splitlines() == never

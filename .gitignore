@@ -1,10 +1,12 @@
 # Game files are never published. Bring your own copy (see README).
 roms/*
 !roms/README.md
-*.gb
-*.gbc
-*.nes
-*.wad
+*.[gG][bB]
+*.[gG][bB][cC]
+*.[nN][eE][sS]
+*.[wW][aA][dD]
+*.[zZ][iI][pP]
+*.7z
 *.state
 *.sav
 *.ram
@@ -19,3 +21,4 @@ __pycache__/
 .venv/
 _vizdoom/
 _vizdoom.ini
+vizdoom-crash.log

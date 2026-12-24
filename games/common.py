@@ -21,6 +21,12 @@ def draw_word(picture, word):
         picture[2:7, word * 10 : word * 10 + 8] = 255
 
 
+def read_word(picture):
+    """The word that draw_word put in the newest of an agent's pictures."""
+    lit = np.flatnonzero(picture[4, :, -1] > 127)
+    return int(lit[0]) // 10 if len(lit) else 0
+
+
 class TeamGame(VecEnv):
     """A game where several players share one brain. These are the parts stable-baselines3 asks for."""
 

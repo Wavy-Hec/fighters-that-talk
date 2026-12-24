@@ -31,3 +31,28 @@ class AlwaysPressesOne:
 
 def test_the_agent_gets_its_own_points_whichever_team_it_plays_for():
     assert versus.play_off(CountingGame(), AlwaysPressesOne()).tolist() == [10, 10]  # 2 players x 5 moves
+
+
+class TwoTries:
+    """Two copies of a solo game. The first ends after 1 move and starts over, the second ends after 3."""
+
+    num_envs = 2
+
+    def reset(self):
+        self.moves, self.score = 0, [0, 0]
+        return np.zeros((2, 1))
+
+    def step(self, buttons):
+        self.moves += 1
+        infos = [{}, {}]
+        for copy, length in enumerate((1, 3)):
+            self.score[copy] += buttons[copy]
+            if self.moves % length == 0:
+                infos[copy] = {"episode": {"r": self.score[copy]}}
+                self.score[copy] = 0
+        return np.full((2, 1), self.moves), np.zeros(2), np.zeros(2, bool), infos
+
+
+def test_every_copy_counts_one_full_try():
+    # The buttons are worth 1, 2 and 3 points in turn. The copy that ends early must not get extra tries.
+    assert versus.one_try_each(TwoTries(), lambda pictures: pictures[:, 0] + 1).tolist() == [1, 1 + 2 + 3]

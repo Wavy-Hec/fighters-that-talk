@@ -25,10 +25,11 @@ Open [`fighters-that-talk.html`](fighters-that-talk.html) in a browser. It is a 
 cd research && python3 report/assemble.py
 ```
 
-This writes `fighters-that-talk.html` next to this README and prints a per-section report ending in `total problems=0`. The assembler:
+This writes `fighters-that-talk.html` next to this README and prints a per-section report ending in `total problems=0`. If there are problems, it lists them and exits with an error. The assembler:
 
 - checks each evidence section against a small set of allowed tags and classes;
 - checks that every citation points to a known source with a matching link;
+- checks that every link inside the page leads to a section that exists;
 - rejects a short list of banned phrases;
 - numbers the sources in order of first citation.
 

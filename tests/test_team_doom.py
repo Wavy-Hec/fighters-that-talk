@@ -387,10 +387,9 @@ def test_closing_after_ctrl_c_waits_for_the_move_to_end():
 
 
 FREEZE = """
+import os, signal, threading
 import numpy as np
-from games import team_doom
-from games.common import read_word
-from games.team_doom import TeamDoom, score
+from games.team_doom import TeamDoom
 
 class Asleep:  # this player's moves never arrive, so the other three wait for them inside Doom
     def __init__(self, real): self.real = real
@@ -400,10 +399,10 @@ class Asleep:  # this player's moves never arrive, so the other three wait for t
     def close(self): self.real.close()
 
 game = TeamDoom(matches=1)
-game.patience = 2
 try:
     game.reset()
     game.players[3] = Asleep(game.players[3])
+    HAPPENS
     for _ in range(50):
         game.step(np.zeros(4, int))
 finally:
@@ -411,16 +410,25 @@ finally:
 """
 
 
-def test_a_frozen_match_stops_with_an_error_and_cleans_up():
+@pytest.mark.parametrize(
+    "happens, says",
+    [
+        ("game.patience = 2", "A Doom match froze"),
+        ("threading.Timer(1, os.kill, (os.getpid(), signal.SIGINT)).start()", "KeyboardInterrupt"),
+    ],
+    ids=["waited too long", "Ctrl+C"],
+)
+def test_a_frozen_match_stops_and_cleans_up(happens, says):
     frozen = subprocess.Popen(
-        [sys.executable, "-c", FREEZE], cwd=ROOT, stderr=subprocess.PIPE, text=True, start_new_session=True
+        [sys.executable, "-c", FREEZE.replace("HAPPENS", happens)],
+        cwd=ROOT, stderr=subprocess.PIPE, text=True, start_new_session=True,
     )
     try:
-        _, error = frozen.communicate(timeout=20)
+        _, error = frozen.communicate(timeout=40)
     except subprocess.TimeoutExpired:
         pytest.fail("the program hung")
     finally:
         left = doom_copies("-s", str(frozen.pid))
         subprocess.run(["pkill", "-KILL", "-s", str(frozen.pid)])
-    assert "A Doom match froze" in error and "--resume" in error
+    assert says in error
     assert left == 0

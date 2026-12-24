@@ -14,14 +14,14 @@ Each view belongs to one player: the red team on the left, the blue team on the 
 
 ## Does talking help?
 
-Not yet. But there seems to be something worth saying.
+Not yet. But the right words would.
 
-Three teams were trained for equally long, 300,000 steps each. They play the same game, but one never hears a word, one talks, and to the third the game itself says where the nearest rival is. That is about the most useful thing a teammate could say. Then the last two each played 96 matches against the silent one:
+Three teams were trained for equally long, 300,000 steps each. They play the same game, but one never hears a word, one talks, and to the third the game itself says where the nearest rival is. That is about the most useful thing a teammate could say. Then the last two each played 256 matches against the silent one:
 
 | Against the silent team | Won | Drawn | Lost |
 |---|:-:|:-:|:-:|
-| The team that talks | 45 | 1 | 50 |
-| The team that is told where rivals are | 57 | 2 | 37 |
+| The team that talks | 119 | 7 | 130 |
+| The team that is told where rivals are | 170 | 4 | 82 |
 
 <table align="center">
 <tr valign="top">
@@ -30,11 +30,11 @@ Three teams were trained for equally long, 300,000 steps each. They play the sam
 </tr>
 </table>
 
-So knowing where rivals are seems to win matches. The team that talks has not found anything that useful to say yet: it plays about as well as the silent one. It also has a harder job, because a teammate does not know where you are or which way you are looking.
+So the right words win matches. The team that talks has not found any that useful yet: it plays about as well as the silent one. It also has a harder job, because a teammate does not know where you are or which way you are looking.
 
-The talking team does listen a little. Swap the word a player hears for another one, and it chooses different buttons 7.2% of the time. The silent team, which never heard a word, gets 3.7% on the same pictures, because any change in a picture matters a bit.
+The talking team does listen a little. Swap the word a player hears for another one, and it chooses different buttons 7.2% of the time. The silent team, which never heard a word, gets 3.8% on the same pictures, because any change in a picture matters a bit.
 
-None of this is certain. Two equally good teams would still get a result as uneven as 57 to 37 about 1 time in 20, and each team was trained only once. To be sure, [repeat the test](docs/rules.md#testing-the-words) a few times.
+256 matches leave little doubt about these three teams. But each was trained only once, and another training can turn out differently. To be sure, [repeat the test](docs/rules.md#testing-the-words) a few times.
 
 ## The other games
 

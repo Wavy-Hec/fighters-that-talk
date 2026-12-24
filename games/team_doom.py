@@ -1,16 +1,18 @@
 """2v2 Doom. Red team against blue team in a small arena, with pistols. Everyone respawns until time is up.
 
 Every player is a separate copy of Doom, and the four copies of a match join one local
-network game. So while a match runs, it keeps a port open on this computer.
+network game. So while a match runs, it keeps four network ports open on this computer.
 
 Each player only sees what is in front of them. With talk=True they can also say one of
 7 words, or stay quiet, every time they move. Only their teammate hears it.
 """
+import os
 import socket
 import subprocess
 import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor, wait
+from contextlib import contextmanager
 from pathlib import Path
 
 import cv2
@@ -23,19 +25,22 @@ from .common import PICTURE, WORDS, TeamGame, draw_word, shrink
 
 BUTTONS = ("MOVE_FORWARD", "MOVE_BACKWARD", "MOVE_LEFT", "MOVE_RIGHT", "TURN_LEFT", "TURN_RIGHT", "ATTACK")
 FACTS = ("DAMAGE_TAKEN", "DEATHCOUNT", "HEALTH", "POSITION_X", "POSITION_Y")  # what we read about each player
-# Teammates cannot hurt each other, bullets never run out, and dead players come back by themselves
-# after about a second, as far from everybody else as possible.
+# Teammates cannot hurt each other, bullets never run out, nobody can jump, and dead players come back by
+# themselves after about a second, as far from everybody else as possible.
 RULES = (
-    "-deathmatch +teamplay 1 +teamdamage 0 +sv_infiniteammo 1 +sv_noautoaim 1 "
+    "-deathmatch +teamplay 1 +teamdamage 0 +sv_infiniteammo 1 +sv_noautoaim 1 +sv_nojump 1 "
     "+sv_forcerespawn 1 +sv_spawnfarthest 1"
 )
-# For a person at the keyboard, next to Doom's own keys: arrows to walk and turn, Ctrl to shoot.
-KEYS = {"w": "+forward", "s": "+back", "a": "+moveleft", "d": "+moveright", "space": "+attack"}
+# The only keys that work for a person, so they can do exactly what the agents can do.
+KEYS = {
+    "uparrow": "+forward", "downarrow": "+back", "leftarrow": "+left", "rightarrow": "+right", "ctrl": "+attack",
+    "w": "+forward", "s": "+back", "a": "+moveleft", "d": "+moveright", "space": "+attack",
+}
 # They talk with the number keys 1 to 7. A key has to do something in Doom, so these are seven buttons
 # that change nothing in this game.
 WORD_KEYS = {
     "USE": "+use", "ALTATTACK": "+altattack", "RELOAD": "+reload", "ZOOM": "+zoom",
-    "SPEED": "+speed", "STRAFE": "+strafe", "MOVE_UP": "+moveup",
+    "JUMP": "+jump", "MOVE_UP": "+moveup", "MOVE_DOWN": "+movedown",
 }
 TICS = 4  # each button is held for 4 of Doom's 35 tics per second, like the solo levels
 RED, BLUE = (200, 40, 40), (60, 90, 230)
@@ -49,6 +54,19 @@ def free_ports(count):
     for one in sockets:
         one.close()
     return ports
+
+
+@contextmanager
+def hidden_terminal():
+    """While Doom starts, it stops the terminal from showing what you type. With four copies at once it often
+    stays that way. So let them start without a terminal, and give it back afterwards."""
+    terminal, nothing = os.dup(0), os.open(os.devnull, os.O_RDONLY)
+    os.dup2(nothing, 0)
+    try:
+        yield
+    finally:
+        os.dup2(terminal, 0)
+        os.close(terminal), os.close(nothing)
 
 
 def score(before, after):
@@ -76,7 +94,8 @@ class TeamDoom(TeamGame):
         for tries_left in (2, 1, 0):
             self.ports = free_ports(matches)
             try:
-                self.players = self._everyone(self._join)
+                with hidden_terminal():
+                    self.players = self._everyone(self._join)
                 break
             except RuntimeError:  # once in a while another program takes a port just before Doom does
                 if not tries_left:
@@ -87,6 +106,8 @@ class TeamDoom(TeamGame):
         doom = vzd.DoomGame()
         doom.set_doom_scenario_path(str(self.map))
         doom.set_doom_map("map01")
+        # Doom remembers settings that a person changes, so keep every copy's settings apart.
+        doom.set_doom_config_path(str(Path(self.folder.name) / f"{p}.ini"))
         doom.set_seed(self.first_seed + match)  # so that matches start differently
         doom.set_mode(vzd.Mode.PLAYER)  # the game waits for the agent instead of running by itself
         doom.set_window_visible(False)
@@ -97,7 +118,8 @@ class TeamDoom(TeamGame):
         doom.set_available_buttons([getattr(vzd.Button, name) for name in BUTTONS])
         doom.set_available_game_variables([getattr(vzd.GameVariable, name) for name in FACTS])
         doom.add_game_args(f"-host 4 {RULES}" if player == 0 else "-join 127.0.0.1")
-        doom.add_game_args(f"-port {self.ports[match]} +name Player{player} +team {player % 2}")
+        # Doom calls the red team 1 and the blue team 0.
+        doom.add_game_args(f"-port {self.ports[match]} +name Player{player} +team {1 - player % 2}")
         by_person = self.person and p == 0
         if by_person:
             doom.set_mode(vzd.Mode.SPECTATOR)  # Doom listens to the keyboard instead of to the agent
@@ -106,8 +128,10 @@ class TeamDoom(TeamGame):
             doom.set_render_hud(True)
             doom.set_render_messages(True)
             doom.set_available_buttons([getattr(vzd.Button, name) for name in (*BUTTONS, *WORD_KEYS)])
+            doom.add_game_args("+use_mouse 0")  # or the mouse cannot leave the window
         doom.init()
         if by_person:
+            doom.send_game_command("unbindall")
             numbered = {str(number): action for number, action in enumerate(WORD_KEYS.values(), 1)}
             for key, action in {**KEYS, **numbered}.items():
                 doom.send_game_command(f'bind {key} "{action}"')
@@ -116,16 +140,23 @@ class TeamDoom(TeamGame):
 
     def _everyone(self, job):
         """Do a job for every player at once. A match only moves on when all four of its players do."""
-        waiting = [self.threads.submit(job, p) for p in range(self.num_envs)]
+        self.jobs = []
+        for p in range(self.num_envs):
+            self.jobs.append(self.threads.submit(job, p))
         try:
-            return [one.result(timeout=self.patience) for one in waiting]
+            return [one.result(timeout=self.patience) for one in self.jobs]
         except (TimeoutError, vzd.ViZDoomUnexpectedExitException, vzd.ViZDoomErrorException) as problem:
-            # Asking a frozen Doom to close would freeze us too. Stop its processes instead (the ports are
-            # ours alone), and wait until every thread has noticed that its Doom is gone.
-            for port in self.ports:
-                subprocess.run(["pkill", "-KILL", "-f", f"vizdoom.*-port {port} "])
-            wait(waiting, timeout=10)
-            raise RuntimeError("A Doom match froze or crashed. Your agent is saved, so start again with --resume.") from problem
+            self._kill()
+            raise RuntimeError(
+                f"A Doom match froze or crashed. {problem}\nStart again, with --resume if you were training."
+            ) from problem
+
+    def _kill(self):
+        """Asking a frozen Doom to close would freeze us too. So stop its processes instead (the ports are ours
+        alone), and wait until every thread has noticed that its Doom is gone."""
+        for port in self.ports:
+            subprocess.run(["pkill", "-KILL", "-f", f"vizdoom.*-port {port} "])
+        wait(self.jobs, timeout=10)
 
     def _look(self):
         """What every player sees now."""
@@ -136,16 +167,18 @@ class TeamDoom(TeamGame):
     def _picture(self, p):
         state = self.states[p]
         view = state.screen_buffer.copy()
-        # In grey, red and blue armour look the same. So paint rivals white and the teammate black.
+        # In grey, red and blue armour look the same. So paint rivals white and the teammate black. Others see a
+        # moving player a few units behind where they really are, so look within half a body's width (16 units).
         for label in state.labels:
             for other in range(p - p % 4, p - p % 4 + 4):
                 _, _, health, x, y = self.facts[other]
-                is_them = abs(x - label.object_position_x) < 1 and abs(y - label.object_position_y) < 1
+                is_them = abs(x - label.object_position_x) < 16 and abs(y - label.object_position_y) < 16
                 if other != p and health > 0 and is_them and label.object_name == "DoomPlayer":
                     view[state.labels_buffer == label.value] = 0 if other % 2 == p % 2 else 255
         picture = shrink(view)
-        if self.talk:
-            draw_word(picture, self.words[p ^ 2])  # p ^ 2 is the teammate: 0 and 2, 1 and 3
+        # The teammate of p is p ^ 2: 0 and 2, 1 and 3. Without talking the word strip just stays empty, so
+        # that both versions see the same part of the game and only differ in the words.
+        draw_word(picture, self.words[p ^ 2])
         return picture
 
     def reset(self):
@@ -219,6 +252,10 @@ class TeamDoom(TeamGame):
         return matches
 
     def close(self):
-        self._everyone(lambda p: self.players[p].close())
+        # After Ctrl+C a move can still be going on, and closing Doom in the middle of one crashes Python.
+        if wait(self.jobs, timeout=10).not_done:
+            self._kill()
         self.threads.shutdown()
+        for doom in self.players:
+            doom.close()
         self.folder.cleanup()

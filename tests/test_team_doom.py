@@ -1,14 +1,18 @@
 """2v2 Doom: red team (players 0 and 2) against blue team (players 1 and 3), each seeing only their own view."""
+import _thread
 import ctypes
 import math
 import os
+import pty
 import random
 import shutil
 import socket
 import subprocess
 import sys
+import termios
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -43,7 +47,8 @@ def seen_by(game, viewer, other):
         return None
     spot = [game.players[other].get_game_variable(v) for v in (X, Y)]
     for label in game.players[viewer].get_state().labels:
-        if label.object_name == "DoomPlayer" and math.dist(spot, (label.object_position_x, label.object_position_y)) < 1:
+        # Others see a moving player a few units behind where they really are.
+        if label.object_name == "DoomPlayer" and math.dist(spot, (label.object_position_x, label.object_position_y)) < 16:
             return label
 
 
@@ -99,6 +104,16 @@ def test_a_fight_goes_on_after_the_first_kill_and_both_teams_score(match):
     assert deaths >= 3 and swings > 3
 
 
+def test_the_team_that_shoots_gets_the_points(match):
+    game, lead = match(seconds=600), 0
+    for _ in range(1500):  # only the red team fights
+        _, points, _, _ = game.step(np.array([hunt(game, 0, [1, 3]), NOTHING, hunt(game, 2, [1, 3]), NOTHING]))
+        lead += points[0]
+        if abs(lead) > 3:
+            break
+    assert lead > 3
+
+
 def test_shooting_a_teammate_does_nothing(match):
     game, clear_shots = match(seconds=600), 0
     for _ in range(1500):  # the red players hunt each other while the blue team stands still
@@ -131,6 +146,21 @@ def test_rivals_look_white_and_teammates_black_to_every_player(match):
     assert min(checked.values()) >= 5, checked
 
 
+def test_a_person_sees_the_red_team_in_red_and_the_blue_team_in_blue(match):
+    game, redness = match(seconds=600), {"red": [], "blue": []}
+    for _ in range(1500):
+        game.step(np.array([hunt(game, p, []) for p in range(4)]))  # walk around without shooting, shots glow orange
+        for p in range(4):
+            for other in {0, 1, 2, 3} - {p}:
+                label, state = seen_by(game, p, other), game.players[p].get_state()
+                if label and label.width >= 16:
+                    red, _, blue = state.screen_buffer[state.labels_buffer == label.value].mean(axis=0)
+                    redness["blue" if other % 2 else "red"].append(red - blue)
+        if min(map(len, redness.values())) >= 9:
+            break
+    assert np.median(redness["red"]) > 0 > np.median(redness["blue"])
+
+
 def test_a_word_reaches_the_teammate_and_nobody_else(match):
     game = match(talk=True)
     for speaker, listener in ((0, 2), (1, 3), (2, 0), (3, 1)):
@@ -140,9 +170,16 @@ def test_a_word_reaches_the_teammate_and_nobody_else(match):
         assert heard == [p == listener for p in range(4)]
 
 
-def test_without_talking_the_whole_view_is_shown(match):
+def test_words_stay_inside_their_own_match():
+    blank = SimpleNamespace(screen_buffer=np.zeros((120, 160, 3), np.uint8), labels=[])
+    two_matches = SimpleNamespace(states=[blank] * 8, facts=np.zeros((8, 5)), talk=True, words=np.arange(8))
+    assert [read_word(TeamDoom._picture(two_matches, p)) for p in range(8)] == [2, 3, 0, 1, 6, 7, 4, 5]
+
+
+def test_without_talking_the_word_strip_stays_empty(match):
+    # Then both versions see exactly the same part of the game, and comparing them only measures the talking.
     pictures, *_ = match().step(np.zeros(4, int))
-    assert all(pictures[p][:8].any() for p in range(4))
+    assert not any(pictures[p][:8].any() for p in range(4)) and all(pictures[p][8:].any() for p in range(4))
 
 
 def test_a_match_still_starts_when_another_program_takes_its_port(match, monkeypatch):
@@ -207,19 +244,26 @@ class Keyboard:
     def __init__(self):
         self.x11, self.test = ctypes.CDLL("libX11.so.6"), ctypes.CDLL("libXtst.so.6")
         self.x11.XOpenDisplay.restype = ctypes.c_void_p
-        self.x11.XDefaultRootWindow.restype = ctypes.c_ulong
+        self.x11.XDefaultRootWindow.restype = self.x11.XStringToKeysym.restype = ctypes.c_ulong
         self.screen = ctypes.c_void_p(self.x11.XOpenDisplay(b":77"))
         # Click into the game's window, or it does not get the keys.
         root, parent, count = ctypes.c_ulong(), ctypes.c_ulong(), ctypes.c_uint()
         windows = ctypes.POINTER(ctypes.c_ulong)()
-        everything = ctypes.c_ulong(self.x11.XDefaultRootWindow(self.screen))
-        self.x11.XQueryTree(self.screen, everything, *map(ctypes.byref, (root, parent, windows, count)))
+        self.desktop = ctypes.c_ulong(self.x11.XDefaultRootWindow(self.screen))
+        self.x11.XQueryTree(self.screen, self.desktop, *map(ctypes.byref, (root, parent, windows, count)))
         self.x11.XSetInputFocus(self.screen, ctypes.c_ulong(windows[count.value - 1]), 2, 0)
 
     def hold(self, key, down):
-        code = self.x11.XKeysymToKeycode(self.screen, ctypes.c_ulong(ord(key)))
+        code = self.x11.XKeysymToKeycode(self.screen, ctypes.c_ulong(self.x11.XStringToKeysym(key.encode())))
         self.test.XTestFakeKeyEvent(self.screen, code, down, 0)
         self.x11.XSync(self.screen, 0)
+
+    def mouse_is_free(self):
+        """Another program can only take hold of the mouse if the game has not locked it inside its window."""
+        nothing_special = 0, 0, 1, 1, 0, 0, 0
+        free = self.x11.XGrabPointer(self.screen, self.desktop, *nothing_special) == 0
+        self.x11.XUngrabPointer(self.screen, 0)
+        return free
 
 
 def test_a_person_can_move_and_talk_with_the_keyboard(pretend_screen, match):
@@ -246,6 +290,42 @@ def test_a_person_can_move_and_talk_with_the_keyboard(pretend_screen, match):
     assert not game.words.any(), "letting go of the key should mean staying quiet"
 
 
+def test_talking_and_other_keys_do_not_change_how_a_person_moves(pretend_screen, match):
+    game = match(talk=True, person=True)
+    keyboard, turned = Keyboard(), {}
+    for key in [None, *"1234567", "Shift_L", "Alt_L", "Caps_Lock", "t"]:  # in Doom, Shift runs, Alt sidesteps and T chats
+        for pressed in filter(None, (key, "Left")):
+            keyboard.hold(pressed, True)
+        game.step(np.zeros((4, 2), int))
+        before = game.players[0].get_game_variable(vzd.GameVariable.ANGLE)
+        for _ in range(3):
+            game.step(np.zeros((4, 2), int))
+        turned[key] = (game.players[0].get_game_variable(vzd.GameVariable.ANGLE) - before) % 360
+        for pressed in filter(None, (key, "Left")):
+            keyboard.hold(pressed, False)
+        game.step(np.zeros((4, 2), int))
+        if key and not key.isdigit():
+            assert game.words[0] == 0, f"{key} said a word"
+    assert turned[None] > 20
+    assert all(angle == pytest.approx(turned[None], rel=0.25) for angle in turned.values()), turned
+
+
+def test_a_person_can_move_the_mouse_out_of_the_window(pretend_screen, match):
+    game = match(person=True)
+    keyboard = Keyboard()
+    for _ in range(5):
+        game.step(np.zeros(4, int))
+    assert keyboard.mouse_is_free()
+
+
+def test_a_match_keeps_its_settings_to_itself(tmp_path, monkeypatch):
+    # Doom saves what a person changes, like "always run". The agents must never start with that.
+    monkeypatch.chdir(tmp_path)
+    TeamDoom(matches=1).close()
+    time.sleep(1)
+    assert not list(tmp_path.glob("*.ini"))
+
+
 def test_people_watching_see_all_four_views(match):
     game = match(smooth=True)
     game.step(np.zeros(4, int))
@@ -266,6 +346,46 @@ def test_closing_a_match_stops_its_four_copies_of_doom():
     assert doom_copies(*mine) == before
 
 
+def test_the_terminal_still_shows_what_you_type_after_a_match():
+    typing, terminal = pty.openpty()
+    one_match = "from games.team_doom import TeamDoom; TeamDoom(matches=1).close()"
+    subprocess.run([sys.executable, "-c", one_match], cwd=ROOT, stdin=terminal, capture_output=True, check=True)
+    assert termios.tcgetattr(terminal)[3] & termios.ECHO
+    os.close(typing), os.close(terminal)
+
+
+class CtrlC:
+    """A player of Doom. Ctrl+C is pressed in the middle of their next move, which goes on for a moment."""
+
+    def __init__(self, real):
+        self.real, self.moving, self.closed_while_moving = real, False, None
+
+    def __getattr__(self, name):
+        return getattr(self.real, name)
+
+    def advance_action(self, tics, look):
+        self.moving = True
+        _thread.interrupt_main()
+        time.sleep(0.5)
+        self.real.advance_action(tics, look)
+        self.moving = False
+
+    def close(self):
+        self.closed_while_moving = self.moving
+        if not self.moving:  # Python would crash here
+            self.real.close()
+
+
+def test_closing_after_ctrl_c_waits_for_the_move_to_end():
+    game = TeamDoom(matches=1)
+    game.reset()
+    game.players[3] = CtrlC(game.players[3])
+    with pytest.raises(KeyboardInterrupt):
+        game.step(np.zeros(4, int))
+    game.close()
+    assert game.players[3].closed_while_moving is False
+
+
 FREEZE = """
 import numpy as np
 from games import team_doom
@@ -279,7 +399,8 @@ class Asleep:  # this player's moves never arrive, so the other three wait for t
     def get_state(self): return self.real.get_state()
     def close(self): self.real.close()
 
-game = TeamDoom(matches=1, patience=2)
+game = TeamDoom(matches=1)
+game.patience = 2
 try:
     game.reset()
     game.players[3] = Asleep(game.players[3])

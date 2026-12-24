@@ -30,8 +30,8 @@ def build_arena(drawing, path):
         raise ValueError("every row of the arena must be equally long")
     if set(rows[0] + rows[-1] + "".join(row[0] + row[-1] for row in rows)) != {"#"}:
         raise ValueError("the arena needs a wall all the way around")
-    if "S" not in drawing:
-        raise ValueError("the arena needs at least one S where players can appear")
+    if drawing.count("S") < 4:
+        raise ValueError("the arena needs at least four S, one place for each player to appear")
 
     corners, walls, sides, spawns = {}, [], [], []
     for r, row in enumerate(rows):

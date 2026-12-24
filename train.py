@@ -54,9 +54,10 @@ def main():
     else:
         games = VecNormalize(games, norm_obs=False)
         # PPO tries things, then nudges the brain toward whatever earned more than expected.
-        # These are the usual settings for learning from pictures.
+        # These are the usual settings for learning from pictures. gamma=0.99 means that a point counts 1% less
+        # for every press it is away, so the agent looks about 100 presses ahead.
         brain = PPO(
-            "CnnPolicy", games, n_steps=128, batch_size=256, n_epochs=4,
+            "CnnPolicy", games, n_steps=128, batch_size=256, n_epochs=4, gamma=0.99,
             learning_rate=2.5e-4, clip_range=0.1, ent_coef=0.01, verbose=1,
         )
     brain.set_logger(configure(str(folder / f"log-from-{brain.num_timesteps}"), ["stdout", "csv"]))

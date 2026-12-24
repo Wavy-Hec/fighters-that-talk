@@ -1,5 +1,6 @@
 """Every game in the project, by the name you type on the command line."""
 import signal
+from contextlib import suppress
 from functools import partial
 
 from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv, VecFrameStack, VecMonitor
@@ -22,6 +23,21 @@ TEAM_GAMES = {
 ALL_GAMES = [*SOLO_GAMES, *TEAM_GAMES]
 
 
+class Copies(SubprocVecEnv):
+    """Copies of a solo game, each in its own process."""
+
+    def close(self):
+        """Ask every copy to stop, without waiting for its last move. Ctrl+C also reaches the copies, and a copy
+        can crash, so some of them may be gone already."""
+        if not self.closed:
+            for copy in self.remotes:
+                with suppress(OSError):
+                    copy.send(("close", None))
+            for process in self.processes:
+                process.join()
+            self.closed = True
+
+
 def open_games(name, copies, filming=False):
     """Run several copies of a game at once. The agent sees the last 4 pictures, so it can tell what is moving."""
     signal.signal(signal.SIGTERM, signal.default_int_handler)  # "kill" works like Ctrl+C, so it also closes the games
@@ -33,5 +49,5 @@ def open_games(name, copies, filming=False):
     elif filming:
         games = DummyVecEnv([partial(SOLO_GAMES[name], **extra)] * copies)
     else:
-        games = SubprocVecEnv([SOLO_GAMES[name]] * copies)
+        games = Copies([SOLO_GAMES[name]] * copies)
     return VecFrameStack(games, 4)

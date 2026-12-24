@@ -76,14 +76,15 @@ def test_a_team_that_never_heard_a_word_is_shown_the_same_pictures(tmp_path, mon
     for game in ("doom-2v2", "doom-2v2-talk"):
         (tmp_path / game).mkdir()
         (tmp_path / game / "agent.zip").touch()
-    listens, ignores = FakeBrain(lambda word: word), FakeBrain(lambda word: 3)
-    monkeypatch.setattr(listen, "Brain", lambda file: listens if file.parent.name.endswith("-talk") else ignores)
+    # The talking team follows every word. The silent team only notices whether there is one, which is 1 swap in 4.
+    follows, notices = FakeBrain(lambda word: word), FakeBrain(lambda word: int(word == 0))
+    monkeypatch.setattr(listen, "Brain", lambda file: follows if file.parent.name.endswith("-talk") else notices)
     monkeypatch.setattr(listen, "open_games", lambda name, copies: FakeGame())
     monkeypatch.setattr(sys, "argv", ["listen.py", "doom-2v2-talk", "--runs", str(tmp_path)])
     listen.main()
     printed = capsys.readouterr().out.splitlines()
     assert "doom-2v2-talk" in printed[0] and "100.0%" in printed[0]
-    assert "doom-2v2 " in printed[1] and "0.0%" in printed[1]
+    assert "doom-2v2 " in printed[1] and 15 < float(printed[1].split()[-1].rstrip("%")) < 35
 
 
 @pytest.mark.parametrize("talk", [True, False])

@@ -176,6 +176,34 @@ def test_words_stay_inside_their_own_match():
     assert [read_word(TeamDoom._picture(two_matches, p)) for p in range(8)] == [2, 3, 0, 1, 6, 7, 4, 5]
 
 
+def test_every_match_paints_its_own_players():
+    def body(x, y, category="Player"):
+        return SimpleNamespace(object_category=category, object_position_x=x, object_position_y=y, value=1)
+
+    def shades(facts, *labels):
+        """What each of 8 players sees when the whole screen is filled by this body."""
+        view = SimpleNamespace(
+            screen_buffer=np.full((120, 160, 3), 90, np.uint8), labels=labels, labels_buffer=np.ones((120, 160), np.uint8)
+        )
+        two_matches = SimpleNamespace(states=[view] * 8, facts=facts, words=np.zeros(8, int))
+        return [int(TeamDoom._picture(two_matches, p)[50, 40, 0]) for p in range(8)]
+
+    facts = np.zeros((8, 5))  # damage taken, deaths, health, x, y
+    facts[:, 2:] = [[100, 500 * p, 0] for p in range(8)]
+    facts[4, 3:] = 100, 100  # player 4 is on the red team of the second match
+    nobody = [90] * 8
+    assert shades(facts, body(100, 100)) == [90, 90, 90, 90, 90, 255, 0, 255]
+    assert shades(facts, body(119, 100)) == [90, 90, 90, 90, 90, 255, 0, 255]  # they walked on since this picture
+    assert shades(facts, body(100, 160)) == nobody
+    assert shades(facts, body(100, 100, "Gore")) == shades(facts, body(100, 100, "Self")) == nobody
+    facts[5, 3:] = 100, 132  # a rival stands right next to them
+    assert shades(facts, body(100, 112))[6] == 0 and shades(facts, body(100, 120))[6] == 255
+    facts[4, 2] = 0  # player 4 just died there, so the body on the screen must be the rival
+    assert shades(facts, body(100, 112))[6] == 255
+    facts[4:, 2] = 0
+    assert shades(facts, body(100, 112)) == nobody
+
+
 def test_without_talking_the_word_strip_stays_empty(match):
     # Then both versions see exactly the same part of the game, and comparing them only measures the talking.
     pictures, *_ = match().step(np.zeros(4, int))
@@ -301,6 +329,7 @@ def test_talking_and_other_keys_do_not_change_how_a_person_moves(pretend_screen,
         for _ in range(3):
             game.step(np.zeros((4, 2), int))
         turned[key] = (game.players[0].get_game_variable(vzd.GameVariable.ANGLE) - before) % 360
+        assert game.players[0].get_game_variable(vzd.GameVariable.POSITION_Z) == 0, f"{key} made them jump"
         for pressed in filter(None, (key, "Left")):
             keyboard.hold(pressed, False)
         game.step(np.zeros((4, 2), int))
@@ -348,10 +377,24 @@ def test_closing_a_match_stops_its_four_copies_of_doom():
 
 def test_the_terminal_still_shows_what_you_type_after_a_match():
     typing, terminal = pty.openpty()
-    one_match = "from games.team_doom import TeamDoom; TeamDoom(matches=1).close()"
-    subprocess.run([sys.executable, "-c", one_match], cwd=ROOT, stdin=terminal, capture_output=True, check=True)
+    one_match = """
+import os, subprocess
+from games.team_doom import TeamDoom
+game = TeamDoom(matches=1)
+for doom in subprocess.check_output(["pgrep", "-P", str(os.getpid()), "-f", "vizdoom/vizdoom "], text=True).split():
+    print("reads from", os.readlink(f"/proc/{doom}/fd/0"))
+game.close()
+"""
+    ran = subprocess.run([sys.executable, "-c", one_match], cwd=ROOT, stdin=terminal, capture_output=True, text=True)
+    assert ran.stdout.count("reads from /dev/null") == 4, ran.stdout + ran.stderr[-500:]  # none of them has the terminal
     assert termios.tcgetattr(terminal)[3] & termios.ECHO
     os.close(typing), os.close(terminal)
+
+
+def test_a_match_starts_without_any_terminal():
+    one_match = f"{sys.executable} -c 'from games.team_doom import TeamDoom; TeamDoom(matches=1).close()' <&-"
+    ran = subprocess.run(one_match, shell=True, cwd=ROOT, capture_output=True, text=True)
+    assert ran.returncode == 0, ran.stderr[-500:]
 
 
 class CtrlC:
@@ -366,7 +409,7 @@ class CtrlC:
     def advance_action(self, tics, look):
         self.moving = True
         _thread.interrupt_main()
-        time.sleep(0.5)
+        time.sleep(0.3)
         self.real.advance_action(tics, look)
         self.moving = False
 
@@ -386,6 +429,7 @@ def test_closing_after_ctrl_c_waits_for_the_move_to_end():
     assert game.players[3].closed_while_moving is False
 
 
+PRESS_CTRL_C = "threading.Timer({}, os.kill, (os.getpid(), signal.SIGINT)).start()"
 FREEZE = """
 import os, signal, threading
 import numpy as np
@@ -414,9 +458,10 @@ finally:
     "happens, says",
     [
         ("game.patience = 2", "A Doom match froze"),
-        ("threading.Timer(1, os.kill, (os.getpid(), signal.SIGINT)).start()", "KeyboardInterrupt"),
+        (PRESS_CTRL_C.format(1), "KeyboardInterrupt"),
+        ("; ".join(PRESS_CTRL_C.format(when) for when in (1, 1.2, 4)), "KeyboardInterrupt"),
     ],
-    ids=["waited too long", "Ctrl+C"],
+    ids=["waited too long", "Ctrl+C", "Ctrl+C three times"],
 )
 def test_a_frozen_match_stops_and_cleans_up(happens, says):
     frozen = subprocess.Popen(
@@ -431,4 +476,28 @@ def test_a_frozen_match_stops_and_cleans_up(happens, says):
         left = doom_copies("-s", str(frozen.pid))
         subprocess.run(["pkill", "-KILL", "-s", str(frozen.pid)])
     assert says in error
+    assert left == 0
+
+
+def test_ctrl_c_while_a_match_is_starting_ends_it_right_away():
+    # The other three players would wait a whole minute for the one that is missing.
+    start = f"""
+import os, signal, threading
+from games.team_doom import TeamDoom
+join = TeamDoom._join
+TeamDoom._join = lambda game, p: None if p == 3 else join(game, p)
+{PRESS_CTRL_C.format(3)}
+TeamDoom(matches=1)
+"""
+    starting = subprocess.Popen(
+        [sys.executable, "-c", start], cwd=ROOT, stderr=subprocess.PIPE, text=True, start_new_session=True,
+    )
+    try:
+        _, error = starting.communicate(timeout=30)
+    except subprocess.TimeoutExpired:
+        pytest.fail("the program hung")
+    finally:
+        left = doom_copies("-s", str(starting.pid))
+        subprocess.run(["pkill", "-KILL", "-s", str(starting.pid)])
+    assert "KeyboardInterrupt" in error
     assert left == 0

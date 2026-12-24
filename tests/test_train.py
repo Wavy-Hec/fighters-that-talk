@@ -1,16 +1,20 @@
 """The same two commands must work for every kind of game: train, then record."""
+import multiprocessing
 import os
 import pickle
 import signal
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
+import numpy as np
 import pytest
 from PIL import Image
 
 import train
+from games import open_games
 
 ROOT = Path(__file__).parent.parent
 
@@ -40,7 +44,7 @@ def test_an_agent_can_be_trained_resumed_and_filmed(game, tmp_path):
         assert clip.format == "GIF" and clip.n_frames > 10
 
     result = run("versus.py", game, "--games", 2, "--runs", tmp_path)
-    assert ("of 2 matches" if "2v2" in game else "over 2 tries") in result
+    assert ("points per match" if "2v2" in game else "over 2 tries") in result
     if game == "pong-2v2-talk":
         assert "pong-2v2-talk: a different word changes" in run("listen.py", game, "--moves", 20, "--runs", tmp_path)
 
@@ -119,6 +123,40 @@ def test_ctrl_c_stops_training_without_a_scary_error(game, tmp_path):
         assert "Traceback" not in errors and errors.splitlines()[-1].startswith("stopped")
     finally:
         subprocess.run(["pkill", "-KILL", "-s", str(training.pid)])
+
+
+def test_ctrl_c_is_not_scary_either_when_the_copies_of_the_game_stop_first(tmp_path, monkeypatch):
+    def ctrl_c(*_, **__):
+        for copy in multiprocessing.active_children():
+            copy.terminate()
+            copy.join()
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(train.PPO, "learn", ctrl_c)
+    monkeypatch.setattr(sys, "argv", f"train.py pong --copies 2 --runs {tmp_path}".split())
+    with pytest.raises(SystemExit, match="stopped before the first save"):
+        train.main()
+
+
+@pytest.mark.parametrize("problem", ["one copy crashed", "one answer was read already"])
+def test_closing_a_solo_game_never_waits_for_an_answer(problem):
+    games = open_games("pong", copies=2)
+    copies = games.venv.processes
+    games.reset()
+    if problem == "one copy crashed":
+        copies[0].kill()
+        copies[0].join()
+    games.venv.waiting = True  # a move is going on
+    games.venv.remotes[1].send(("step", np.int64(0)))
+    if problem == "one answer was read already":
+        games.venv.remotes[1].recv()  # Ctrl+C can come between two answers
+    closing = threading.Thread(target=games.close, daemon=True)
+    closing.start()
+    closing.join(timeout=20)
+    left = [copy for copy in copies if copy.is_alive()]
+    for copy in left:
+        copy.kill()
+    assert not closing.is_alive() and not left
 
 
 def test_stopping_in_the_middle_of_a_save_keeps_the_old_agent(tmp_path):

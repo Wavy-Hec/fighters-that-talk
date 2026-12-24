@@ -1,7 +1,8 @@
 """Practising against older versions of yourself.
 
 A team that only ever plays its newest self can forget how to beat tricks it used to know. So in one of
-every four matches, the rivals are an older version of the agent, picked at random before each match.
+every four matches, the rivals are an older version of the agent. These matches all play the same older
+version, and another one is picked at random each time one of them ends.
 """
 import random
 
@@ -15,7 +16,8 @@ KEEP = 10  # how many older versions to keep
 def remember(policy, steps, folder):
     """Save today's version as a future rival, and forget the oldest one if there are too many."""
     folder.mkdir(parents=True, exist_ok=True)
-    policy.save(folder / f"{steps}.zip")
+    policy.save(folder / "new")  # it only gets its real name once it is complete, in case training is stopped now
+    (folder / "new").replace(folder / f"{steps}.zip")
     for file in sorted(folder.iterdir(), key=lambda file: int(file.stem))[:-KEEP]:
         file.unlink()
 

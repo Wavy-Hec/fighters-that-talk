@@ -3,6 +3,7 @@
     python play.py doom-2v2-talk
 """
 import argparse
+import signal
 from pathlib import Path
 
 from stable_baselines3 import PPO
@@ -31,6 +32,7 @@ def main():
         ask.error(f"there is no trained team yet. Train one first: python train.py {args.game}")
 
     print(HOW_TO_PLAY)
+    signal.signal(signal.SIGTERM, signal.default_int_handler)  # "kill" works like Ctrl+C, so it also closes the game
     brain = PPO.load(agent)
     match = TEAM_GAMES[args.game](matches=1, person=True)
     games = VecFrameStack(match, 4)
@@ -38,7 +40,7 @@ def main():
         pictures, lead = games.reset(), 0
         while True:
             pictures, points, over, _ = games.step(brain.predict(pictures)[0])
-            lead += points[0]
+            lead = round(lead + points[0], 2)
             if over[0]:
                 result = "You won" if lead > 0 else "You lost" if lead < 0 else "It is a draw"
                 print(f"{result}: {lead:+.1f} points")

@@ -123,6 +123,7 @@ train.py               teaches an agent to play any game
 record.py              films a game as a GIF
 versus.py              compares an agent with random buttons
 listen.py              checks whether teammates listen to each other
+play.py                lets you play 2v2 Doom with your agents
 games/
     __init__.py        the list of games
     common.py          turns any screen into the picture the agent sees
@@ -180,9 +181,28 @@ The arena is drawn as text in `games/arena.py`. Move the walls (`#`) and spawn p
 ################
 ```
 
-**Before you train it:** Doom runs a match as a small network game between four copies of itself. While it runs, each match keeps one port open that other devices on your network could reach, so don't train it on public Wi-Fi.
+### Play it yourself
 
-If a match ever freezes, training stops with an error instead of hanging, and `--resume` carries on from the last save.
+Take the first seat: you and a trained teammate against two trained rivals.
+
+```bash
+python play.py doom-2v2-talk
+```
+
+| To do this | Press |
+|---|---|
+| Walk and turn | arrow keys, or `W` `A` `S` `D` to walk and step sideways |
+| Shoot | `Ctrl` or space |
+| Talk to your teammate | hold `1` to `7` |
+| Stop | close the window |
+
+Your teammate's words show up in the top left corner. Nobody knows what they mean, because the agents made them up. Watch what your teammate does and see if you can work it out.
+
+### Good to know
+
+Doom runs a match as a small network game between four copies of itself. While it runs, each match keeps one port open that other devices on your network could reach, so don't train it on public Wi-Fi.
+
+If a match ever freezes or crashes, training stops with an error instead of hanging, and `--resume` carries on from the last save.
 
 ## The research behind it
 

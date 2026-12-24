@@ -9,6 +9,7 @@ Each player only sees what is in front of them. With talk=True they can also say
 import socket
 import subprocess
 import tempfile
+import time
 from concurrent.futures import ThreadPoolExecutor, wait
 from pathlib import Path
 
@@ -28,6 +29,14 @@ RULES = (
     "-deathmatch +teamplay 1 +teamdamage 0 +sv_infiniteammo 1 +sv_noautoaim 1 "
     "+sv_forcerespawn 1 +sv_spawnfarthest 1"
 )
+# For a person at the keyboard, next to Doom's own keys: arrows to walk and turn, Ctrl to shoot.
+KEYS = {"w": "+forward", "s": "+back", "a": "+moveleft", "d": "+moveright", "space": "+attack"}
+# They talk with the number keys 1 to 7. A key has to do something in Doom, so these are seven buttons
+# that change nothing in this game.
+WORD_KEYS = {
+    "USE": "+use", "ALTATTACK": "+altattack", "RELOAD": "+reload", "ZOOM": "+zoom",
+    "SPEED": "+speed", "STRAFE": "+strafe", "MOVE_UP": "+moveup",
+}
 TICS = 4  # each button is held for 4 of Doom's 35 tics per second, like the solo levels
 RED, BLUE = (200, 40, 40), (60, 90, 230)
 
@@ -53,8 +62,9 @@ def score(before, after):
 class TeamDoom(TeamGame):
     """Players 0 and 2 are the red team, 1 and 3 the blue team. Button 0 does nothing."""
 
-    def __init__(self, matches=4, talk=False, seed=0, seconds=60, smooth=False, patience=60):
-        self.talk, self.first_seed, self.smooth, self.patience = talk, seed, smooth, patience
+    def __init__(self, matches=4, talk=False, seed=0, seconds=60, smooth=False, patience=60, person=False):
+        self.talk, self.first_seed, self.smooth, self.patience = talk, seed, smooth or person, patience
+        self.person = person  # a person takes the first seat, on this computer's screen and keyboard
         self.length = int(seconds * 35 / TICS)
         actions = len(BUTTONS) + 1
         super().__init__(
@@ -88,7 +98,20 @@ class TeamDoom(TeamGame):
         doom.set_available_game_variables([getattr(vzd.GameVariable, name) for name in FACTS])
         doom.add_game_args(f"-host 4 {RULES}" if player == 0 else "-join 127.0.0.1")
         doom.add_game_args(f"-port {self.ports[match]} +name Player{player} +team {player % 2}")
+        by_person = self.person and p == 0
+        if by_person:
+            doom.set_mode(vzd.Mode.SPECTATOR)  # Doom listens to the keyboard instead of to the agent
+            doom.set_window_visible(True)
+            doom.set_screen_resolution(vzd.ScreenResolution.RES_800X600)
+            doom.set_render_hud(True)
+            doom.set_render_messages(True)
+            doom.set_available_buttons([getattr(vzd.Button, name) for name in (*BUTTONS, *WORD_KEYS)])
         doom.init()
+        if by_person:
+            numbered = {str(number): action for number, action in enumerate(WORD_KEYS.values(), 1)}
+            for key, action in {**KEYS, **numbered}.items():
+                doom.send_game_command(f'bind {key} "{action}"')
+            doom.send_game_command("con_scaletext 2")  # messages are tiny otherwise
         return doom
 
     def _everyone(self, job):
@@ -96,13 +119,13 @@ class TeamDoom(TeamGame):
         waiting = [self.threads.submit(job, p) for p in range(self.num_envs)]
         try:
             return [one.result(timeout=self.patience) for one in waiting]
-        except (TimeoutError, vzd.ViZDoomUnexpectedExitException) as problem:
+        except (TimeoutError, vzd.ViZDoomUnexpectedExitException, vzd.ViZDoomErrorException) as problem:
             # Asking a frozen Doom to close would freeze us too. Stop its processes instead (the ports are
             # ours alone), and wait until every thread has noticed that its Doom is gone.
             for port in self.ports:
                 subprocess.run(["pkill", "-KILL", "-f", f"vizdoom.*-port {port} "])
             wait(waiting, timeout=10)
-            raise RuntimeError("A Doom match froze. Your agent is saved, so start again with --resume.") from problem
+            raise RuntimeError("A Doom match froze or crashed. Your agent is saved, so start again with --resume.") from problem
 
     def _look(self):
         """What every player sees now."""
@@ -126,31 +149,43 @@ class TeamDoom(TeamGame):
         return picture
 
     def reset(self):
-        for doom in self.players:
-            doom.set_action([False] * len(BUTTONS))  # let go of the buttons from the last match
-        self._everyone(lambda p: self.players[p].new_episode())
+        if not self.person:  # Doom often freezes when it restarts with a person playing, so then we just play on
+            for doom in self.players:
+                doom.set_action([False] * len(BUTTONS))  # let go of the buttons from the last match
+            self._everyone(lambda p: self.players[p].new_episode())
         # Two players can start on the same spot, which kills one of them. Wait until everybody is there.
         while any(doom.is_player_dead() for doom in self.players):
             self._everyone(lambda p: self.players[p].advance_action(1, True))
-        self.moves, self.words = 0, np.zeros(self.num_envs, int)
+        self.moves, self.words, self.next_tic, self.heard = 0, np.zeros(self.num_envs, int), 0, []
         return self._look()
 
     def step_wait(self):
         choices = self.actions.reshape(self.num_envs, -1)
         before = self.facts
-        for doom, button in zip(self.players, choices[:, 0]):
-            doom.set_action([n + 1 == button for n in range(len(BUTTONS))])
+        for p, button in enumerate(choices[:, 0]):
+            if p or not self.person:  # leave the person's player alone, or it lets go of the keys they hold
+                self.players[p].set_action([n + 1 == button for n in range(len(BUTTONS))])
         if self.talk:
-            self.words = choices[:, 1]
+            self.words = choices[:, 1].copy()
+            if self.person:
+                self.words[0] = 0  # until they press a number key
         self.frames = []
         # Doom freezes if players move several tics at a time, so go one tic at a time together.
         for tic in range(TICS):
+            if self.person:  # nobody can play at computer speed, so wait for the next of Doom's 35 tics per second
+                time.sleep(max(0, self.next_tic - time.time()))
+                self.next_tic = max(time.time(), self.next_tic) + 1 / 35
             look = self.smooth or tic == TICS - 1  # drawing is slow, so only draw when somebody will look
             self._everyone(lambda p: self.players[p].advance_action(1, look))
+            if self.person and self.talk:
+                pressed = np.flatnonzero(self.players[0].get_last_action()[len(BUTTONS) :])
+                self.words[0] = pressed[0] + 1 if len(pressed) else self.words[0]
             if self.smooth:
                 self.states = [doom.get_state() for doom in self.players]
-                self.frames += self.get_images()[:1]
+                self.frames += [] if self.person else self.get_images()[:1]
         pictures = self._look()
+        if self.person and self.talk:
+            self._tell_person()
 
         points = score(before, self.facts)
         self.moves += 1
@@ -160,6 +195,15 @@ class TeamDoom(TeamGame):
                 info.update({"terminal_observation": picture, "TimeLimit.truncated": True})
             pictures = self.reset()
         return pictures, points, np.full(self.num_envs, over), infos
+
+    def _tell_person(self):
+        """Once a second, show the person the word their teammate said most. Every single one would be a blur."""
+        self.heard.append(self.words[2])
+        if len(self.heard) == 9:
+            word = max(set(self.heard), key=self.heard.count)
+            if word:
+                self.players[0].send_game_command(f'echo "Your teammate says {word}"')
+            self.heard = []
 
     def get_images(self):
         """Each match for people watching: the red team's two views on the left, the blue team's on the right."""

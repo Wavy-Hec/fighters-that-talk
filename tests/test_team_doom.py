@@ -1,7 +1,9 @@
 """2v2 Doom: red team (players 0 and 2) against blue team (players 1 and 3), each seeing only their own view."""
+import ctypes
 import math
 import os
 import random
+import shutil
 import socket
 import subprocess
 import sys
@@ -13,6 +15,7 @@ import pytest
 import vizdoom as vzd
 
 from games import team_doom
+from games.common import read_word
 from games.team_doom import TeamDoom, score
 
 ROOT = Path(__file__).parent.parent
@@ -166,6 +169,83 @@ def test_a_match_ends_on_time_and_the_next_one_starts(match):
     assert ends == [16, 33]  # 2 seconds is 70 tics, or 17 moves of 4 tics
 
 
+@pytest.fixture
+def pretend_screen(monkeypatch):
+    if not shutil.which("Xvfb"):
+        pytest.skip("needs Xvfb, a screen that only exists in memory")
+    screen = subprocess.Popen(["Xvfb", ":77", "-screen", "0", "800x600x24", "-nolisten", "tcp"], stderr=subprocess.DEVNULL)
+    time.sleep(1)
+    monkeypatch.setenv("DISPLAY", ":77")
+    yield
+    screen.terminate()
+    screen.wait()
+
+
+def test_a_person_can_take_the_first_seat(pretend_screen, match):
+    def places():
+        return [[doom.get_game_variable(v) for v in (X, Y)] for doom in game.players]
+
+    game = match(person=True)
+    before, started = places(), time.time()
+    for _ in range(20):
+        game.step(np.full(4, FORWARD))
+    moved = [math.dist(a, b) > 5 for a, b in zip(before, places())]
+    assert not moved[0], "the agent moved the person's player"
+    assert any(moved[1:])
+    assert time.time() - started > 2, "20 moves take 2.3 seconds in real time, so this ran too fast to play"
+
+
+def test_the_game_goes_on_for_a_person_when_the_minute_is_up(pretend_screen, match):
+    game = match(person=True, seconds=1)
+    ends = [n for n in range(30) if game.step(np.zeros(4, int))[2].any()]
+    assert ends == [7, 15, 23]  # one second is 8 moves
+
+
+class Keyboard:
+    """Presses keys on the pretend screen, the way a person would."""
+
+    def __init__(self):
+        self.x11, self.test = ctypes.CDLL("libX11.so.6"), ctypes.CDLL("libXtst.so.6")
+        self.x11.XOpenDisplay.restype = ctypes.c_void_p
+        self.x11.XDefaultRootWindow.restype = ctypes.c_ulong
+        self.screen = ctypes.c_void_p(self.x11.XOpenDisplay(b":77"))
+        # Click into the game's window, or it does not get the keys.
+        root, parent, count = ctypes.c_ulong(), ctypes.c_ulong(), ctypes.c_uint()
+        windows = ctypes.POINTER(ctypes.c_ulong)()
+        everything = ctypes.c_ulong(self.x11.XDefaultRootWindow(self.screen))
+        self.x11.XQueryTree(self.screen, everything, *map(ctypes.byref, (root, parent, windows, count)))
+        self.x11.XSetInputFocus(self.screen, ctypes.c_ulong(windows[count.value - 1]), 2, 0)
+
+    def hold(self, key, down):
+        code = self.x11.XKeysymToKeycode(self.screen, ctypes.c_ulong(ord(key)))
+        self.test.XTestFakeKeyEvent(self.screen, code, down, 0)
+        self.x11.XSync(self.screen, 0)
+
+
+def test_a_person_can_move_and_talk_with_the_keyboard(pretend_screen, match):
+    game = match(talk=True, person=True)
+    player, quiet = game.players[0], np.zeros((4, 2), int)
+    keyboard = Keyboard()
+
+    keyboard.hold("w", True)
+    before = [player.get_game_variable(v) for v in (X, Y)]
+    for _ in range(6):
+        game.step(quiet)
+    keyboard.hold("w", False)
+    walked = math.dist(before, [player.get_game_variable(v) for v in (X, Y)])
+    assert walked > 60, f"holding W for 0.7 seconds only moved the player {walked:.0f} units"
+
+    for key in "1234567":
+        keyboard.hold(key, True)
+        for _ in range(3):
+            pictures, *_ = game.step(quiet)
+        keyboard.hold(key, False)
+        assert game.words.tolist() == [int(key), 0, 0, 0]
+        assert read_word(pictures[2]) == int(key), "the teammate did not hear it"
+        game.step(quiet), game.step(quiet)
+    assert not game.words.any(), "letting go of the key should mean staying quiet"
+
+
 def test_people_watching_see_all_four_views(match):
     game = match(smooth=True)
     game.step(np.zeros(4, int))
@@ -189,6 +269,7 @@ def test_closing_a_match_stops_its_four_copies_of_doom():
 FREEZE = """
 import numpy as np
 from games import team_doom
+from games.common import read_word
 from games.team_doom import TeamDoom, score
 
 class Asleep:  # this player's moves never arrive, so the other three wait for them inside Doom

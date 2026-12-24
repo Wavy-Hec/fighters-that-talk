@@ -18,7 +18,7 @@ Red team on the left, blue team on the right. The numbers are the words the play
 <td align="center"><img src="gifs/pong-2v2.gif" width="160"><br><b>pong-2v2</b><br>random buttons</td>
 </tr>
 <tr>
-<td align="center"><img src="gifs/doom-defend.gif" width="220"><br><b>doom-defend</b><br>random buttons</td>
+<td align="center"><img src="gifs/doom-defend.gif" width="220"><br><b>doom-defend</b><br>trained for 400,000 steps</td>
 <td align="center"><img src="gifs/doom-corridor.gif" width="220"><br><b>doom-corridor</b><br>random buttons</td>
 <td align="center"><img src="gifs/doom-deathmatch.gif" width="220"><br><b>doom-deathmatch</b><br>random buttons</td>
 </tr>

@@ -24,7 +24,7 @@ Red team on the left, blue team on the right. The numbers are the words the play
 </tr>
 <tr>
 <td align="center"><img src="gifs/pong.gif" width="160"><br><b>pong</b><br>random buttons</td>
-<td align="center"><img src="gifs/boxing.gif" width="160"><br><b>boxing</b><br>random buttons</td>
+<td align="center"><img src="gifs/boxing.gif" width="160"><br><b>boxing</b><br>trained for 600,000 steps</td>
 <td align="center"><img src="gifs/breakout.gif" width="160"><br><b>breakout</b><br>random buttons</td>
 </tr>
 <tr>

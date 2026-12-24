@@ -2,6 +2,7 @@
 import math
 import os
 import random
+import socket
 import subprocess
 import sys
 import time
@@ -11,6 +12,7 @@ import numpy as np
 import pytest
 import vizdoom as vzd
 
+from games import team_doom
 from games.team_doom import TeamDoom, score
 
 ROOT = Path(__file__).parent.parent
@@ -140,6 +142,17 @@ def test_without_talking_the_whole_view_is_shown(match):
     assert all(pictures[p][:8].any() for p in range(4))
 
 
+def test_a_match_still_starts_when_another_program_takes_its_port(match, monkeypatch):
+    busy = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    busy.bind(("0.0.0.0", 0))
+    ports = [[busy.getsockname()[1]], team_doom.free_ports(1)]
+    monkeypatch.setattr(team_doom, "free_ports", lambda count: ports.pop(0))
+    game = match()
+    game.step(np.zeros(4, int))
+    assert ports == []  # it had to try again with the second port
+    busy.close()
+
+
 def test_a_match_ends_on_time_and_the_next_one_starts(match):
     game = match(seconds=2)
     ends = []
@@ -175,6 +188,7 @@ def test_closing_a_match_stops_its_four_copies_of_doom():
 
 FREEZE = """
 import numpy as np
+from games import team_doom
 from games.team_doom import TeamDoom, score
 
 class Asleep:  # this player's moves never arrive, so the other three wait for them inside Doom

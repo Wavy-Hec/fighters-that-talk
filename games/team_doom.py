@@ -61,10 +61,16 @@ class TeamDoom(TeamGame):
             matches * 4, PICTURE, gym.spaces.MultiDiscrete([actions, WORDS]) if talk else gym.spaces.Discrete(actions)
         )
         self.threads = ThreadPoolExecutor(self.num_envs)
-        self.ports = free_ports(matches)
         self.folder = tempfile.TemporaryDirectory()
         self.map = build_arena(ARENA, Path(self.folder.name) / "arena.wad")
-        self.players = self._everyone(self._join)
+        for tries_left in (2, 1, 0):
+            self.ports = free_ports(matches)
+            try:
+                self.players = self._everyone(self._join)
+                break
+            except RuntimeError:  # once in a while another program takes a port just before Doom does
+                if not tries_left:
+                    raise
 
     def _join(self, p):
         match, player = divmod(p, 4)
@@ -90,13 +96,13 @@ class TeamDoom(TeamGame):
         waiting = [self.threads.submit(job, p) for p in range(self.num_envs)]
         try:
             return [one.result(timeout=self.patience) for one in waiting]
-        except TimeoutError:
+        except (TimeoutError, vzd.ViZDoomUnexpectedExitException) as problem:
             # Asking a frozen Doom to close would freeze us too. Stop its processes instead (the ports are
             # ours alone), and wait until every thread has noticed that its Doom is gone.
             for port in self.ports:
                 subprocess.run(["pkill", "-KILL", "-f", f"vizdoom.*-port {port} "])
             wait(waiting, timeout=10)
-            raise RuntimeError("A Doom match froze. Your agent is saved, so start again with --resume.") from None
+            raise RuntimeError("A Doom match froze. Your agent is saved, so start again with --resume.") from problem
 
     def _look(self):
         """What every player sees now."""

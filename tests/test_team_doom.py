@@ -4,11 +4,13 @@ import math
 import os
 import pty
 import random
+import re
 import socket
 import subprocess
 import sys
 import termios
 import time
+import warnings
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -257,6 +259,47 @@ def test_painting_the_right_players():
     assert shades(facts, body(100, 112))[6] == 255
     facts[4:, 2] = 0
     assert shades(facts, body(100, 112)) == nobody
+
+
+def test_everybody_knows_the_teams(match, monkeypatch, tmp_path):
+    settings = TeamDoom._settings
+
+    def mixed_up(game, p):
+        """This can also happen by itself, on a busy computer."""
+        doom = settings(game, p)
+        doom.add_game_args(f"+name Nobody +team 0 +logfile {tmp_path}/{p}.txt")
+        return doom
+
+    monkeypatch.setattr(TeamDoom, "_settings", mixed_up)
+    game = match()
+    for p, doom in enumerate(game.players):
+        for number in range(4):
+            doom.send_game_command(f"playerinfo {number}")
+        game.step(STAND_STILL)
+        teams = dict(re.findall(r"Name: (\w+)\n +Team: (\w+)", (tmp_path / f"{p}.txt").read_text()))
+        assert teams == {"Player0": "Red", "Player1": "Blue", "Player2": "Red", "Player3": "Blue"}
+
+
+def test_warning_when_the_programs_disagree(match):
+    class OneMoreKill:
+        """A Doom program that has counted one more kill than the others."""
+
+        def __init__(self, doom):
+            self.doom = doom
+
+        def __getattr__(self, name):
+            return getattr(self.doom, name)
+
+        def get_game_variable(self, variable):
+            return self.doom.get_game_variable(variable) + 1
+
+    game = match()
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        game.reset()  # everybody agrees
+    game.players[2] = OneMoreKill(game.players[2])
+    with pytest.warns(UserWarning, match="disagree"):
+        game.reset()
 
 
 def test_port_already_taken(match, monkeypatch):

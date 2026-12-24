@@ -12,6 +12,7 @@ import os
 import socket
 import subprocess
 import tempfile
+import warnings
 from concurrent.futures import ThreadPoolExecutor, wait
 from contextlib import contextmanager
 from pathlib import Path
@@ -42,6 +43,7 @@ RULES = (
     "+sv_spawnfarthest 1"  # as far from everybody else as possible
 )
 FACTS = ("DAMAGE_TAKEN", "DEATHCOUNT", "HEALTH", "POSITION_X", "POSITION_Y", "ANGLE")  # what we ask about each player
+KILLS = [getattr(vzd.GameVariable, f"PLAYER{number}_FRAGCOUNT") for number in (1, 2, 3, 4)]
 RED, BLUE = (200, 40, 40), (60, 90, 230)
 
 
@@ -115,6 +117,11 @@ class TeamDoom(TeamGame):
             except RuntimeError:  # once in a while another program takes a port just before Doom does
                 if attempt == 2:
                     raise
+        # Names and teams have to wait until everybody has joined. Before that, Doom can mix them up if the computer
+        # is busy. Then a hit counts in one program and not in another, and the four of them drift apart.
+        for p, doom in enumerate(self.players):
+            doom.send_game_command(f"name Player{p % 4}")
+            doom.send_game_command(f"team {1 - p % 2}")  # Doom calls the red team 1 and the blue team 0
 
     def _settings(self, p):
         match, player = divmod(p, 4)
@@ -132,8 +139,7 @@ class TeamDoom(TeamGame):
         doom.set_available_buttons([getattr(vzd.Button, name) for name in BUTTONS])
         doom.set_available_game_variables([getattr(vzd.GameVariable, name) for name in FACTS])
         doom.add_game_args(f"-host 4 {RULES}" if player == 0 else "-join 127.0.0.1")
-        # Doom calls the red team 1 and the blue team 0.
-        doom.add_game_args(f"-port {self.ports[match]} +name Player{player} +team {1 - player % 2}")
+        doom.add_game_args(f"-port {self.ports[match]}")
         return doom
 
     def _join(self, p):
@@ -162,9 +168,12 @@ class TeamDoom(TeamGame):
         Doom to close would freeze us too. So kill it. We find it by its port, which no other program can be using."""
         while wait(self.jobs, timeout=0.5).not_done:
             for port in self.ports:
-                subprocess.run(["pkill", "-KILL", "-f", f"vizdoom.*-port {port} "])
+                subprocess.run(["pkill", "-KILL", "-f", f"vizdoom.*-port {port}( |$)"])
 
     def reset(self):
+        kills = [[doom.get_game_variable(count) for count in KILLS] for doom in self.players]
+        if any(kills[p] != kills[p - p % 4] for p in range(self.num_envs)):
+            warnings.warn("The four Doom programs of a match disagree about the kills, so its score is not reliable.")
         self._restart()
         # Two players can start on the same spot, which kills one of them. Wait until everybody is there.
         while any(doom.is_player_dead() for doom in self.players):

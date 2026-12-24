@@ -14,14 +14,9 @@ Each view belongs to one player: the red team on the left, the blue team on the 
 
 ## Does talking help?
 
-Not yet. But the right words would.
+This is being measured again. There were results here, but they came from matches with a bug. On a busy computer, one of the four Doom programs in a match could put players on the wrong team. Then the programs disagreed about who was hit. That is fixed, and all teams are training again.
 
-Three teams were trained for equally long, 300,000 steps each. They play the same game, but one never hears a word, one talks, and to the third the game itself says where the nearest rival is. That is about the most useful thing a teammate could say. Then the last two each played 256 matches against the silent one:
-
-| Against the silent team | Won | Drawn | Lost |
-|---|:-:|:-:|:-:|
-| The team that talks | 119 | 7 | 130 |
-| The team that is told where rivals are | 170 | 4 | 82 |
+The test compares three teams that play the same game and train for equally long. One never hears a word, one talks, and to the third the game itself says where the nearest rival is. That is about the most useful thing a teammate could say.
 
 <table align="center">
 <tr valign="top">
@@ -29,12 +24,6 @@ Three teams were trained for equally long, 300,000 steps each. They play the sam
 <td align="center" width="50%"><img src="gifs/doom-2v2-told.gif" width="347" alt="The same kind of match, played by the team that is told where rivals are"><br><a href="docs/rules.md#2v2-doom"><b>doom-2v2-told</b></a><br><sub>trained for 300,000 steps</sub></td>
 </tr>
 </table>
-
-So the right words win matches. The team that talks has not found any that useful yet: it plays about as well as the silent one. It also has a harder job, because a teammate does not know where you are or which way you are looking.
-
-The talking team does listen a little. Swap the word a player hears for another one, and it chooses different buttons 7.2% of the time. The silent team, which never heard a word, gets 3.8% on the same pictures, because any change in a picture matters a bit.
-
-256 matches leave little doubt about these three teams. But each was trained only once, and another training can turn out differently. To be sure, [repeat the test](docs/rules.md#testing-the-words) a few times.
 
 ## The other games
 

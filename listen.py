@@ -1,11 +1,10 @@
 """Do teammates listen to each other? Swap the word a player hears for one that was said at another moment,
-and see how often they would now press a different button.
+and count how often that changes the next choice of buttons.
 
     python listen.py doom-2v2-talk
 
-Every trained agent reacts a little to any change in its picture, even one that never heard a word. So if you
-also trained doom-2v2, that team is shown the same pictures. Only a clearly higher number than theirs means
-that teammates listen. Check this before believing that talking helps: agents often learn to ignore each other.
+Every trained agent reacts a little to any change in its picture. So if you also trained doom-2v2, which never
+heard a word, it is shown the same pictures. Only a clearly higher number than that means that teammates listen.
 """
 import argparse
 from pathlib import Path
@@ -18,29 +17,34 @@ from games import TEAM_GAMES, open_games
 from games.common import WORDS, draw_word, read_word
 
 
-class Brain:
-    """A trained agent that can also tell how likely it is to press each button."""
+class Agent:
+    """A trained agent that can also tell how likely it is to choose each combination of buttons."""
 
     def __init__(self, file):
         self.ppo = PPO.load(file)
         self.predict = self.ppo.predict
+        self.talks = file.parent.name.endswith("-talk")
 
-    def button_chances(self, pictures):
-        chances = []
+    def chances(self, pictures):
+        """One row per picture, with the chance of every combination of buttons."""
+        result = []
         for start in range(0, len(pictures), 256):
             with torch.no_grad():
                 seen, _ = self.ppo.policy.obs_to_tensor(pictures[start : start + 256])
-                choice = self.ppo.policy.get_distribution(seen).distribution
-                button = choice[0] if isinstance(choice, list) else choice  # agents that talk also choose a word
-                chances.append(button.probs.cpu().numpy())
-        return np.concatenate(chances)
+                rows = self.ppo.policy.get_distribution(seen).distribution  # one for each row of buttons
+            rows = rows[:-1] if self.talks else rows  # the last row is the word it says
+            together = rows[0].probs
+            for row in rows[1:]:
+                together = (together[:, :, None] * row.probs[:, None, :]).flatten(1)
+            result.append(together.cpu().numpy())
+        return np.concatenate(result)
 
 
-def watch(games, brain, moves):
-    """Let the brain play, and keep everything the players see."""
+def watch(games, agent, steps):
+    """Let the agent play, and keep everything the players see."""
     seen, pictures = [], games.reset()
-    for _ in range(moves):
-        pictures, *_ = games.step(brain.predict(pictures)[0])
+    for _ in range(steps):
+        pictures, *_ = games.step(agent.predict(pictures)[0])
         seen.append(pictures)
     return np.concatenate(seen)
 
@@ -56,39 +60,40 @@ def swap_words(seen):
     return before, after
 
 
-def how_much_they_listen(brain, before, after):
-    """The share of moves on which a different word would have led to a different button, from 0 to 1."""
+def reaction(agent, before, after):
+    """How often a different word would have led to different buttons, from 0 to 1."""
     if not len(before):
         return 0.0  # they always say the same thing, so there is nothing to listen to
-    return np.abs(brain.button_chances(before) - brain.button_chances(after)).sum(axis=1).mean() / 2
+    change = np.abs(agent.chances(before) - agent.chances(after)).sum(axis=1)
+    return change.mean() / 2  # half, because every change counts twice: one choice loses what another one gains
 
 
 def main():
-    ask = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ask.add_argument("game", choices=[name for name in TEAM_GAMES if name.endswith("-talk")])
-    ask.add_argument("--moves", type=int, default=150)
-    ask.add_argument("--runs", type=Path, default=Path("runs"))
-    args = ask.parse_args()
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("game", choices=[name for name in TEAM_GAMES if name.endswith("-talk")])
+    parser.add_argument("--steps", type=int, default=150, help="how many steps to watch every player for")
+    parser.add_argument("--runs", type=Path, default=Path("runs"), help="where agents are saved")
+    args = parser.parse_args()
 
-    agent = args.runs / args.game / "agent.zip"
-    if not agent.exists():
-        ask.error(f"there is no trained agent yet. Train one first: python train.py {args.game}")
+    file = args.runs / args.game / "agent.zip"
+    if not file.exists():
+        parser.error(f"there is no trained agent yet. Train one first: python train.py {args.game}")
 
-    brain = Brain(agent)
+    agent = Agent(file)
     games = open_games(args.game, copies=4)
     try:
-        seen = watch(games, brain, args.moves)
+        seen = watch(games, agent, args.steps)
     finally:
         games.close()
-    pictures = swap_words(seen)
-    print(f"{args.game}: a different word changes the next button {how_much_they_listen(brain, *pictures):.1%} of the time")
+    before, after = swap_words(seen)
+    print(f"{args.game}: a different word changes the next choice {reaction(agent, before, after):.1%} of the time")
 
-    quiet_game = args.game.removesuffix("-talk")
-    quiet_team = args.runs / quiet_game / "agent.zip"
-    if quiet_team.exists():
-        print(f"{quiet_game} never heard a word, and scores {how_much_they_listen(Brain(quiet_team), *pictures):.1%}")
+    silent_game = args.game.removesuffix("-talk")
+    silent_team = args.runs / silent_game / "agent.zip"
+    if silent_team.exists():
+        print(f"{silent_game}, which never heard a word: {reaction(Agent(silent_team), before, after):.1%}")
     else:
-        print(f"To know if that is a lot, also train a team that never hears a word: python train.py {quiet_game}")
+        print(f"To know if that is a lot, also train the team that cannot talk: python train.py {silent_game}")
 
     words = np.bincount([read_word(picture) for picture in seen], minlength=WORDS)
     print("how often each word is used:", ", ".join(

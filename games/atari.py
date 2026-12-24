@@ -18,7 +18,9 @@ TITLES = {
 
 def make(title):
     """The agent earns the game's own points and picks a button 15 times a second."""
+    # In many papers a button sticks 25% of the time (repeat_action_probability). Here it never does.
     game = gym.make(f"ALE/{title}-v5", frameskip=1, repeat_action_probability=0.0, render_mode="rgb_array")
-    # The standard Atari setup: hold each button for 4 frames, shrink the screen,
-    # and treat losing a life as the end of a try.
+    # The standard Atari setup: wait a random moment before every game, press fire at the start of every life, hold
+    # each button for 4 frames, lay the last two frames over each other, shrink the picture, and treat losing a life
+    # as the end of a try. Only one part is left out: turning every score into +1 or -1.
     return AtariWrapper(Monitor(game), clip_reward=False)

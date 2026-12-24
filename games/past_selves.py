@@ -1,8 +1,8 @@
-"""Practising against older versions of yourself.
+"""2v2 training against older versions of the agent.
 
-A team that only ever plays its newest self can forget how to beat tricks it used to know. So in one of
-every four matches, the rivals are an older version of the agent. These matches all play the same older
-version, and another one is picked at random each time one of them ends.
+An agent that only ever plays itself can forget how to beat old tricks. So in one of every four matches, the
+rivals are an older version of it. All of these matches use the same version, and each time one of them ends,
+a version is picked at random again.
 """
 import random
 
@@ -14,7 +14,7 @@ KEEP = 10  # how many older versions to keep
 
 
 def remember(policy, steps, folder):
-    """Save today's version as a future rival, and forget the oldest one if there are too many."""
+    """Save this version as a future rival, and delete the oldest one if there are too many."""
     folder.mkdir(parents=True, exist_ok=True)
     policy.save(folder / "new")  # it only gets its real name once it is complete, in case training is stopped now
     (folder / "new").replace(folder / f"{steps}.zip")
@@ -30,12 +30,14 @@ class PastSelves(VecEnvWrapper):
 
     def __init__(self, games, folder):
         super().__init__(games)
-        self.folder, self.old = folder, None
-        matches = np.arange(games.num_envs).reshape(-1, 4)
-        against_old = matches[len(matches) - len(matches) // 4 :]
+        self.folder = folder
+        self.old = None  # the older version that is playing now
+        matches = np.arange(games.num_envs).reshape(-1, 4)  # the numbers of the four players in every match
+        against_themselves, against_old = np.split(matches, [len(matches) - len(matches) // 4])
         # The older version takes turns: the red team (players 0 and 2) in one match, the blue team in the next.
         self.theirs = np.array([match[n % 2 :: 2] for n, match in enumerate(against_old)], int).reshape(-1)
         self.ours = np.setdiff1d(np.arange(games.num_envs), self.theirs)
+        self.against_themselves = against_themselves.reshape(-1)
         self.num_envs = len(self.ours)
 
     def _pick_rival(self):
@@ -59,4 +61,6 @@ class PastSelves(VecEnvWrapper):
         self.pictures, points, over, infos = self.venv.step_wait()
         if over[self.theirs].any():
             self._pick_rival()
+        for player in self.against_themselves:  # these scores are always 0 on average, so leave them out
+            infos[player].pop("episode", None)
         return self.pictures[self.ours], points[self.ours], over[self.ours], [infos[player] for player in self.ours]

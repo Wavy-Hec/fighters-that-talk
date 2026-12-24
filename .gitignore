@@ -15,8 +15,8 @@ roms/*
 # Trained agents and logs
 runs/
 
+# Files that Python and Doom leave behind
 __pycache__/
-*.pyc
 .pytest_cache/
 .venv/
 _vizdoom/

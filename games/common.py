@@ -10,12 +10,12 @@ WORDS = 8  # what teammates can say: 7 words, plus 0 for staying quiet
 
 def shrink(screen):
     """Turn a colour screen into the 84x84 grey picture the agent sees."""
-    grey = cv2.cvtColor(np.ascontiguousarray(screen), cv2.COLOR_RGB2GRAY)
+    grey = cv2.cvtColor(screen, cv2.COLOR_RGB2GRAY)
     return cv2.resize(grey, (84, 84), interpolation=cv2.INTER_AREA)[:, :, None]
 
 
 def draw_word(picture, word):
-    """Show a teammate's word as a white block in a black strip on top. Each word has its own place."""
+    """Show a word as a white block in a black strip on top. Each word has its own place."""
     picture[:8] = 0
     if word:
         picture[2:7, word * 10 : word * 10 + 8] = 255
@@ -28,9 +28,18 @@ def read_word(picture):
 
 
 class TeamGame(VecEnv):
-    """A game where several players share one brain. These are the parts stable-baselines3 asks for."""
+    """Matches of two against two, where one agent plays all four players.
+
+    These are the methods stable-baselines3 asks for. It splits a step in two: step_async takes the choices, and
+    step_wait plays them and tells what happened.
+    """
 
     render_mode = "rgb_array"
+
+    def __init__(self, matches, choices, talk):
+        """The choices are how many options a player has in each row of buttons. A word is one more row."""
+        super().__init__(matches * 4, PICTURE, gym.spaces.MultiDiscrete([*choices, WORDS] if talk else choices))
+        self.talk = talk
 
     def step_async(self, actions):
         self.actions = np.asarray(actions)

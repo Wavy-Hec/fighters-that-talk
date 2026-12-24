@@ -1,4 +1,4 @@
-"""Every game in the project, by the name you type on the command line."""
+"""Every game in the project: the name you type, and what starts it."""
 import signal
 from contextlib import suppress
 from functools import partial
@@ -19,16 +19,17 @@ TEAM_GAMES = {
     "pong-2v2-talk": partial(TeamPong, talk=True),
     "doom-2v2": TeamDoom,
     "doom-2v2-talk": partial(TeamDoom, talk=True),
+    "doom-2v2-told": partial(TeamDoom, told=True),
 }
-ALL_GAMES = [*SOLO_GAMES, *TEAM_GAMES]
+ALL_GAMES = {**SOLO_GAMES, **TEAM_GAMES}
 
 
 class Copies(SubprocVecEnv):
     """Copies of a solo game, each in its own process."""
 
     def close(self):
-        """Ask every copy to stop, without waiting for its last move. Ctrl+C also reaches the copies, and a copy
-        can crash, so some of them may be gone already."""
+        """The usual close() first waits for every copy to finish its step. That fails if one has crashed, and can
+        take forever after Ctrl+C. So only tell them all to stop, and skip the ones that are gone already."""
         if not self.closed:
             for copy in self.remotes:
                 with suppress(OSError):
@@ -43,11 +44,13 @@ def open_games(name, copies, filming=False):
     signal.signal(signal.SIGTERM, signal.default_int_handler)  # "kill" works like Ctrl+C, so it also closes the games
     if name == "pokemon":
         pokemon.read_game(pokemon.ROM)  # complain now if the game file is missing, before starting the copies
-    extra = {"smooth": True} if filming and name.startswith("doom") else {}  # draw every tic, for nicer GIFs
+    start = ALL_GAMES[name]
+    if filming and name.startswith("doom"):
+        start = partial(start, smooth=True)  # draw all of Doom's 35 tics per second, not just every 4th
     if name in TEAM_GAMES:
-        games = VecMonitor(TEAM_GAMES[name](matches=copies, **extra))
+        games = VecMonitor(start(matches=copies))
     elif filming:
-        games = DummyVecEnv([partial(SOLO_GAMES[name], **extra)] * copies)
+        games = DummyVecEnv([start] * copies)  # in this same process, so it stops together with record.py
     else:
-        games = Copies([SOLO_GAMES[name]] * copies)
+        games = Copies([start] * copies)
     return VecFrameStack(games, 4)

@@ -1,10 +1,10 @@
 # The versions this project was tested with, on Linux with Python 3.12.
-stable-baselines3==2.9.2
-gymnasium==1.4.0
-ale-py==0.12.1
-multi-agent-ale-py==0.1.12
-vizdoom==1.3.3
-pyboy==2.9.1
-opencv-python-headless==5.1.0.95
-pillow==13.0.0
-pytest==9.2.0
+stable-baselines3==2.9.2          # the learning method (PPO), brings PyTorch along
+gymnasium==1.4.0                  # the usual way to talk to a game
+ale-py==0.12.1                    # Atari
+multi-agent-ale-py==0.1.12        # Atari with four players, for 2v2 Pong
+vizdoom==1.3.3                    # Doom
+pyboy==2.9.1                      # Game Boy, for Pokemon Red
+opencv-python-headless==5.1.0.95  # shrinks the screen, and writes the words on the clips
+pillow==13.0.0                    # saves the clips
+pytest==9.2.0                     # runs the tests

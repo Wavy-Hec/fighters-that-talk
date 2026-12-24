@@ -1,10 +1,12 @@
-"""Every game must fit the one shared trainer: same picture size, sane rewards."""
+"""The solo games: what the agent sees, what earns points, and when a try ends."""
 import subprocess
 from functools import partial
 from pathlib import Path
 
 import numpy as np
 import pytest
+import vizdoom as vzd
+from gymnasium.wrappers import TimeLimit
 
 from games import SOLO_GAMES, open_games, pokemon
 from games.pokemon import ROM, PokemonRed
@@ -14,7 +16,7 @@ needs_pokemon = pytest.mark.skipif(not ROM.exists(), reason="needs your own copy
 
 
 @pytest.mark.parametrize("name", sorted(SOLO_GAMES))
-def test_every_game_shows_the_agent_an_84x84_grey_picture(name):
+def test_solo_game(name):
     if name == "pokemon" and not ROM.exists():
         pytest.skip("needs your own copy of Pokemon Red")
     game = SOLO_GAMES[name]()
@@ -28,15 +30,15 @@ def test_every_game_shows_the_agent_an_84x84_grey_picture(name):
     game.close()
 
 
-def test_the_game_name_picks_the_right_doom_level():
+def test_doom_levels():
     calm, crowded = SOLO_GAMES["doom-basic"](), SOLO_GAMES["doom-deathmatch"]()
     assert calm.action_space.n == 4  # nothing, left, right, shoot
     assert crowded.action_space.n > 10
-    calm.close(), crowded.close()
+    calm.close()
+    crowded.close()
 
 
-def test_running_out_of_time_in_doom_is_not_treated_as_dying():
-    # Otherwise the agent learns that surviving to the end is as bad as being killed.
+def test_doom_time_limit_is_not_death():
     game = SOLO_GAMES["doom-basic"]()
     game.reset(seed=0)
     total = 0
@@ -51,19 +53,36 @@ def test_running_out_of_time_in_doom_is_not_treated_as_dying():
     game.close()
 
 
-def test_pokemon_without_the_game_file_says_where_to_put_it(tmp_path):
+def test_medkits_earn_points():
+    game = SOLO_GAMES["doom-health"]()
+    game.reset(seed=0)
+    player, extra = game.unwrapped.game, 0
+    for step in range(500):
+        before = player.get_game_variable(vzd.GameVariable.HEALTH)
+        _, points, died, out_of_time, _ = game.step((3, 3, 3, 1)[step % 4])  # walk forward and turn a little
+        if died or out_of_time:
+            game.reset()
+            continue
+        gained = player.get_game_variable(vzd.GameVariable.HEALTH) - before
+        assert points == pytest.approx(4 + max(0, gained))  # 1 point for each of the 4 tics, and the medkit
+        extra += points - 4
+    assert extra > 0, "the player never found a medkit"
+    game.close()
+
+
+def test_pokemon_file_missing(tmp_path):
     with pytest.raises(FileNotFoundError, match="your own copy.*PokemonRed.gb"):
         PokemonRed(rom=tmp_path / "PokemonRed.gb")
 
 
-def test_training_without_the_game_file_gives_the_same_clear_message(tmp_path, monkeypatch):
-    # Copies of a game run in separate processes, where an error would surface as "connection reset".
+def test_pokemon_file_missing_in_training(tmp_path, monkeypatch):
+    # An error inside a copy would only say "connection reset".
     monkeypatch.setattr(pokemon, "ROM", tmp_path / "PokemonRed.gb")
     with pytest.raises(FileNotFoundError, match="your own copy.*PokemonRed.gb"):
         open_games("pokemon", copies=2).close()
 
 
-def test_pokemon_rejects_a_different_game_file(tmp_path):
+def test_pokemon_wrong_file(tmp_path):
     wrong = tmp_path / "PokemonRed.gb"
     wrong.write_bytes(b"not the game")
     with pytest.raises(ValueError, match="not the Pokemon Red version"):
@@ -71,7 +90,7 @@ def test_pokemon_rejects_a_different_game_file(tmp_path):
 
 
 @needs_pokemon
-def test_pokemon_pays_for_new_ground_but_not_for_walking_back():
+def test_pokemon_pays_for_new_tiles_only():
     game = PokemonRed()
     game.reset()
     right, left = game.BUTTONS.index("right"), game.BUTTONS.index("left")
@@ -85,7 +104,7 @@ def test_pokemon_pays_for_new_ground_but_not_for_walking_back():
 
 
 @needs_pokemon
-def test_pokemon_forgets_old_ground_when_a_new_try_starts():
+def test_pokemon_tiles_are_new_again_after_reset():
     game = PokemonRed()
     right = game.BUTTONS.index("right")
     game.reset()
@@ -97,8 +116,10 @@ def test_pokemon_forgets_old_ground_when_a_new_try_starts():
 
 
 @needs_pokemon
-@pytest.mark.parametrize("where, worth", [(0xD18C, 1), (0xD747, 2), (0xD356, 10)], ids=["level", "story event", "badge"])
-def test_pokemon_pays_for_levels_story_events_and_badges(where, worth):
+@pytest.mark.parametrize(
+    "where, worth", [(0xD18C, 1), (0xD747, 2), (0xD356, 10)], ids=["level", "story event", "badge"]
+)
+def test_pokemon_points(where, worth):
     game = PokemonRed()
     game.reset()
     game.game.memory[where] += 1
@@ -108,15 +129,15 @@ def test_pokemon_pays_for_levels_story_events_and_badges(where, worth):
 
 
 @needs_pokemon
-def test_running_out_of_time_in_pokemon_is_not_treated_as_dying():
-    game = PokemonRed(max_steps=2)
+def test_pokemon_time_limit_is_not_death():
+    game = TimeLimit(PokemonRed(), 2)
     game.reset()
     assert [game.step(0)[2:4] for _ in range(2)] == [(False, False), (False, True)]  # (died, out of time)
     game.close()
 
 
 @needs_pokemon
-def test_pokemon_leaves_no_files_next_to_the_game():
+def test_pokemon_leaves_no_files():
     before = set(ROM.parent.iterdir())
     game = PokemonRed()
     game.reset()
@@ -124,6 +145,7 @@ def test_pokemon_leaves_no_files_next_to_the_game():
     assert set(ROM.parent.iterdir()) == before
 
 
+@pytest.mark.skipif(not (ROOT / ".git").exists(), reason="this copy of the project came without git")
 def test_git_never_tracks_game_files():
     git = partial(subprocess.run, cwd=ROOT, capture_output=True, text=True)
     tracked = git(["git", "ls-files"]).stdout.splitlines()

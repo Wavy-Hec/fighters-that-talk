@@ -1,25 +1,24 @@
-"""2v2 Pong. All four players share one brain, which learns by playing itself.
+"""2v2 Pong. One agent plays all four players, and learns by playing itself.
 
-With talk=True each player only sees half the court, plus its own team's paddles. Every time it moves it can also
-say one of 7 words or stay quiet. Only its teammate hears the word, so talking is the
-only way to know what is happening on the other half.
+With talk=True each player only sees half the court, plus its own team's paddles. With every step it can also
+say one of 7 words or stay quiet. Only its teammate hears the word, so talking is the only way to know what is
+happening on the other half.
 """
 from pathlib import Path
 
 import ale_py
 import cv2
-import gymnasium as gym
 import multi_agent_ale_py
 import numpy as np
 
-from .common import PICTURE, WORDS, TeamGame, draw_word, shrink
+from .common import TeamGame, draw_word, shrink
 
 multi_agent_ale_py.ALEInterface.setLoggerMode("error")
 PONG = str(Path(ale_py.__file__).parent / "roms" / "pong.bin")
 FOUR_PLAYERS = 6  # Pong's built-in 2v2 mode
-# Stay, up, down. The serve button is always held too: someone has to serve, and the
-# game takes a point from a team that waits more than 2 seconds.
-MOVES = (1, 11, 12)
+# Stay, up and down. These are Atari's numbers for fire, right + fire and left + fire. Fire is the serve button. It is
+# always held, because someone has to serve, and the game takes a point from a team that waits more than 2 seconds.
+BUTTONS = (1, 11, 12)
 WORD_ROWS = 14  # the scoreboard rows at the top of the picture, reused to show the word
 MIDDLE = 46  # the row halfway down the court
 OWN_TEAM = 73  # the column where a player's own team stands
@@ -28,17 +27,14 @@ OWN_TEAM = 73  # the column where a player's own team stands
 class TeamPong(TeamGame):
     """Players 0 and 2 are the right team, 1 and 3 the left team."""
 
-    def __init__(self, matches=4, talk=False, seed=0):
-        self.talk = talk
-        actions = gym.spaces.MultiDiscrete([len(MOVES), WORDS]) if talk else gym.spaces.Discrete(len(MOVES))
-        self.matches = [self._start(seed + i) for i in range(matches)]
-        self.words = np.zeros((matches, 4), int)
-        super().__init__(matches * 4, PICTURE, actions)
+    def __init__(self, matches, talk=False):
+        super().__init__(matches, [len(BUTTONS)], talk)
+        self.matches = [self._start() for _ in range(matches)]
+        self.words = np.zeros((matches, 4), int)  # what every player said last
 
     @staticmethod
-    def _start(seed):
+    def _start():
         match = multi_agent_ale_py.ALEInterface()
-        match.setInt("random_seed", seed)
         match.setFloat("repeat_action_probability", 0.0)
         match.loadROM(PONG)
         match.setMode(FOUR_PLAYERS)
@@ -55,7 +51,7 @@ class TeamPong(TeamGame):
             view[:WORD_ROWS] = 0
             second = player >= 2
             if second:
-                view[10:WORD_ROWS] = 255  # a light that tells the two teammates apart
+                view[10:WORD_ROWS] = 255  # a white bar marks the second player of each team
             if self.talk:
                 hidden = slice(WORD_ROWS, MIDDLE) if second else slice(MIDDLE, 84)
                 view[hidden, :OWN_TEAM] = 0
@@ -75,7 +71,7 @@ class TeamPong(TeamGame):
         infos = [{} for _ in range(self.num_envs)]
         choices = self.actions.reshape(len(self.matches), 4, -1)
         for m, match in enumerate(self.matches):
-            buttons = [MOVES[move] for move in choices[m, :, 0]]
+            buttons = [BUTTONS[choice] for choice in choices[m, :, 0]]
             for _ in range(4):  # hold each button for 4 frames, like the solo Atari games
                 points[m] += match.act(buttons)
             if self.talk:

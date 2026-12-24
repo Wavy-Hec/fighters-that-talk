@@ -1,4 +1,4 @@
-"""The same two commands must work for every kind of game: train, then record."""
+"""The scripts as you run them: train, resume, record, compare, and stop halfway."""
 import multiprocessing
 import os
 import pickle
@@ -8,6 +8,7 @@ import sys
 import threading
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -26,7 +27,7 @@ def run(*command):
 
 
 @pytest.mark.parametrize("game", ["pong", "doom-basic", "pong-2v2", "pong-2v2-talk", "doom-2v2", "doom-2v2-talk"])
-def test_an_agent_can_be_trained_resumed_and_filmed(game, tmp_path):
+def test_every_script(game, tmp_path):
     run("train.py", game, "--steps", 512, "--copies", 2, "--runs", tmp_path)
     agent = tmp_path / game / "agent.zip"
     assert agent.exists()
@@ -46,46 +47,56 @@ def test_an_agent_can_be_trained_resumed_and_filmed(game, tmp_path):
     result = run("versus.py", game, "--games", 2, "--runs", tmp_path)
     assert ("points per match" if "2v2" in game else "over 2 tries") in result
     if game == "pong-2v2-talk":
-        assert "pong-2v2-talk: a different word changes" in run("listen.py", game, "--moves", 20, "--runs", tmp_path)
+        assert "pong-2v2-talk: a different word changes" in run("listen.py", game, "--steps", 20, "--runs", tmp_path)
 
 
-def test_resuming_keeps_the_points_scale_learned_so_far(tmp_path):
-    # Points are rescaled by what the agent has seen. Starting that over would shake a long run.
+def test_resuming_keeps_the_points_scale(tmp_path):
     run("train.py", "pong", "--steps", 512, "--copies", 2, "--runs", tmp_path)
     run("train.py", "pong", "--steps", 512, "--copies", 2, "--runs", tmp_path, "--resume")
     scale = pickle.loads((tmp_path / "pong" / "scale.pkl").read_bytes())
     assert scale.ret_rms.count > 1000, "the scale only remembers the second run"
 
 
-def test_recording_without_an_agent_says_it_is_random(tmp_path):
+def test_recording_random_buttons(tmp_path):
     out = run("record.py", "pong", "--seconds", 1, "--runs", tmp_path, "--out", tmp_path / "clip.gif")
     assert "random buttons" in out
 
 
-@pytest.mark.parametrize("stop", [signal.SIGINT, signal.SIGTERM])
-def test_stopping_2v2_doom_leaves_no_copies_of_doom_running(stop, tmp_path):
+@pytest.mark.parametrize("game, stop, reaches", [
+    ("doom-2v2", signal.SIGINT, "only the script"),
+    ("doom-2v2", signal.SIGTERM, "only the script"),
+    ("doom-2v2", signal.SIGTERM, "everything"),
+    ("doom-basic", signal.SIGTERM, "everything"),  # the way a cluster ends a job
+])
+def test_stopping_training_closes_doom(game, stop, reaches, tmp_path):
     training = subprocess.Popen(
-        [sys.executable, "train.py", "doom-2v2", "--copies", "1", "--runs", tmp_path],
+        [sys.executable, "-u", "train.py", game, "--copies", "1", "--runs", tmp_path],
         cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, start_new_session=True,
     )
     try:
-        assert any("total_timesteps" in line for line in training.stdout), "it ended before it was really training"
-        training.send_signal(stop)
+        assert "Training" in training.stdout.readline()
+        time.sleep(2)
+        if reaches == "everything":
+            os.killpg(training.pid, stop)
+        else:
+            training.send_signal(stop)
         training.wait(timeout=30)
         time.sleep(1)
-        left = subprocess.run(["ps", "-s", str(training.pid), "-o", "args="], capture_output=True, text=True).stdout
-        assert left.strip() == ""
+        processes = ["ps", "-s", str(training.pid), "-o", "stat=,args="]
+        left = subprocess.run(processes, capture_output=True, text=True).stdout.splitlines()
+        assert not [line for line in left if not line.startswith("Z")]  # Z means that it has ended already
     finally:
         subprocess.run(["pkill", "-KILL", "-s", str(training.pid)])
 
 
 @pytest.mark.parametrize("seconds", [0, 3], ids=["starting", "playing"])
-def test_stopping_any_other_script_also_closes_doom(seconds, tmp_path):
+def test_stopping_recording_closes_doom(seconds, tmp_path):
     def copies():
         return subprocess.run(["pgrep", "-s", str(filming.pid), "-f", "vizdoom/vizdoom "], capture_output=True).stdout
 
+    clip = tmp_path / "clip.gif"
     filming = subprocess.Popen(
-        [sys.executable, "record.py", "doom-2v2", "--seconds", "600", "--runs", tmp_path, "--out", tmp_path / "clip.gif"],
+        [sys.executable, "record.py", "doom-2v2", "--seconds", "600", "--runs", tmp_path, "--out", clip],
         cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,
     )
     try:
@@ -102,22 +113,34 @@ def test_stopping_any_other_script_also_closes_doom(seconds, tmp_path):
         subprocess.run(["pkill", "-KILL", "-s", str(filming.pid)])
 
 
-def test_2v2_training_saves_along_the_way_and_leaves_two_seats_to_an_older_version(tmp_path, monkeypatch):
-    monkeypatch.setattr(train, "SAVE_EVERY", 1)  # after every batch of 128 moves
+def test_progress():
+    agent = SimpleNamespace(num_timesteps=110_000, ep_info_buffer=[{"r": 10}, {"r": 21}])
+    line = train.progress(agent, start=100_000, goal=200_000, seconds=60)
+    assert line == "110,000 of 200,000 steps, average score 15.5, about 9 minutes left"
+    agent.ep_info_buffer = []
+    assert "no score yet" in train.progress(agent, start=100_000, goal=200_000, seconds=60)
+
+
+def test_saving_older_versions(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(train, "REPORT_EVERY", 1)  # after every 128 steps of each player
+    monkeypatch.setattr(train, "SAVE_EVERY", 1)
     monkeypatch.setattr(sys, "argv", f"train.py pong-2v2 --steps 3584 --copies 4 --runs {tmp_path}".split())
     train.main()
     # 4 matches have 16 players, but only 14 of them learn, and 14 x 128 is 1792.
     assert {file.stem for file in (tmp_path / "pong-2v2" / "past").iterdir()} == {"1792", "3584"}
+    reports = [line for line in capsys.readouterr().out.splitlines() if "steps," in line]
+    assert [line.split(" steps")[0] for line in reports] == ["1,792 of 3,584", "3,584 of 3,584"]
 
 
 @pytest.mark.parametrize("game", ["pong", "pong-2v2"])
-def test_ctrl_c_stops_training_without_a_scary_error(game, tmp_path):
+def test_ctrl_c(game, tmp_path):
     training = subprocess.Popen(
         [sys.executable, "-u", "train.py", game, "--copies", "2", "--runs", tmp_path],
         cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True,
     )
     try:
-        assert any("total_timesteps" in line for line in training.stdout), "it ended before it was really training"
+        assert "Training" in training.stdout.readline()
+        time.sleep(2)
         os.killpg(training.pid, signal.SIGINT)  # in a terminal, Ctrl+C reaches the copies of the game too
         _, errors = training.communicate(timeout=30)
         assert "Traceback" not in errors and errors.splitlines()[-1].startswith("stopped")
@@ -125,7 +148,7 @@ def test_ctrl_c_stops_training_without_a_scary_error(game, tmp_path):
         subprocess.run(["pkill", "-KILL", "-s", str(training.pid)])
 
 
-def test_ctrl_c_is_not_scary_either_when_the_copies_of_the_game_stop_first(tmp_path, monkeypatch):
+def test_ctrl_c_when_the_copies_stop_first(tmp_path, monkeypatch):
     def ctrl_c(*_, **__):
         for copy in multiprocessing.active_children():
             copy.terminate()
@@ -134,19 +157,19 @@ def test_ctrl_c_is_not_scary_either_when_the_copies_of_the_game_stop_first(tmp_p
 
     monkeypatch.setattr(train.PPO, "learn", ctrl_c)
     monkeypatch.setattr(sys, "argv", f"train.py pong --copies 2 --runs {tmp_path}".split())
-    with pytest.raises(SystemExit, match="stopped before the first save"):
+    with pytest.raises(SystemExit, match="There was no save yet"):
         train.main()
 
 
 @pytest.mark.parametrize("problem", ["one copy crashed", "one answer was read already"])
-def test_closing_a_solo_game_never_waits_for_an_answer(problem):
+def test_closing_never_hangs(problem):
     games = open_games("pong", copies=2)
     copies = games.venv.processes
     games.reset()
     if problem == "one copy crashed":
         copies[0].kill()
         copies[0].join()
-    games.venv.waiting = True  # a move is going on
+    games.venv.waiting = True  # a step is going on
     games.venv.remotes[1].send(("step", np.int64(0)))
     if problem == "one answer was read already":
         games.venv.remotes[1].recv()  # Ctrl+C can come between two answers
@@ -159,44 +182,47 @@ def test_closing_a_solo_game_never_waits_for_an_answer(problem):
     assert not closing.is_alive() and not left
 
 
-def test_stopping_in_the_middle_of_a_save_keeps_the_old_agent(tmp_path):
+def test_stopping_mid_save(tmp_path):
     class StoppedHalfway:
         def save(self, path):
-            Path(path).write_bytes(b"half an agent")
+            Path(path).write_bytes(b"half")
             raise KeyboardInterrupt
 
-    (tmp_path / "agent.zip").write_bytes(b"the last good agent")
+    (tmp_path / "agent.zip").write_bytes(b"old agent")
     with pytest.raises(KeyboardInterrupt):
         train.save(StoppedHalfway(), None, tmp_path)
-    assert (tmp_path / "agent.zip").read_bytes() == b"the last good agent"
+    assert (tmp_path / "agent.zip").read_bytes() == b"old agent"
 
 
-def test_training_never_overwrites_a_saved_agent(tmp_path):
+def test_training_does_not_overwrite(tmp_path):
     saved = tmp_path / "pong" / "agent.zip"
     saved.parent.mkdir()
-    saved.write_bytes(b"ten hours of work")
+    saved.write_bytes(b"old agent")
     result = subprocess.run(
         [sys.executable, "train.py", "pong", "--steps", "256", "--copies", "2", "--runs", tmp_path],
         cwd=ROOT, capture_output=True, text=True,
     )
     assert result.returncode != 0 and "--resume" in result.stderr
-    assert saved.read_bytes() == b"ten hours of work"
+    assert saved.read_bytes() == b"old agent"
 
 
-def test_resuming_with_nothing_saved_says_so(tmp_path):
+def test_nothing_to_resume(tmp_path):
     result = subprocess.run(
         [sys.executable, "train.py", "pong", "--runs", tmp_path, "--resume"], cwd=ROOT, capture_output=True, text=True
     )
     assert result.returncode != 0 and "nothing to resume" in result.stderr
 
 
-@pytest.mark.parametrize("script, game", [("versus.py", "pong"), ("listen.py", "pong-2v2-talk"), ("play.py", "doom-2v2")])
-def test_scripts_that_need_a_trained_agent_say_how_to_get_one(script, game, tmp_path):
-    result = subprocess.run([sys.executable, script, game, "--runs", tmp_path], cwd=ROOT, capture_output=True, text=True)
+@pytest.mark.parametrize("script, game", [
+    ("versus.py", "pong"), ("listen.py", "pong-2v2-talk"), ("play.py", "doom-2v2"),
+])
+def test_no_trained_agent(script, game, tmp_path):
+    command = [sys.executable, script, game, "--runs", tmp_path]
+    result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True)
     assert result.returncode != 0 and result.stderr.strip().endswith(f"Train one first: python train.py {game}")
 
 
-def test_an_unknown_game_lists_the_real_ones():
+def test_unknown_game():
     result = subprocess.run([sys.executable, "train.py", "tetris"], cwd=ROOT, capture_output=True, text=True)
     assert result.returncode != 0
     assert "doom-basic" in result.stderr and "pong-2v2" in result.stderr

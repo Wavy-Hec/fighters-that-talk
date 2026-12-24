@@ -16,7 +16,7 @@ def map_text(wad):
             return data[start : start + size].decode()
 
 
-def test_a_tiny_room_gets_walls_all_around_and_spawn_points_in_the_middle_of_their_squares(tmp_path):
+def test_walls_and_spawn_points(tmp_path):
     text = map_text(build_arena("######\n#SSSS#\n######", tmp_path / "tiny.wad"))
     assert len(re.findall(r"\blinedef\b", text)) == 4 + 4 + 1 + 1
     # One square is 96 units, so the middle of the second square is at 144.
@@ -24,7 +24,7 @@ def test_a_tiny_room_gets_walls_all_around_and_spawn_points_in_the_middle_of_the
     assert spawns == [("144.0", "144.0"), ("240.0", "144.0"), ("336.0", "144.0"), ("432.0", "144.0")]
 
 
-def test_a_pillar_adds_walls_on_all_its_sides(tmp_path):
+def test_pillar(tmp_path):
     room = "#####\n#SSS#\n#S#.#\n#...#\n#####"
     text = map_text(build_arena(room, tmp_path / "pillar.wad"))
     assert len(re.findall(r"\blinedef\b", text)) == 12 + 4  # 3 squares along each side, plus the pillar
@@ -38,6 +38,6 @@ def test_a_pillar_adds_walls_on_all_its_sides(tmp_path):
         ("#####\n#SSS#\n#####", "four S"),  # two players would keep landing on each other, and no match could start
     ],
 )
-def test_a_broken_drawing_is_refused(broken, why, tmp_path):
+def test_broken_drawing(broken, why, tmp_path):
     with pytest.raises(ValueError, match=why):
         build_arena(broken, tmp_path / "broken.wad")

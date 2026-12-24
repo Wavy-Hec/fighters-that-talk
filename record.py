@@ -8,34 +8,35 @@ from pathlib import Path
 
 from PIL import Image
 from stable_baselines3 import PPO
-from stable_baselines3.common.utils import set_random_seed
 
 from games import ALL_GAMES, open_games
 
-# (keep every n-th frame, milliseconds each one stays on screen). Pokemon plays at 10x speed.
-TEMPO = {"doom": (3, 86), "pokemon": (2, 80)}
+# Keep every n-th frame, and show it for this many milliseconds. A GIF can only count in steps of 10.
+TEMPO = {
+    "doom": (3, 90),  # 3 of Doom's 35 tics per second
+    "pokemon": (2, 80),  # 2 steps of 400 milliseconds, so this is 10x speed
+    "atari": (1, 70),  # 1 step, which is 4 of Atari's 60 frames per second
+}
 
 
 def main():
-    ask = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ask.add_argument("game", choices=ALL_GAMES)
-    ask.add_argument("--seconds", type=float, default=8)
-    ask.add_argument("--seed", type=int, default=0)
-    ask.add_argument("--runs", type=Path, default=Path("runs"))
-    ask.add_argument("--out", type=Path, help="default: gifs/<game>.gif")
-    args = ask.parse_args()
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("game", choices=ALL_GAMES, metavar="game", help=", ".join(ALL_GAMES))
+    parser.add_argument("--seconds", type=float, default=8, help="how long the GIF is")
+    parser.add_argument("--runs", type=Path, default=Path("runs"), help="where agents are saved")
+    parser.add_argument("--out", type=Path, help="default: gifs/<game>.gif")
+    args = parser.parse_args()
 
-    set_random_seed(args.seed)
     games = open_games(args.game, copies=1, filming=True)
-    games.seed(args.seed), games.action_space.seed(args.seed)
-    agent = args.runs / args.game / "agent.zip"
-    brain = PPO.load(agent) if agent.exists() else None
+    file = args.runs / args.game / "agent.zip"
+    agent = PPO.load(file) if file.exists() else None
 
-    keep, pause = TEMPO.get(args.game.split("-")[0], (1, 67))
+    keep, pause = TEMPO.get(args.game.split("-")[0], TEMPO["atari"])
+    skip = 70 if args.game.startswith("doom-2v2") else 0  # the first 2 seconds: everybody arrives in a bright flash
     frames, pictures = [], games.reset()
-    while len(frames) * pause / keep < args.seconds * 1000:
-        if brain:
-            buttons, _ = brain.predict(pictures)
+    while (len(frames) - skip) * pause / keep < args.seconds * 1000:
+        if agent:
+            buttons, _ = agent.predict(pictures)
         else:
             buttons = [games.action_space.sample() for _ in range(games.num_envs)]
         pictures, *_ = games.step(buttons)
@@ -44,11 +45,11 @@ def main():
     games.close()
 
     size = (320, round(320 * frames[0].shape[0] / frames[0].shape[1]))
-    film = [Image.fromarray(frame).resize(size, Image.Resampling.NEAREST) for frame in frames[::keep]]
+    film = [Image.fromarray(frame).resize(size, Image.Resampling.NEAREST) for frame in frames[skip::keep]]
     out = args.out or Path("gifs") / f"{args.game}.gif"
     out.parent.mkdir(parents=True, exist_ok=True)
     film[0].save(out, save_all=True, append_images=film[1:], duration=pause, loop=0, optimize=True)
-    who = f"trained agent ({brain.num_timesteps:,} steps)" if brain else "random buttons"
+    who = f"trained agent ({agent.num_timesteps:,} steps)" if agent else "random buttons"
     print(f"saved {out}: {who}, {out.stat().st_size / 1e6:.1f} MB")
 
 

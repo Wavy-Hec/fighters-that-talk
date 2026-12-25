@@ -181,3 +181,5 @@ Every script lists its options with `--help`.
 `python -m pytest` runs the checks. The ones that need Pokémon Red or a pretend screen (`sudo apt install xvfb libxtst6`) are skipped without them.
 
 The project started from a [research review](research/README.md): what others have found about training agents to fight each other and to communicate. Three of its ideas are built in here. Some matches are played against older versions, teammates see different things, and there is a team that is told everything, to find out whether talking could help at all.
+
+The code is under the [MIT License](LICENSE). The clips show other people's games, which keep their own licenses.

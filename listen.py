@@ -4,8 +4,8 @@
 
 To see if they listen, it swaps the word a player hears for one from another moment, and counts how often that changes
 the next choice of buttons. Every trained agent reacts a little to any change in its picture. So if you also trained
-doom-2v2, which never hears anything, it is shown the same pictures. Only a clearly higher number than that means that
-teammates listen. In doom-2v2-ping it does the same with pings.
+the version where nobody hears anything, that silent team is shown the same pictures. Only a clearly higher number
+than that means that teammates listen. In doom-2v2-ping it does the same with pings.
 
 To see what a word means, it counts where players see a rival when they say it, or the ball in Pong. It also saves
 words.png next to the agent: what is different on the screen when a player says each word.

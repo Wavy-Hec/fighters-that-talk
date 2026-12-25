@@ -1,6 +1,6 @@
 # The experiments
 
-Can teammates help each other by talking? Everything here is about [2v2 Doom](rules.md#2v2-doom), except the part about [2v2 Pong](#2v2-pong). [Back to the front page](../README.md).
+Can teammates help each other by talking? In [2v2 Pong](#2v2-pong) they can, in 2v2 Doom not yet. Everything here is about [2v2 Doom](rules.md#2v2-doom), except the part about [2v2 Pong](#2v2-pong). [Back to the front page](../README.md).
 
 Unless it says otherwise, all teams train for 300,000 steps, which takes about 17 minutes each on a 4-core machine. That is short: with more training, much of this could change. Three teams of each kind were trained from nothing, and six with speaking lessons. Each of them plays red in half of its matches and blue in the other half.
 
@@ -52,7 +52,7 @@ If the side with the truth wins more often, the team relies on what it hears. Th
 - **Pings** show the teammate which way the rival is from where *they* stand, so they can turn there right away. When the test presses the ping button for both sides with every step, the truth won 123 matches and lost 68. By luck alone, that would come up about 1 time in 12,000. With the pings that the teams send on their own, it was 107 to 84. That can still be luck (about 1 time in 9), and the whole lead comes from one of the three teams.
 - **Told:** in `doom-2v2-told`, the game itself always tells every player which way the nearest rival is. No teammate could know that much. These teams rely on it so much that they won every match. So this test does notice when a team uses what it hears.
 
-In [2v2 Pong](#2v2-pong), the misled side loses almost every match.
+In [2v2 Pong](#2v2-pong), the misled side loses most of its matches, too.
 
 ### Why not just mute one side?
 
@@ -99,19 +99,20 @@ Matches between different teams tell much less, because the same training can tu
 
 ## 2v2 Pong
 
-In `pong-2v2-talk`, one teammate only sees the top half of the court and the other only the bottom half, and the words are about where the ball is. Every team was trained for a million steps. Two teams had speaking lessons:
+One player of each team only sees the top half of the court and the other only the bottom half. In `pong-2v2-talk`, their words are about where the ball is. In `pong-2v2`, nobody says anything, and that is the only difference. Four teams of each kind were trained for a million steps, and then played each other:
 
-| Team | A word tells | Against random buttons |
-|---|:-:|:-:|
-| Words, bonus | 1% | 16 of 32 won |
-| Words, a bonus three times as large | 56% | 11 of 32 won |
-| Words, speaking lessons | 68%, 58% | 32 of 32 won, 32 of 32 won |
+| Won out of 32 matches against | Silent team 1 | 2 | 3 | 4 |
+|---|:-:|:-:|:-:|:-:|
+| Talking team 1 | 24 | 23 | 25 | 25 |
+| Talking team 2 | 15 | 22 | 24 | 25 |
+| Talking team 3 | 24 | 21 | 22 | 21 |
+| Talking team 4 | 29 | 29 | 25 | 29 |
 
-With the bonus, no team was better than random buttons, and only one of them spoke clearly. With speaking lessons, both teams speak clearly and always beat random buttons.
+Altogether, the talking teams won 383 of 512 matches, and each of the four won clearly more than it lost. So here, talking helps.
 
-And they rely on their words: against themselves, but misled, the two teams won 28 and 32 of 32 matches. A word tells the teammate where the ball is on the half they can't see. There is no result yet against a team that also sees only half of the court, but never talks.
+They really use what they hear. A word tells 68%, 58%, 68%, 51% of where the ball is, one number for each team. And against themselves, but misled, they won 106 of 128 matches.
 
-In `pong-2v2`, everybody sees the whole court and nobody talks. That team won all 32 of its matches against random buttons.
+Before the speaking lessons, two teams were trained with the bonus. The words of one meant nothing (1%). The other spoke clearly (56%), but neither was better than random buttons: they won 16 and 11 of 32 matches. The four teams with speaking lessons won 126 of 128.
 
 ## A bug that spoiled the first results
 

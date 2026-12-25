@@ -2,6 +2,7 @@
 from types import SimpleNamespace
 
 import numpy as np
+import pytest
 
 from games.common import read_word
 from games.team_pong import WORD_ROWS, TeamPong
@@ -61,10 +62,20 @@ def test_words_stay_in_their_match():
     assert [read_word(view) for m in range(2) for view in game._pictures(m)] == [2, 3, 0, 1, 6, 7, 4, 5]
 
 
-def test_talking_players_see_half_the_court():
-    game = TeamPong(matches=1, talk=True)
+def test_silent_players_see_what_quiet_ones_see():
+    silent, quiet, dice = TeamPong(matches=2), TeamPong(matches=2, talk=True), np.random.default_rng(0)
+    assert (silent.reset() == quiet.reset()).all()
+    for _ in range(200):
+        buttons = dice.integers(0, 3, (8, 1))
+        says_nothing = np.hstack([buttons, np.zeros((8, 1), int)])
+        assert (silent.step(buttons)[0] == quiet.step(says_nothing)[0]).all()
+
+
+@pytest.mark.parametrize("talk", [False, True])
+def test_players_see_half_the_court(talk):
+    game = TeamPong(matches=1, talk=talk)
     game.reset()
-    pictures = play(game, [[STAY, 0]] * 4, 3)
+    pictures = play(game, [[STAY, 0][: 1 + talk]] * 4, 3)
     # The court fills rows 14 to 78 of the picture, so the halves meet at row 46. Columns 0 to 72
     # hold everything except the player's own team, which stands at columns 73 to 75.
     top, bottom = np.s_[14:46, :73], np.s_[46:78, :73]
@@ -74,7 +85,7 @@ def test_talking_players_see_half_the_court():
         assert pictures[player][bottom].any() and not pictures[player][top].any()
 
 
-def test_talking_players_see_their_own_paddle():
+def test_players_see_their_own_paddle():
     for player in range(4):
         for move in (UP, DOWN):
             still, moved = TeamPong(matches=1, talk=True), TeamPong(matches=1, talk=True)

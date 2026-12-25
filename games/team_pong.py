@@ -1,8 +1,8 @@
 """2v2 Pong. One agent plays all four players, and learns by playing itself.
 
-With talk=True each player only sees half the court, plus its own team's paddles. With every step it can also
-say one of 7 words or stay quiet. Only its teammate hears the word, so talking is the only way to know what is
-happening on the other half.
+One player of each team only sees the top half of the court and the other only the bottom half, plus their own team's
+paddles. With talk=True they can also say one of 7 words with every step, or stay quiet. Only their teammate hears it,
+so talking is the only way to know what is happening on the other half.
 """
 from pathlib import Path
 
@@ -54,10 +54,9 @@ class TeamPong(TeamGame):
             second = player >= 2
             if second:
                 view[10:WORD_ROWS] = 255  # a white bar marks the second player of each team
-            if self.talk:
-                hidden = slice(WORD_ROWS, MIDDLE) if second else slice(MIDDLE, 84)
-                view[hidden, :OWN_TEAM] = 0
-                draw_word(view, self.words[m, (player + 2) % 4])  # what the teammate just said
+            hidden = slice(WORD_ROWS, MIDDLE) if second else slice(MIDDLE, 84)
+            view[hidden, :OWN_TEAM] = 0
+            draw_word(view, self.words[m, (player + 2) % 4])  # what the teammate just said
             views.append(view)
         return views
 

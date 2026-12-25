@@ -4,9 +4,10 @@
     python versus.py doom-2v2-talk
 
 In a solo game both play on their own and you get their average scores. In a 2v2 game they play each other.
-A team that hears words, pings or directions also plays against itself, with the other side misled: those players hear
-what is meant for players in another match. Both sides hear equally much, so that shows if the team uses what it hears.
-If you have also trained doom-2v2, the other 2v2 Doom teams play that silent team as well.
+A team that hears words, pings or directions also plays against itself, with the other side misled: those players
+hear what is meant for players in another match. Both sides hear equally much, so that shows if the team uses what it
+hears. If you have also trained the version where nobody hears anything, doom-2v2 or pong-2v2, the team plays that
+silent team too.
 """
 import argparse
 from pathlib import Path
@@ -54,7 +55,7 @@ def misled(agent):
 
 
 def silent_team(file, games):
-    """The team from doom-2v2, which never heard a word. So here it hears none either, and says nothing."""
+    """The team that never heard anything in its training. So here it hears nothing either, and says nothing."""
     agent = PPO.load(file)
 
     def choose(pictures):
@@ -87,11 +88,13 @@ def main():
     try:
         if args.game in TEAM_GAMES:
             rivals = {"random buttons": random_buttons}
-            if args.game.endswith(("-talk", "-ping", "-told")) and args.games > 1:
-                rivals["itself, but misled"] = misled(agent)
-            silent = args.runs / "doom-2v2" / "agent.zip"
-            if args.game.startswith("doom-2v2-") and silent.exists():
-                rivals["the silent team"] = silent_team(silent, games)
+            silent_game, _, hears = args.game.rpartition("-")
+            if hears in ("talk", "ping", "told"):
+                if args.games > 1:
+                    rivals["itself, but misled"] = misled(agent)
+                silent = args.runs / silent_game / "agent.zip"
+                if silent.exists():
+                    rivals["the silent team"] = silent_team(silent, games)
             for name, choose in rivals.items():
                 scores = play_against(games, agent, choose)
                 won, drawn, lost = (scores > 0).sum(), (scores == 0).sum(), (scores < 0).sum()

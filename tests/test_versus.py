@@ -94,12 +94,12 @@ def test_misled_players_hear_the_next_match():
 
 
 @pytest.mark.parametrize("game, choice", [
-    ("doom-2v2-talk", (1, 5)), ("doom-2v2-ping", (1, 1)), ("doom-2v2-told", (1,)),
+    ("doom-2v2-talk", (1, 5)), ("doom-2v2-ping", (1, 1)), ("doom-2v2-told", (1,)), ("pong-2v2-talk", (1, 5)),
 ])
 def test_playing_the_silent_team(game, choice, run):
     games, agent, silent = CountingGame(rows=len(choice)), Agent(*choice), Agent(1)
     equal = "0 won, 2 drawn, 0 lost, +0.0 points per match"  # both always press 1
-    assert run(games, {game: agent, "doom-2v2": silent}) == [
+    assert run(games, {game: agent, game[:8]: silent}) == [
         f"{game} against random buttons: 2 won, 0 drawn, 0 lost, +12.0 points per match",
         f"{game} against itself, but misled: {equal}",
         f"{game} against the silent team: {equal}",
@@ -107,7 +107,7 @@ def test_playing_the_silent_team(game, choice, run):
     assert all(pictures[:, :8].any() for pictures in agent.seen), "every other team hears something"
     assert not any(pictures[:, :8].any() for pictures in silent.seen), "the silent team heard a word"
     assert all((pictures[:, 8:] == 255).all() for pictures in silent.seen), "but it has to see everything else"
-    if game == "doom-2v2-talk":
+    if game.endswith("-talk"):
         # The talking team has players 0 and 2 in the first match, and 1 and 3 in the second. Only they speak.
         assert (np.array(games.said)[:, :, 0] == [5, 0, 5, 0, 0, 5, 0, 5]).all()
 
@@ -172,4 +172,9 @@ def test_random_buttons_start_from_zero(run):
 def test_nobody_is_misled_when_there_is_only_one_match(run, monkeypatch):
     monkeypatch.setattr(versus, "misled", lambda agent: pytest.fail("there is no other match to hear"))
     lines = run(CountingGame(rows=2), {"doom-2v2-talk": Agent(1, 5)}, matches=1)
+    assert len(lines) == 1 and "random buttons" in lines[0]
+
+
+def test_a_silent_team_only_plays_random_buttons(run):
+    lines = run(CountingGame(), {"pong-2v2": Agent(1), "pong": Agent(1)})  # solo Pong is a different game
     assert len(lines) == 1 and "random buttons" in lines[0]

@@ -16,7 +16,7 @@ The white dash at the top shows which way the teammate is. The middle is straigh
 
 ## Does talking help?
 
-In 2v2 Pong, teammates rely on each other's words. In 2v2 Doom, they can make use of pings, but not of words yet. And there, no team that talks is clearly better than the teams that never do.
+In 2v2 Pong, yes. In 2v2 Doom, not yet.
 
 <p align="center">
 <img src="gifs/pong-2v2-talk.gif" width="300" alt="Pong with two paddles on each side, and a number next to each player"><br>
@@ -26,11 +26,13 @@ In 2v2 Pong, teammates rely on each other's words. In 2v2 Doom, they can make us
 
 In this game, one teammate only sees the top half of the court and the other only the bottom half, so each can tell the other where the ball is. The upper number comes from the player who sees the top half. In this team, `7` and `5` mean "not in my half", `3` "on the rivals' side" and `1` "in the middle". They stay quiet when the ball is close to their own side.
 
-But do they use what they hear? To find out, every team played against itself, with one side misled: those players heard what was meant for players in another match. Both sides are equally good and hear equally much, but only one of them hears the truth. This is how often that side won:
+Four teams learned to talk like this. Four others see just as little, but never talk. When they all played each other, the talking teams won 383 of 512 matches.
+
+Do they really use what they hear? To find out, every team also played against itself, with one side misled: those players heard what was meant for players in another match. Both sides are equally good and hear equally much, but only one of them hears the truth. This is how often that side won:
 
 | The side with the truth | Won | Drawn | Lost |
 |---|:-:|:-:|:-:|
-| 2v2 Pong, words | 60 | 0 | 4 |
+| 2v2 Pong, words | 106 | 0 | 22 |
 | 2v2 Doom, words | 167 | 8 | 209 |
 | The same, a million steps | 102 | 4 | 86 |
 | 2v2 Doom, pings | 107 | 1 | 84 |
@@ -91,7 +93,7 @@ These agents have been trained too, for this many steps:
 </tr>
 </table>
 
-In `doom-defend` the agent has to hold the middle of a round room. In `doom-health` the floor is poisonous, so it has to find medkits. In `doom-basic` it has to shoot the monster. In `doom-corridor` it should reach the armour at the end, but so far it only gets past the first guards. `doom-deathmatch` is still too hard for it: it should fight monsters, but mostly runs into walls. In Boxing it is the white one, and in Pong the green one on the right. In `pong-2v2`, everybody sees the whole court, so there is nothing to talk about.
+In `doom-defend` the agent has to hold the middle of a round room. In `doom-health` the floor is poisonous, so it has to find medkits. In `doom-basic` it has to shoot the monster. In `doom-corridor` it should reach the armour at the end, but so far it only gets past the first guards. `doom-deathmatch` is still too hard for it: it should fight monsters, but mostly runs into walls. In Boxing it is the white one, and in Pong the green one on the right. `pong-2v2` is the same game as `pong-2v2-talk`, but nobody says anything.
 
 ## The rules
 

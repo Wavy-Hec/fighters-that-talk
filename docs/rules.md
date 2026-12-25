@@ -102,7 +102,7 @@ Fight six kinds of monsters in an arena.
 - For the lessons, the code looks up in the game where the rival or the ball is. The players are not told while they play.
 - What a word tells is counted over about the last 500 steps of all matches, for both teams together. Which word means what is up to the agents. Nobody gets points for clear words, nor the tiny bonus for unpredictable ones. Without the lessons, the words [stay random](results.md#do-the-words-mean-anything).
 - A word is a white block in a black strip across the top tenth of the teammate's picture. Each word has its own place.
-- Talking only helps when your teammate knows something you don't, so in both talking games the players see different things.
+- Talking only helps when your teammate knows something you don't, so in the 2v2 games the players see different things.
 
 ### 2v2 Pong
 
@@ -112,7 +112,12 @@ Fight six kinds of monsters in an arena.
 - Buttons: up and down. The serve button is always held down, because the game takes a point from a team that waits too long. A step lasts 4 frames, so there are 15 a second.
 - Time: until a team has 21 points.
 - Picture: the scoreboard is blacked out and the left team sees the court mirrored. The second player of each team sees a white bar at the top, so it knows which of the two it is.
-- In `pong-2v2-talk`, one teammate sees only the top half of the court and the other only the bottom half. Both always see their own team's paddles, and the ball when it is next to them. In `pong-2v2`, everybody sees the whole court. In the speaking lessons, the middle is the middle third of the court.
+- One player of each team sees only the top half of the court and the other only the bottom half. Both always see their own team's paddles, and the ball when it is next to them.
+
+The two versions only differ in the talking and the speaking lessons:
+
+- `pong-2v2`: nobody says anything.
+- `pong-2v2-talk`: players say one of seven words, or stay quiet. In the speaking lessons, the middle is the middle third of the court.
 
 ### 2v2 Doom
 
@@ -178,7 +183,7 @@ Once a second you read where your teammate is, and their last ping or the word t
 ## Testing an agent
 
 - `versus.py` plays 8 tries, or 8 matches in a 2v2 game. That is a small sample, so luck plays a part. Add up a few runs before you believe a difference.
-- In a 2v2 game your team plays against random buttons, half of the matches on each side. A team that hears words, pings or directions also plays against itself, with the other side misled: those players hear what the same players in the next match hear. If you have also trained `doom-2v2`, the other 2v2 Doom teams play that silent team as well.
+- In a 2v2 game your team plays against random buttons, half of the matches on each side. A team that hears words, pings or directions also plays against itself, with the other side misled: those players hear what the same players in the next match hear. If you have also trained the version where nobody hears anything (`doom-2v2` or `pong-2v2`), it plays that silent team as well.
 - While a 2v2 team trains, the average score only counts the matches against its older versions. Above 0 means that it beats them.
 - Training also saves all its numbers, for `doom-basic` in `runs/doom-basic/log-from-0/progress.csv`.
 - `record.py` makes a new film every time. Add `--seconds 20` for a longer one. In 2v2 Doom it leaves out the first 2 seconds, when everybody arrives in a bright flash. Without a trained agent it presses random buttons.
@@ -199,5 +204,5 @@ Does a team that can talk also become better than one that cannot? For that, tra
 
 `listen.py` answers two questions.
 
-- **Do they listen?** Agents that can talk often learn to ignore each other. So it watches 4 matches, swaps the word a player hears for one from another moment, and counts how often they would now choose different buttons. If you have also trained `doom-2v2`, it shows that silent team the same pictures. They react a little too, because any change in the picture matters a bit to a trained agent. Only a clearly higher number than theirs means that teammates listen.
+- **Do they listen?** Agents that can talk often learn to ignore each other. So it watches 4 matches, swaps the word a player hears for one from another moment, and counts how often they would now choose different buttons. If you have also trained the version where nobody hears anything, it shows that silent team the same pictures. They react a little too, because any change in the picture matters a bit to a trained agent. Only a clearly higher number than theirs means that teammates listen.
 - **What do the words mean?** It counts where players see a rival, or in Pong the ball, when they say each word. Then it prints this as a small dictionary, without words that are said less than 0.5% of the time. It also prints how much a word tells: 0% is nothing, like random words, and 100% is everything. It also saves `words.png` next to the agent, with one tile for every word. A tile is light where the screen is lighter than usual when a player says that word, and dark where it is darker. The differences are drawn six times stronger than they are. But the same agent picks the words and the buttons. So a word can go together with what a player does without telling the teammate anything.

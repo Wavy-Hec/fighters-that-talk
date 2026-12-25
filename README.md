@@ -31,19 +31,18 @@ Every game has its own player, called an agent. These agents have been trained:
 
 <table align="center">
 <tr valign="top">
-<td align="center" width="50%"><img src="gifs/pokemon.gif" width="347" alt="The agent walks out of its house and into a laboratory"><br><a href="docs/rules.md#pokémon-red"><b>pokemon</b></a><br><sub>trained for 150,000 steps</sub></td>
-<td align="center" width="50%"><img src="gifs/boxing.gif" width="238" alt="Two boxers, seen from above"><br><a href="docs/rules.md#atari"><b>boxing</b></a><br><sub>trained for 600,000 steps</sub></td>
+<td align="center" width="50%"><img src="gifs/doom-defend.gif" width="347" alt="The agent turns around and shoots monsters that come closer"><br><a href="docs/rules.md#doom-defend"><b>doom-defend</b></a><br><sub>trained for 400,000 steps</sub></td>
+<td align="center" width="50%"><img src="gifs/doom-health.gif" width="347" alt="The agent walks from medkit to medkit on a green floor"><br><a href="docs/rules.md#doom-health"><b>doom-health</b></a><br><sub>trained for 300,000 steps</sub></td>
 </tr>
 <tr valign="top">
-<td align="center"><img src="gifs/doom-defend.gif" width="347" alt="The agent turns around and shoots monsters that come closer"><br><a href="docs/rules.md#doom-defend"><b>doom-defend</b></a><br><sub>trained for 400,000 steps</sub></td>
-<td align="center"><img src="gifs/doom-health.gif" width="347" alt="The agent walks from medkit to medkit on a green floor"><br><a href="docs/rules.md#doom-health"><b>doom-health</b></a><br><sub>trained for 300,000 steps</sub></td>
-</tr>
-<tr valign="top">
-<td align="center" colspan="2"><img src="gifs/doom-basic.gif" width="347" alt="The agent steps sideways and shoots a monster"><br><a href="docs/rules.md#doom-basic"><b>doom-basic</b></a><br><sub>trained for 120,000 steps</sub></td>
+<td align="center"><img src="gifs/doom-basic.gif" width="347" alt="The agent steps sideways and shoots a monster"><br><a href="docs/rules.md#doom-basic"><b>doom-basic</b></a><br><sub>trained for 120,000 steps</sub></td>
+<td align="center"><img src="gifs/boxing.gif" width="238" alt="Two boxers, seen from above"><br><a href="docs/rules.md#atari"><b>boxing</b></a><br><sub>trained for 600,000 steps</sub></td>
 </tr>
 </table>
 
-Pokémon runs at 10x speed: the agent leaves home, meets Professor Oak and picks Charmander. In Boxing it is the white one. In `doom-defend` it has to hold the middle of a round room. In `doom-health` the floor is poisonous, so it has to find medkits. In `doom-basic` it has to shoot the monster.
+In `doom-defend` it has to hold the middle of a round room. In `doom-health` the floor is poisonous, so it has to find medkits. In `doom-basic` it has to shoot the monster. In Boxing it is the white one.
+
+It learns [Pokémon Red](docs/rules.md#pokémon-red) too. There is no clip of that here, because the game's pictures belong to Nintendo.
 
 For the rest there is no trained agent to show yet. You see random buttons, and in the last clip random words too:
 
@@ -123,7 +122,7 @@ In every new terminal, go to this folder and run `source .venv/bin/activate` fir
 
 ### Other games and longer training
 
-For another game, use the name under its clip. They all work straight away, except Pokémon Red. That game is not included: save your own copy (the USA/Europe version) as `roms/PokemonRed.gb`. Git ignores everything in `roms/`, so it cannot be uploaded by accident.
+For another game, use the name under its clip. They all work straight away. Pokémon Red is called `pokemon`, and that game is not included: save your own copy (the USA/Europe version) as `roms/PokemonRed.gb`. Git ignores everything in `roms/`, so it cannot be uploaded by accident.
 
 Don't run 2v2 Doom on public Wi-Fi, because it keeps [network ports](docs/rules.md#network-ports) open.
 

@@ -30,25 +30,39 @@ The words have to get their meaning from the agents themselves. After 300,000 st
 
 [This page](docs/results.md) has all the experiments and numbers.
 
-## The other games
+## Watch it learn
 
-Every game has its own player, called an agent. These agents have been trained:
+Every game has its own player, called an agent. This is the one for [Pokémon Red](docs/rules.md#pokémon-red) at four points of its training, at 10x speed. Each clip starts in the bedroom of a new game:
 
 <table align="center">
 <tr valign="top">
-<td align="center" width="50%"><img src="gifs/pokemon.gif" width="347" alt="The agent walks out of its house and into a laboratory"><br><a href="docs/rules.md#pokémon-red"><b>pokemon</b></a><br><sub>trained for 150,000 steps</sub></td>
-<td align="center" width="50%"><img src="gifs/boxing.gif" width="238" alt="Two boxers, seen from above"><br><a href="docs/rules.md#atari"><b>boxing</b></a><br><sub>trained for 600,000 steps</sub></td>
+<td align="center" width="50%"><img src="gifs/pokemon-0.gif" width="347" alt="The agent walks around in its bedroom"><br><b>before training</b><br><sub>15 points per try</sub></td>
+<td align="center" width="50%"><img src="gifs/pokemon-150000.gif" width="347" alt="The agent leaves its house and meets Professor Oak"><br><b>150,000 steps</b><br><sub>30 points per try</sub></td>
 </tr>
 <tr valign="top">
-<td align="center"><img src="gifs/doom-defend.gif" width="347" alt="The agent turns around and shoots monsters that come closer"><br><a href="docs/rules.md#doom-defend"><b>doom-defend</b></a><br><sub>trained for 400,000 steps</sub></td>
-<td align="center"><img src="gifs/doom-health.gif" width="347" alt="The agent walks from medkit to medkit on a green floor"><br><a href="docs/rules.md#doom-health"><b>doom-health</b></a><br><sub>trained for 300,000 steps</sub></td>
-</tr>
-<tr valign="top">
-<td align="center" colspan="2"><img src="gifs/doom-basic.gif" width="347" alt="The agent steps sideways and shoots a monster"><br><a href="docs/rules.md#doom-basic"><b>doom-basic</b></a><br><sub>trained for 120,000 steps</sub></td>
+<td align="center"><img src="gifs/pokemon-300000.gif" width="347" alt="The agent follows Professor Oak to his laboratory"><br><b>300,000 steps</b><br><sub>43 points per try</sub></td>
+<td align="center"><img src="gifs/pokemon.gif" width="347" alt="The agent picks Charmander and fights against a Squirtle"><br><b>600,000 steps</b><br><sub>52 points per try</sub></td>
 </tr>
 </table>
 
-Pokémon runs at 10x speed: the agent leaves home, meets Professor Oak and picks Charmander. In Boxing it is the white one. In `doom-defend` it has to hold the middle of a round room. In `doom-health` the floor is poisonous, so it has to find medkits. In `doom-basic` it has to shoot the monster.
+At first it presses random buttons and never leaves the bedroom. Later it finds the way out, meets Professor Oak and follows him to his laboratory. In the last clip it picks Charmander and fights its rival's Squirtle. The points are the average of 8 tries.
+
+## The other games
+
+These agents have been trained too:
+
+<table align="center">
+<tr valign="top">
+<td align="center" width="50%"><img src="gifs/doom-defend.gif" width="347" alt="The agent turns around and shoots monsters that come closer"><br><a href="docs/rules.md#doom-defend"><b>doom-defend</b></a><br><sub>trained for 400,000 steps</sub></td>
+<td align="center" width="50%"><img src="gifs/doom-health.gif" width="347" alt="The agent walks from medkit to medkit on a green floor"><br><a href="docs/rules.md#doom-health"><b>doom-health</b></a><br><sub>trained for 300,000 steps</sub></td>
+</tr>
+<tr valign="top">
+<td align="center"><img src="gifs/doom-basic.gif" width="347" alt="The agent steps sideways and shoots a monster"><br><a href="docs/rules.md#doom-basic"><b>doom-basic</b></a><br><sub>trained for 120,000 steps</sub></td>
+<td align="center"><img src="gifs/boxing.gif" width="238" alt="Two boxers, seen from above"><br><a href="docs/rules.md#atari"><b>boxing</b></a><br><sub>trained for 600,000 steps</sub></td>
+</tr>
+</table>
+
+In `doom-defend` the agent has to hold the middle of a round room. In `doom-health` the floor is poisonous, so it has to find medkits. In `doom-basic` it has to shoot the monster. In Boxing it is the white one.
 
 These games have no trained agent yet. You see random buttons, and in the last clip random words too:
 
@@ -148,7 +162,7 @@ python versus.py doom-basic
 
 ### Other games and longer training
 
-For another game, use the name under its clip, or one of the other versions of [2v2 Doom](docs/rules.md#2v2-doom). They all work straight away, except Pokémon Red. That game is not included: save your own copy (the USA/Europe version) as `roms/PokemonRed.gb`. Git ignores everything in `roms/`, so it cannot be uploaded by accident.
+For another game, use the name under its clip, or one of the other versions of [2v2 Doom](docs/rules.md#2v2-doom). They all work straight away. Pokémon Red is called `pokemon`, and that game is not included: save your own copy (the USA/Europe version) as `roms/PokemonRed.gb`. Git ignores everything in `roms/`, so it cannot be uploaded by accident.
 
 Don't run 2v2 Doom on public Wi-Fi, because it keeps [network ports](docs/rules.md#network-ports) open.
 

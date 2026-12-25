@@ -76,6 +76,12 @@ Does a team become better if it trains with pings or words? Each team also playe
 - **Words:** worse, with and without a bonus. Probably because these teams have more to learn: with every step they also choose one of eight things to say, and that choice goes into the same training as the buttons. With a bonus of 0.1 it is about the same as without one, but the three teams are very different: one of them won more than it lost. With 0.3 it is much worse.
 - **Told:** in `doom-2v2-told`, the game itself always tells every player which way the nearest rival is. No teammate could tell them that much. It seems to help, but one of the three teams still lost more than it won.
 
+## How sure is this?
+
+The matches with one side muted are a fair test, because a team plays against itself.
+
+Matches between different teams tell much less, because the same training can turn out very differently each time. In a later experiment, six teams were trained in exactly the same way. The best of them won 59% of its matches against the silent teams, and the worst only 6%. Here it is just three teams of each kind. So smaller differences against the silent teams can be luck.
+
 ## 2v2 Pong
 
 In `pong-2v2-talk`, each teammate only sees one half of the court, and the bonus is about where the ball is. One team of each kind was trained for a million steps, and played 24 matches against random buttons:

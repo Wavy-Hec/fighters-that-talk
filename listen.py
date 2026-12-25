@@ -1,4 +1,4 @@
-"""Do teammates listen to each other, and when do they say what?
+"""Do teammates listen to each other, and what do their words mean?
 
     python listen.py doom-2v2-talk
 
@@ -7,7 +7,8 @@ the next choice of buttons. Every trained agent reacts a little to any change in
 doom-2v2, which never hears anything, it is shown the same pictures. Only a clearly higher number than that means that
 teammates listen. In doom-2v2-ping it does the same with pings.
 
-It also saves words.png next to the agent: what is different on the screen when a player says each word.
+To see what a word means, it counts where players see a rival when they say it, or the ball in Pong. It also saves
+words.png next to the agent: what is different on the screen when a player says each word.
 """
 import argparse
 from pathlib import Path
@@ -19,7 +20,7 @@ from PIL import Image
 from stable_baselines3 import PPO
 
 from games import TEAM_GAMES, open_games
-from games.common import draw_word, read_word
+from games.common import SIGHTS, WORDS, draw_word, read_word
 
 SAYS = {"talk": ["quiet", *"1234567"], "ping": ["quiet", "ping"]}  # what a player can say in each kind of game
 
@@ -48,14 +49,15 @@ class Agent:
 
 
 def watch(games, agent, steps):
-    """Let the agent play, and keep everything the players see, and the word each of them says then."""
-    seen, said, pictures = [], [], games.reset()
+    """Let the agent play. Keep all pictures, where the players see a rival or the ball in them, and what they say."""
+    seen, sights, said, pictures = [], [], [], games.reset()
     for _ in range(steps):
         choices = agent.predict(pictures)[0]
         seen.append(pictures)
+        sights.append(games.unwrapped.sights())
         said.append(choices[:, -1])
         pictures, *_ = games.step(choices)
-    return np.concatenate(seen), np.concatenate(said)
+    return np.concatenate(seen), np.concatenate(sights), np.concatenate(said)
 
 
 def swap_words(seen):
@@ -75,6 +77,28 @@ def reaction(agent, before, after):
         return 0.0  # they always say the same thing, so there is nothing to listen to
     change = np.abs(agent.chances(before) - agent.chances(after)).sum(axis=1)
     return change.mean() / 2  # half, because every change counts twice: one choice loses what another one gains
+
+
+def meaning(sights, said, word):
+    """Where players see a rival or the ball when they say this word, the most common place first."""
+    shares = np.bincount(sights[said == word], minlength=len(SIGHTS)) / (said == word).sum()
+    common = [place for place in np.argsort(-shares) if shares[place] >= 0.005]
+    return ", ".join(f"{shares[place]:.0%} {SIGHTS[place]}" for place in common)
+
+
+def doubt(counts):
+    """How hard it is to guess right: 0 if there is only one answer, and 2 if there are four equally common ones."""
+    shares = counts[counts > 0] / counts.sum()
+    return -(shares * np.log2(shares)).sum()
+
+
+def told(sights, said):
+    """How much of the doubt about where the rival or the ball is goes away with the word, from 0 to 1."""
+    counts = np.zeros((WORDS, len(SIGHTS)))
+    np.add.at(counts, (said, sights), 1)
+    before = doubt(counts.sum(axis=0))
+    after = sum(doubt(row) * row.sum() for row in counts if row.any()) / len(said)
+    return 1 - after / before if before else 0
 
 
 def dictionary(seen, said, words):
@@ -109,7 +133,7 @@ def main():
     agent = Agent(file)
     games = open_games(args.game, copies=4)
     try:
-        seen, said = watch(games, agent, args.steps)
+        seen, sights, said = watch(games, agent, args.steps)
     finally:
         games.close()
     before, after = swap_words(seen)
@@ -124,7 +148,11 @@ def main():
 
     shares = np.bincount(said, minlength=len(SAYS[kind])) / len(said)
     labels = [f"{name} ({share:.0%})" for name, share in zip(SAYS[kind], shares)]
-    print("what they say:", ", ".join(labels))
+    thing = "the ball" if args.game.startswith("pong") else "a rival"
+    print(f"what they say, and where they see {thing} then:")
+    for number in np.unique(said):
+        print(f"  {labels[number]}: {meaning(sights, said, number)}")
+    print(f"a {word} tells {told(sights, said):.0%} of that (0% is nothing, and 100% is everything)")
     draw(dictionary(seen, said, len(labels)), labels).save(file.with_name("words.png"))
     print(f"saved {file.with_name('words.png')}: what is different on the screen when they say it")
 

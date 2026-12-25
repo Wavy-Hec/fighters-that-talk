@@ -26,7 +26,9 @@ def run(*command):
     return result.stdout
 
 
-@pytest.mark.parametrize("game", ["pong", "doom-basic", "pong-2v2", "pong-2v2-talk", "doom-2v2", "doom-2v2-ping"])
+@pytest.mark.parametrize("game", [
+    "pong", "doom-basic", "pong-2v2", "pong-2v2-talk", "doom-2v2-talk", "doom-2v2-ping",
+])
 def test_every_script(game, tmp_path):
     run("train.py", game, "--steps", 512, "--copies", 2, "--runs", tmp_path)
     agent = tmp_path / game / "agent.zip"
@@ -124,13 +126,22 @@ def test_progress():
     assert "no score yet" in train.progress(agent, start=100_000, goal=200_000, seconds=60)
 
 
+@pytest.mark.parametrize("game, bonus", [("pong-2v2", False), ("pong-2v2-talk", True)])
+def test_only_teams_that_talk_get_the_bonus(game, bonus, tmp_path, monkeypatch):
+    wrapped = []
+    monkeypatch.setattr(train, "ClearWords", lambda games: wrapped.append(games) or games)
+    monkeypatch.setattr(sys, "argv", f"train.py {game} --steps 1 --copies 1 --runs {tmp_path}".split())
+    train.main()
+    assert bool(wrapped) == bonus
+
+
 def test_saving_older_versions(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(train, "REPORT_EVERY", 1)  # after every 128 steps of each player
     monkeypatch.setattr(train, "SAVE_EVERY", 1)
-    monkeypatch.setattr(sys, "argv", f"train.py pong-2v2 --steps 3584 --copies 4 --runs {tmp_path}".split())
+    monkeypatch.setattr(sys, "argv", f"train.py pong-2v2-talk --steps 3584 --copies 4 --runs {tmp_path}".split())
     train.main()
     # 4 matches have 16 players, but only 14 of them learn, and 14 x 128 is 1792.
-    assert {file.stem for file in (tmp_path / "pong-2v2" / "past").iterdir()} == {"1792", "3584"}
+    assert {file.stem for file in (tmp_path / "pong-2v2-talk" / "past").iterdir()} == {"1792", "3584"}
     reports = [line for line in capsys.readouterr().out.splitlines() if "steps," in line]
     assert [line.split(" steps")[0] for line in reports] == ["1,792 of 3,584", "3,584 of 3,584"]
 

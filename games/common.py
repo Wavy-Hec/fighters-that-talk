@@ -6,6 +6,7 @@ from stable_baselines3.common.vec_env import VecEnv
 
 PICTURE = gym.spaces.Box(0, 255, (84, 84, 1), np.uint8)
 WORDS = 8  # what teammates can say: 7 words, plus 0 for staying quiet
+SIGHTS = ("nowhere", "on the left", "in the middle", "on the right")  # where a player sees a rival, or Pong's ball
 
 
 def shrink(screen):

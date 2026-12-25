@@ -19,6 +19,7 @@ FOUR_PLAYERS = 6  # Pong's built-in 2v2 mode
 # Stay, up and down. These are Atari's numbers for fire, right + fire and left + fire. Fire is the serve button. It is
 # always held, because someone has to serve, and the game takes a point from a team that waits more than 2 seconds.
 BUTTONS = (1, 11, 12)
+COURT = slice(34, 194)  # the rows of the screen between the two walls
 WORD_ROWS = 14  # the scoreboard rows at the top of the picture, reused to show the word
 MIDDLE = 46  # the row halfway down the court
 OWN_TEAM = 73  # the column where a player's own team stands
@@ -59,6 +60,20 @@ class TeamPong(TeamGame):
                 draw_word(view, self.words[m, (player + 2) % 4])  # what the teammate just said
             views.append(view)
         return views
+
+    def sights(self):
+        """Where every player sees the ball, as a number from SIGHTS: in their own half, or next to their own team."""
+        sights = np.zeros((len(self.matches), 4), int)
+        for m, match in enumerate(self.matches):
+            white = (match.getScreenRGB()[COURT] == 236).all(axis=2)  # nothing but the ball
+            rows, columns = np.nonzero(white)
+            for player in range(4 if len(rows) else 0):
+                across = columns.mean() / 160
+                if player in (1, 3):
+                    across = 1 - across  # the left team sees it mirrored
+                if (player < 2) == (rows.mean() < 80) or across >= OWN_TEAM / 84:
+                    sights[m, player] = 1 + int(3 * across)
+        return sights.reshape(-1)
 
     def reset(self):
         for match in self.matches:

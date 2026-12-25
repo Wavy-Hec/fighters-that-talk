@@ -18,6 +18,7 @@ from stable_baselines3.common.logger import configure
 from stable_baselines3.common.vec_env import VecNormalize
 
 from games import ALL_GAMES, TEAM_GAMES, open_games
+from games.clear_words import ClearWords
 from games.past_selves import PastSelves, remember
 
 REPORT_EVERY, SAVE_EVERY = 10_000, 50_000
@@ -56,6 +57,8 @@ def main():
     if file.exists() and not args.resume:
         parser.error(f"{file} already exists. Add --resume to carry on, or rename its folder to start over.")
     games = open_games(args.game, args.copies)
+    if args.game.endswith("-talk"):
+        games = ClearWords(games)
     if args.game in TEAM_GAMES:
         games = PastSelves(games, folder / "past")
 

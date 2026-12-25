@@ -24,7 +24,7 @@ HOW_TO_PLAY = """
 
 You are on the red team. A match lasts one minute, and the next one starts by itself.
 Once a second, the top left corner tells you where your teammate is and what they said or pinged.
-The agents made up the words 1 to 7. In the team that comes with the project, they mean almost nothing yet.
+The agents made up the words 1 to 7. What they mean in the team that comes with the project is in agents/README.md.
 """
 GAMES = {"doom-2v2": "nothing", "doom-2v2-talk": "words", "doom-2v2-ping": "pings"}  # and what you hear in it
 # What to call the directions 1 to 7. 4 is straight ahead, and 0 is no direction.

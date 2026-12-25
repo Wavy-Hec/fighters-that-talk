@@ -247,6 +247,17 @@ class TeamDoom(TeamGame):
                     seen.append((first + away.argmin(), label))
         return seen
 
+    def sights(self):
+        """Where every player sees a rival, as a number from SIGHTS. If they see two, the larger one counts."""
+        sights = np.zeros(self.num_envs, int)
+        for p, state in enumerate(self.states):
+            rivals = [label for other, label in self._in_view(p) if other % 2 != p % 2]
+            if rivals:
+                nearest = max(rivals, key=lambda label: label.width)
+                across = (nearest.x + nearest.width / 2) / state.screen_buffer.shape[1]  # from 0 to 1
+                sights[p] = 1 if across < 3 / 8 else 2 if across <= 5 / 8 else 3
+        return sights
+
     def _heard(self, p):
         """The word for player p."""
         first = p - p % 4

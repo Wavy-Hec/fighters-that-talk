@@ -10,7 +10,7 @@ from stable_baselines3.common.vec_env import VecFrameStack
 
 import listen
 from games.common import WORDS, TeamGame, draw_word, read_word
-from listen import Agent, dictionary, reaction, swap_words, watch
+from listen import Agent, dictionary, meaning, reaction, swap_words, told, watch
 
 
 class FakeAgent:
@@ -28,9 +28,17 @@ class FakeAgent:
 
 
 class FakeGame:
-    """Four players who only ever see their teammate's last word."""
+    """Four players whose picture only shows their teammate's last word. Player 0 never sees a rival, player 1 always
+    sees one on the left, player 2 in the middle and player 3 on the right."""
 
     num_envs = 4
+
+    @property
+    def unwrapped(self):
+        return self
+
+    def sights(self):
+        return np.arange(4)
 
     def show(self, words):
         pictures = np.full((4, 84, 84, 4), 90, np.uint8)
@@ -52,7 +60,7 @@ class FakeGame:
 
 def listening(rule, steps=50):
     agent = FakeAgent(rule)
-    seen, _ = watch(FakeGame(), agent, steps)
+    seen, _, _ = watch(FakeGame(), agent, steps)
     return reaction(agent, *swap_words(seen))
 
 
@@ -75,8 +83,8 @@ def test_watch_pairs_pictures_with_words():
             words = [(read_word(picture) + 1) % WORDS for picture in pictures]  # always one more than it hears
             return np.stack([np.zeros(4, int), words], axis=1), None
 
-    seen, said = watch(FakeGame(), Echo(None), 20)
-    assert len(seen) == len(said) == 4 * 20
+    seen, sights, said = watch(FakeGame(), Echo(None), 20)
+    assert len(seen) == len(said) == 4 * 20 and sights.tolist() == [0, 1, 2, 3] * 20
     assert said.tolist() == [(read_word(picture) + 1) % WORDS for picture in seen]
 
 
@@ -88,6 +96,22 @@ def test_dictionary():
     assert tiles[1, 45, 15] > 128 > tiles[2, 45, 15]
     assert (tiles[1:3, 45, 60] == 128).all(), "nothing special happens there"
     assert (tiles[3:] == 128).all(), "nobody said these words"
+
+
+def test_how_much_words_tell():
+    sights, dice = np.tile([0, 0, 0, 1, 2, 3], 1000), np.random.default_rng(0)
+    clear, random = np.array([5, 1, 2, 7])[sights], dice.integers(WORDS, size=len(sights))
+    assert told(sights, clear) == pytest.approx(1)
+    assert 0 <= told(sights, random) < 0.01
+    assert told(sights, np.full(len(sights), 3)) == pytest.approx(0)
+    assert 0.2 < told(sights, np.where(dice.random(len(sights)) < 0.5, clear, random)) < 0.5
+    assert told(np.zeros(9, int), dice.integers(WORDS, size=9)) == 0, "there was nothing to tell"
+
+
+def test_meaning():
+    sights, said = np.array([0, 0, 1, 1, 1, 3, 2]), np.array([4, 4, 5, 5, 5, 5, 0])
+    assert meaning(sights, said, 4) == "100% nowhere"
+    assert meaning(sights, said, 5) == "75% on the left, 25% on the right"
 
 
 def test_comparison_with_the_silent_team(tmp_path, monkeypatch, capsys):
@@ -104,7 +128,10 @@ def test_comparison_with_the_silent_team(tmp_path, monkeypatch, capsys):
     printed = capsys.readouterr().out.splitlines()
     assert "doom-2v2-talk: a different word" in printed[0] and "100.0%" in printed[0]
     assert "doom-2v2, which never" in printed[1] and 15 < float(printed[1].split()[-1].rstrip("%")) < 35
-    assert printed[2].startswith("what they say: quiet (") and ", 7 (" in printed[2]
+    assert printed[2] == "what they say, and where they see a rival then:"
+    words = [re.fullmatch(r"  (\w+) \((\d+)%\): (\d+% [a-z ]+(, )?){1,4}", line) for line in printed[3:11]]
+    assert [word[1] for word in words] == ["quiet", *"1234567"] and 95 < sum(int(word[2]) for word in words) < 105
+    assert re.fullmatch(r"a word tells [0-3]% of that \(.*\)", printed[11])
 
 
 def test_pings(tmp_path, monkeypatch, capsys):
@@ -118,8 +145,8 @@ def test_pings(tmp_path, monkeypatch, capsys):
     printed = capsys.readouterr().out.splitlines()
     assert "doom-2v2-ping: a different ping" in printed[0] and "100.0%" in printed[0]
     assert printed[1].endswith("python train.py doom-2v2")
-    quiet, ping = re.fullmatch(r"what they say: quiet \((\d+)%\), ping \((\d+)%\)", printed[2]).groups()
-    assert 99 <= int(quiet) + int(ping) <= 101
+    quiet, ping = [re.match(rf"  {name} \((\d+)%\): ", line)[1] for name, line in zip(["quiet", "ping"], printed[3:])]
+    assert 99 <= int(quiet) + int(ping) <= 101 and printed[5].startswith("a ping tells")
     assert Image.open(file.with_name("words.png")).size == (2 * 252, 252)
 
 

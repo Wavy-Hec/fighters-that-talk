@@ -1,4 +1,6 @@
 """2v2 Pong: four players, two teams, and optionally one word at a time between teammates."""
+from types import SimpleNamespace
+
 import numpy as np
 
 from games.common import read_word
@@ -100,3 +102,42 @@ def test_film_shows_the_words():
     rows, columns, _ = np.where(silent.get_images()[0] != talking.get_images()[0])
     assert len(rows), "the word is not on screen"
     assert columns.max() < 16 and rows.min() > 100, "it should be next to player 3's side of the court"
+
+
+def test_where_they_see_the_ball():
+    def with_ball(row, column):
+        screen = np.full((210, 160, 3), (144, 72, 17), np.uint8)
+        screen[24:34] = screen[194:] = 236  # the walls are as white as the ball
+        screen[row : row + 4, column : column + 2] = 236
+        game = TeamPong(matches=1, talk=True)
+        game.matches = [SimpleNamespace(getScreenRGB=lambda: screen)]
+        return game.sights().tolist()
+
+    # Players 0 and 1 see the top half and 2 and 3 the bottom half. The left team, 1 and 3, sees it mirrored.
+    assert with_ball(row=60, column=80) == [2, 2, 0, 0]
+    assert with_ball(row=60, column=50) == [1, 3, 0, 0] and with_ball(row=60, column=56) == [2, 2, 0, 0]
+    assert with_ball(row=150, column=30) == [0, 0, 1, 3]
+    # Next to its own paddles, a team sees the ball in both halves.
+    assert with_ball(row=60, column=10) == [1, 3, 0, 3] and with_ball(row=150, column=150) == [3, 0, 3, 1]
+    assert with_ball(row=30, column=80) == [0, 0, 0, 0], "no ball, only a wall"
+
+
+def test_the_ball_they_are_said_to_see_is_in_their_picture():
+    game, dice, right, wrong = TeamPong(matches=1, talk=True), np.random.default_rng(0), 0, 0
+    game.reset()
+    real = game.matches[0]
+    for _ in range(600):
+        play(game, np.stack([dice.integers(3, size=4), np.zeros(4, int)], axis=1), 1)
+        screen = real.getScreenRGB()
+        without = screen.copy()
+        without[34:194][(screen[34:194] == 236).all(axis=2)] = (144, 72, 17)
+        pictures = []
+        for one in (screen, without):
+            game.matches[0] = SimpleNamespace(getScreenRGB=lambda one=one: one)
+            pictures.append(np.stack(game._pictures(0)).astype(int))
+        visible = abs(pictures[0] - pictures[1]).max(axis=(1, 2, 3)) > 40
+        game.matches[0] = SimpleNamespace(getScreenRGB=lambda: screen)
+        same = visible == (game.sights() > 0)
+        right, wrong = right + same.sum(), wrong + (~same).sum()
+        game.matches[0] = real
+    assert wrong < 0.03 * right  # only when the ball is exactly on a border

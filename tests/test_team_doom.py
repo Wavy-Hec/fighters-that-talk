@@ -218,9 +218,22 @@ class PretendMatches(TeamDoom):
             labels=[],
         ) for _ in range(8)]
 
-    def show(self, viewer, x, y, category="Player", screen_x=80):
+    def show(self, viewer, x, y, category="Player", screen_x=80, width=0):
         self.states[viewer].labels.append(SimpleNamespace(
-            object_category=category, object_position_x=x, object_position_y=y, value=1, x=screen_x, width=0))
+            object_category=category, object_position_x=x, object_position_y=y, value=1, x=screen_x, width=width))
+
+
+def test_where_they_see_a_rival():
+    matches = PretendMatches()
+    matches.show(1, 0, 0, screen_x=58)  # player 1 sees player 0 just left of the middle quarter of a screen of 160,
+    matches.show(2, 1000, 0, screen_x=70, width=20)  # player 2 sees player 1 straight ahead,
+    matches.show(3, 2000, 0, screen_x=102)  # player 3 sees player 2 just right of it,
+    matches.show(4, 6000, 0)  # player 4 only sees their teammate,
+    matches.show(5, 4000, 0, screen_x=10, width=8)  # player 5 sees a small rival on the left
+    matches.show(5, 6000, 0, screen_x=120, width=30)  # and a large one on the right,
+    matches.states[6].screen_buffer = np.zeros((480, 640, 3), np.uint8)  # and player 6 has a person's large screen
+    matches.show(6, 5000, 0, screen_x=300, width=40)
+    assert matches.sights().tolist() == [0, 1, 2, 3, 0, 3, 2, 0]
 
 
 def test_told_team_hears_the_nearest_rival():

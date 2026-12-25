@@ -97,7 +97,8 @@ Fight six kinds of monsters in an arena.
 - One agent plays all four players, and learns by playing against itself.
 - In one of every four matches the rivals are an older version of it, so new tricks don't make it forget the old ones ([`games/past_selves.py`](../games/past_selves.py)). That needs at least 4 copies.
 - The older version is picked at random from the last 10 saves. Until the first save, these rivals press random buttons. Their steps do not count.
-- In the games that end in `-talk`, players say one of seven words with every step, or stay quiet. Only their teammate hears it. Words earn no points, and nobody tells the players what they mean.
+- In the games that end in `-talk`, players say one of seven words with every step, or stay quiet. Only their teammate hears it. Nobody tells the players what a word means.
+- While these teams train, clear words earn a bonus ([`games/clear_words.py`](../games/clear_words.py)). It is about where in their own picture a player sees a rival, or in Pong the ball: on the left, in the middle, on the right or nowhere. With every step, a word that fits what the player sees better than the usual words for it earns up to 0.2 points. One that fits worse costs up to 0.4. What is usual is counted over about the last 500 steps of all matches, for both teams and the older versions together. So it matters what players say, and hardly where they look. No score includes this bonus. Without it, the words [stay random](results.md#do-the-words-mean-anything), and three times as much makes them clearer, but the teams weaker.
 - A word is a white block in a black strip across the top tenth of the teammate's picture. Each word has its own place.
 - Talking only helps when your teammate knows something you don't, so in both talking games the players see different things.
 
@@ -109,7 +110,7 @@ Fight six kinds of monsters in an arena.
 - Buttons: up and down. The serve button is always held down, because the game takes a point from a team that waits too long. A step lasts 4 frames, so there are 15 a second.
 - Time: until a team has 21 points.
 - Picture: the scoreboard is blacked out and the left team sees the court mirrored. The second player of each team sees a white bar at the top, so it knows which of the two it is.
-- In `pong-2v2-talk`, one teammate sees only the top half of the court and the other only the bottom half. Both always see their own team's paddles. In `pong-2v2`, everybody sees the whole court.
+- In `pong-2v2-talk`, one teammate sees only the top half of the court and the other only the bottom half. Both always see their own team's paddles, and the ball when it is next to them. In `pong-2v2`, everybody sees the whole court. For the bonus, the middle is the middle third of the court.
 
 ### 2v2 Doom
 
@@ -125,19 +126,19 @@ Fight six kinds of monsters in an arena.
 The four versions only differ in what players can say and what they hear. What they hear always arrives in the same black strip at the top of the picture. In every version, that strip and the marker below it cover the top seventh of the screen.
 
 - `doom-2v2`: nobody says anything.
-- `doom-2v2-talk`: players say one of seven words, or stay quiet. The agents invent what the words mean.
+- `doom-2v2-talk`: players say one of seven words, or stay quiet. The agents invent what the words mean. For the bonus, the middle is the middle quarter of the screen, and if a player sees two rivals, the larger one counts.
 - `doom-2v2-ping`: players ping, or stay quiet. A ping shows their teammate which way the rival is that they see, or the one closest to the middle of their screen if they see two. If they see no rival, nothing happens. Like a word, the direction is a number from 1 to 7: 4 is straight ahead for the listener, 3 to 1 is further and further to the left, and 5 to 7 further and further to the right.
 - `doom-2v2-told`: nobody says anything, but the game itself always tells every player which way the nearest rival is, even if nobody sees them. No teammate could know this much, so it shows how much there is to win.
 
 <table align="center">
 <tr valign="top">
 <td align="center" width="33%"><img src="../gifs/doom-2v2.gif" width="270" alt="A match seen through the eyes of all four players, without any words"><br><b>doom-2v2</b></td>
-<td align="center" width="33%"><img src="../gifs/doom-2v2-talk.gif" width="270" alt="The same kind of match, with a number in the corner whenever a player says a word"><br><b>doom-2v2-talk</b></td>
+<td align="center" width="33%"><img src="../gifs/doom-2v2-ping.gif" width="270" alt="The same kind of match, with the word ping whenever a player points at a rival"><br><b>doom-2v2-ping</b></td>
 <td align="center" width="33%"><img src="../gifs/doom-2v2-told.gif" width="270" alt="The same kind of match, with a yellow dash that shows where the nearest rival is"><br><b>doom-2v2-told</b></td>
 </tr>
 </table>
 
-`doom-2v2-ping` is on the [front page](../README.md).
+`doom-2v2-talk` is on the [front page](../README.md).
 
 The clips show all four players at once, the red team on the left. The white dash at the top of a view is the marker for the teammate. A yellow dash shows which way the rival is that this player hears about. In both cases the middle is straight ahead. `ping` or a number is what this player says.
 
@@ -197,4 +198,4 @@ Does a team that can talk also become better than one that cannot? For that, tra
 `listen.py` answers two questions.
 
 - **Do they listen?** Agents that can talk often learn to ignore each other. So it watches 4 matches, swaps the word a player hears for one from another moment, and counts how often they would now choose different buttons. If you have also trained `doom-2v2`, it shows that silent team the same pictures. They react a little too, because any change in the picture matters a bit to a trained agent. Only a clearly higher number than theirs means that teammates listen.
-- **When do they say what?** It saves `words.png` next to the agent, with one tile for every word and how often they say it. A tile is light where the screen is lighter than usual when a player says that word, and dark where it is darker. The differences are drawn six times stronger than they are. But the same agent picks the words and the buttons. So a word can go together with what a player does without telling the teammate anything.
+- **What do the words mean?** It counts where players see a rival, or in Pong the ball, when they say each word. Then it prints this as a small dictionary, and how much a word tells: 0% is nothing, like random words, and 100% is everything. It also saves `words.png` next to the agent, with one tile for every word. A tile is light where the screen is lighter than usual when a player says that word, and dark where it is darker. The differences are drawn six times stronger than they are. But the same agent picks the words and the buttons. So a word can go together with what a player does without telling the teammate anything.

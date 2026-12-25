@@ -5,16 +5,18 @@ This program learns to play Doom, Pong, Pokémon Red and other games by trial an
 In some of the games, teammates can also talk. Either they say one of seven words, and have to work out by playing what the words mean. Or they ping a rival, and their teammate sees which way that rival is.
 
 <p align="center">
-<img src="gifs/doom-2v2-ping.gif" width="480" alt="A Doom match, seen through the eyes of all four players"><br>
-<a href="docs/rules.md#2v2-doom"><b>doom-2v2-ping</b></a><br>
+<img src="gifs/doom-2v2-talk.gif" width="480" alt="A Doom match, seen through the eyes of all four players, with the word that each of them says"><br>
+<a href="docs/rules.md#2v2-doom"><b>doom-2v2-talk</b></a><br>
 <sub>trained for 300,000 steps</sub>
 </p>
 
-Each view belongs to one player: the red team is on the left, the blue team on the right. The white dash at the top shows which way their teammate is. `ping` means that this player points at the rival they see, and a yellow dash then shows their teammate which way that rival is. In both cases the middle is straight ahead.
+Each view belongs to one player: the red team is on the left, the blue team on the right. The number is the word this player says to their teammate. Nobody told them what the words mean, but most of the time you can see it: `2` is a rival on the left, `3` is one on the right, and `6` or no number is one in the middle. The other words mean that nobody is there.
+
+The white dash at the top shows which way the teammate is. The middle is straight ahead.
 
 ## Does talking help?
 
-Pings seem to, a little. With invented words there is no clear difference.
+Pings seem to, a little. Words don't clearly help yet, even now that they mean something.
 
 Every team played against itself, with one side muted. Both sides are equally good, so the talking is the only difference. Three teams of each kind were trained, for 300,000 steps each:
 
@@ -22,11 +24,16 @@ Every team played against itself, with one side muted. Both sides are equally go
 |---|:-:|:-:|:-:|
 | Pings all the time | 108 | 7 | 77 |
 | Pings when it likes | 104 | 0 | 88 |
-| Says words | 94 | 5 | 93 |
+| Says words that mean something | 93 | 16 | 83 |
+| Says words that mean nothing | 94 | 5 | 93 |
 
-A ping always means the same thing: there is a rival, that way. But nobody tells the agents that pinging is useful. So they press the button about half of the time, whether they see a rival or not, and many good moments pass. The first row shows the same teams when the test presses it for them with every step.
+**Pings** always mean the same thing: there is a rival, that way. But nobody tells the agents that pinging is useful. So they press the button about half of the time, whether they see a rival or not, and many good moments pass. The first row shows the same teams when the test presses it for them with every step.
 
-The words have to get their meaning from the agents themselves. After 300,000 steps they are still almost random. And teams that learn to say words play worse than teams that never talk: they lost 145 of 216 matches against them.
+**Words** have to get their meaning from the agents themselves. On their own, they never got that far. So while they train, they now earn a small [bonus](docs/rules.md#the-2v2-games) if their words make clear where they see a rival. Which word means what is still up to them, and every team ends up with other words.
+
+That worked: now their words mean something. But whether it helps them is still too close to tell. And teams that say words lose most of their matches against teams that never talk: 145 of 216 without the bonus, and 133 with it. Probably they have too much to learn at once.
+
+The team in the clip at the top got three times as much bonus. That makes its words easier to follow, but such teams fight even worse: they lost 189 of 216.
 
 [This page](docs/results.md) has all the experiments and numbers.
 
@@ -134,7 +141,7 @@ python play.py doom-2v2-ping
 
 Walk and turn with the arrow keys, or walk and step sideways with `W` `A` `S` `D`. Shoot with the space bar or `Ctrl`. Hold `1` to ping the rival you see. In the top left corner you read where your teammate is, and which way the rivals are that they ping. Close the window to stop.
 
-In `doom-2v2-talk` you hold `1` to `7` to say a word instead. The agents made the words up, and in the included team they mean almost nothing yet.
+In `doom-2v2-talk` you hold `1` to `7` to say a word instead. The agents made the words up. [Here](agents/README.md#what-the-words-mean) is what they mean in the included team.
 
 If you train a team of your own with `python train.py doom-2v2-ping`, you play with that one from its first save on. To go back to the included team, rename the folder `runs/doom-2v2-ping`.
 
@@ -193,6 +200,7 @@ games/
   team_doom.py    2v2 Doom
   arena.py        the Doom arena
   past_selves.py  older rivals
+  clear_words.py  a bonus for clear words
 
 docs/rules.md     every rule
 docs/results.md   every experiment

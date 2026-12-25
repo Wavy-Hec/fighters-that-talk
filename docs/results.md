@@ -4,6 +4,34 @@ Can teammates help each other by talking, in [2v2 Doom](rules.md#2v2-doom)? [Bac
 
 All teams train for 300,000 steps, which takes about 17 minutes each on a 4-core machine. That is short: with more training, everything here could change. Three teams of each kind were trained from nothing. Each of them plays red in half of its matches and blue in the other half.
 
+## Do the words mean anything?
+
+Not by themselves. In the first experiment, nobody earned anything for speaking clearly, and the words stayed random. Knowing the word told almost nothing about where the speaker saw a rival: on the left, in the middle, on the right or nowhere.
+
+So these teams now earn a [bonus](rules.md#the-2v2-games) for clear words while they train. How large it has to be took a few tries:
+
+| Bonus | A word tells |
+|---|:-:|
+| none | 1%, 0% and 0% |
+| 0.1 | 45%, 28% and 36% |
+| 0.3 | 61%, 61% and 56% |
+
+100% would mean that you always know it from the word alone. The numbers are for the three teams of each kind. A bonus of 0.01 did nothing.
+
+This is what players see when they say each word. Each tile shows what is lighter or darker than usual on the screen then, drawn six times stronger than it is. Without a bonus:
+
+<p align="center">
+<img src="words-random.png" width="560" alt="Eight grey tiles, one for staying quiet and one for each word, with only faint light and dark patches">
+</p>
+
+With a bonus of 0.3. The white patches are rivals:
+
+<p align="center">
+<img src="words-clear.png" width="560" alt="Eight tiles. Quiet and 6 have a white patch in the middle, 2 on the left and 3 on the right. The other four are grey">
+</p>
+
+This is the team on the [front page](../README.md). [`listen.py`](rules.md#testing-the-words) draws such a picture for any team, and prints a small dictionary.
+
 ## The same team, with and without talking
 
 Each team played 64 matches against itself, with one side muted. Both sides are equally good, so the talking is the only difference:
@@ -12,19 +40,25 @@ Each team played 64 matches against itself, with one side muted. Both sides are 
 |---|:-:|:-:|
 | Pings when it likes | 104, 0, 88 | 38, 34, 32 |
 | Pings all the time | 108, 7, 77 | 38, 41, 29 |
-| Says words | 94, 5, 93 | 27, 36, 31 |
+| Says words, no bonus | 94, 5, 93 | 27, 36, 31 |
+| Says words, bonus 0.1 | 93, 16, 83 | 29, 27, 37 |
+| Says words, bonus 0.3 | 99, 18, 75 | 33, 34, 32 |
 
-So pings seem to help a little, at least when a team never misses one. For "pings all the time", the test presses the button for the same teams with every step. If that made no difference, a result as uneven as 108 to 77 would come up about 1 time in 37. The other two rows are too close to tell.
+- **Pings** seem to help a little, at least when a team never misses one. For "pings all the time", the test presses the button for the same teams with every step. If that made no difference, a result as uneven as 108 to 77 would come up about 1 time in 37.
+- **Words** that mean something may help a little too, but that is not certain. With a bonus of 0.1 it is too close to tell. With 0.3, a result this uneven would come up by luck about 1 time in 12. With random words there was no difference: 94 won, 93 lost.
 
-**Do they listen?** To pings, yes. To words, hardly. The test swaps what players hear for something from another moment, and counts how often they would then choose different buttons. For the three teams that ping, that is 10.9%, 9.1% and 10.6%. The silent teams never hear anything, but any change in a picture matters a bit, so they react to the same pictures 3.7%, 2.9% and 2.9% of the time. For the teams that say words it is 4.7%, 3.9% and 4.9%, against 3.7%, 2.7% and 2.8%.
+**Do they listen?** To pings, yes. To words, only a little. The test swaps what players hear for something from another moment, and counts how often they would then choose different buttons:
+
+| | They choose differently | The silent teams, for comparison |
+|---|:-:|:-:|
+| Pings | 10.9%, 9.1% and 10.6% | 3.7%, 2.9% and 2.9% |
+| Words, no bonus | 4.7%, 3.9% and 4.9% | 3.6%, 2.7% and 2.8% |
+| Words, bonus 0.1 | 7.9%, 3.4% and 5.1% | 3.0%, 2.8% and 2.8% |
+| Words, bonus 0.3 | 5.2%, 4.9% and 4.6% | 3.1%, 3.0% and 2.8% |
+
+The silent teams never hear anything, but any change in a picture matters a bit to a trained agent.
 
 **When do they ping?** 53%, 45% and 52% of the time, whether they see a rival or not.
-
-**Do the words mean anything?** Hardly. Take 4,000 moments per team, and look at which word a player says and where they see a rival: on the left, in the middle, on the right or nowhere. Knowing the word tells you less than 1% of what there is to know about that. [`listen.py`](rules.md#testing-the-words) draws it as a picture, here for the team that comes with the project. Each tile shows what is lighter or darker than usual on the screen when a player says that word. The differences are drawn six times stronger than they are, so even the clearest patches are faint in the game:
-
-<p align="center">
-<img src="words.png" width="560" alt="Eight grey tiles, one for staying quiet and one for each word, with a few light and dark patches">
-</p>
 
 ## Against teams that never talk
 
@@ -34,10 +68,12 @@ Does a team become better if it trains with pings or words? Each team also playe
 |---|:-:|:-:|
 | Is told where rivals are | 126, 2, 88 | 54, 29, 43 |
 | Pings rivals | 112, 2, 102 | 40, 39, 33 |
-| Says words | 69, 2, 145 | 22, 26, 21 |
+| Says words, no bonus | 69, 2, 145 | 22, 26, 21 |
+| Says words, bonus 0.1 | 78, 5, 133 | 17, 22, 39 |
+| Says words, bonus 0.3 | 25, 2, 189 | 16, 8, 1 |
 
 - **Pings:** no clear difference.
-- **Words:** clearly worse, all three teams. Probably because they have more to learn: with every step they also choose one of eight things to say, and that choice goes into the same training as the buttons.
+- **Words:** worse, with and without a bonus. Probably because these teams have more to learn: with every step they also choose one of eight things to say, and that choice goes into the same training as the buttons. With a bonus of 0.1 it is about the same as without one, but the three teams are very different: one of them won more than it lost. With 0.3 it is much worse.
 - **Told:** in `doom-2v2-told`, the game itself always tells every player which way the nearest rival is. No teammate could tell them that much. It seems to help, but one of the three teams still lost more than it won.
 
 ## A bug that spoiled the first results

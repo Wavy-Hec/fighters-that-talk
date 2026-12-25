@@ -56,41 +56,36 @@ At first it presses random buttons and never leaves the bedroom. Later it finds 
 
 ## The other games
 
-These agents have been trained too:
+These agents have been trained too, for this many steps:
 
 <table align="center">
 <tr valign="top">
-<td align="center" width="50%"><img src="gifs/doom-defend.gif" width="347" alt="The agent turns around and shoots monsters that come closer"><br><a href="docs/rules.md#doom-defend"><b>doom-defend</b></a><br><sub>trained for 400,000 steps</sub></td>
-<td align="center" width="50%"><img src="gifs/doom-health.gif" width="347" alt="The agent walks from medkit to medkit on a green floor"><br><a href="docs/rules.md#doom-health"><b>doom-health</b></a><br><sub>trained for 300,000 steps</sub></td>
+<td align="center" width="50%"><img src="gifs/doom-defend.gif" width="347" alt="The agent turns around and shoots monsters that come closer"><br><a href="docs/rules.md#doom-defend"><b>doom-defend</b></a><br><sub>400,000 steps</sub></td>
+<td align="center" width="50%"><img src="gifs/doom-health.gif" width="347" alt="The agent walks from medkit to medkit on a green floor"><br><a href="docs/rules.md#doom-health"><b>doom-health</b></a><br><sub>300,000 steps</sub></td>
 </tr>
 <tr valign="top">
-<td align="center"><img src="gifs/doom-basic.gif" width="347" alt="The agent steps sideways and shoots a monster"><br><a href="docs/rules.md#doom-basic"><b>doom-basic</b></a><br><sub>trained for 120,000 steps</sub></td>
-<td align="center"><img src="gifs/boxing.gif" width="238" alt="Two boxers, seen from above"><br><a href="docs/rules.md#atari"><b>boxing</b></a><br><sub>trained for 600,000 steps</sub></td>
+<td align="center"><img src="gifs/doom-basic.gif" width="347" alt="The agent steps sideways and shoots a monster"><br><a href="docs/rules.md#doom-basic"><b>doom-basic</b></a><br><sub>120,000 steps</sub></td>
+<td align="center"><img src="gifs/boxing.gif" width="238" alt="Two boxers, seen from above"><br><a href="docs/rules.md#atari"><b>boxing</b></a><br><sub>600,000 steps</sub></td>
 </tr>
 <tr valign="top">
-<td align="center"><img src="gifs/pong.gif" width="238" alt="Pong"><br><a href="docs/rules.md#atari"><b>pong</b></a><br><sub>trained for 1,000,000 steps</sub></td>
-<td align="center"><img src="gifs/space-invaders.gif" width="238" alt="Space Invaders"><br><a href="docs/rules.md#atari"><b>space-invaders</b></a><br><sub>trained for 1,000,000 steps</sub></td>
+<td align="center"><img src="gifs/pong.gif" width="238" alt="Pong"><br><a href="docs/rules.md#atari"><b>pong</b></a><br><sub>1,000,000 steps</sub></td>
+<td align="center"><img src="gifs/space-invaders.gif" width="238" alt="Space Invaders"><br><a href="docs/rules.md#atari"><b>space-invaders</b></a><br><sub>1,000,000 steps</sub></td>
 </tr>
 <tr valign="top">
-<td align="center"><img src="gifs/breakout.gif" width="238" alt="Breakout"><br><a href="docs/rules.md#atari"><b>breakout</b></a><br><sub>trained for 1,000,000 steps</sub></td>
-<td align="center"><img src="gifs/ms-pacman.gif" width="238" alt="Ms. Pac-Man"><br><a href="docs/rules.md#atari"><b>ms-pacman</b></a><br><sub>trained for 1,000,000 steps</sub></td>
+<td align="center"><img src="gifs/breakout.gif" width="238" alt="Breakout"><br><a href="docs/rules.md#atari"><b>breakout</b></a><br><sub>1,000,000 steps</sub></td>
+<td align="center"><img src="gifs/ms-pacman.gif" width="238" alt="Ms. Pac-Man"><br><a href="docs/rules.md#atari"><b>ms-pacman</b></a><br><sub>1,000,000 steps</sub></td>
 </tr>
 <tr valign="top">
-<td align="center"><img src="gifs/doom-corridor.gif" width="347" alt="The agent runs towards armed guards in a corridor"><br><a href="docs/rules.md#doom-corridor"><b>doom-corridor</b></a><br><sub>trained for 1,000,000 steps</sub></td>
-<td align="center"><img src="gifs/pong-2v2.gif" width="238" alt="Pong with two paddles on each side"><br><a href="docs/rules.md#2v2-pong"><b>pong-2v2</b></a><br><sub>trained for 1,000,000 steps</sub></td>
+<td align="center"><img src="gifs/doom-corridor.gif" width="347" alt="The agent runs towards armed guards in a corridor"><br><a href="docs/rules.md#doom-corridor"><b>doom-corridor</b></a><br><sub>1,000,000 steps</sub></td>
+<td align="center"><img src="gifs/doom-deathmatch.gif" width="347" alt="The agent runs through an arena with high walls"><br><a href="docs/rules.md#doom-deathmatch"><b>doom-deathmatch</b></a><br><sub>1,000,000 steps</sub></td>
+</tr>
+<tr valign="top">
+<td align="center"><img src="gifs/pong-2v2.gif" width="238" alt="Pong with two paddles on each side"><br><a href="docs/rules.md#2v2-pong"><b>pong-2v2</b></a><br><sub>1,000,000 steps</sub></td>
+<td align="center"><img src="gifs/pong-2v2-talk.gif" width="238" alt="Pong with two paddles on each side, and a number next to each player"><br><a href="docs/rules.md#2v2-pong"><b>pong-2v2-talk</b></a><br><sub>1,000,000 steps</sub></td>
 </tr>
 </table>
 
-In `doom-defend` the agent has to hold the middle of a round room. In `doom-health` the floor is poisonous, so it has to find medkits. In `doom-basic` it has to shoot the monster. In `doom-corridor` it should reach the armour at the end, but so far it only gets past the first guards. In Boxing it is the white one, and in Pong the green one on the right.
-
-These games have no trained agent yet. You see random buttons, and in the last clip random words too:
-
-<table align="center">
-<tr valign="top">
-<td align="center" width="33%"><img src="gifs/doom-deathmatch.gif" width="220" alt="An arena with high walls"><br><a href="docs/rules.md#doom-deathmatch"><b>doom-deathmatch</b></a><br><sub>random buttons</sub></td>
-<td align="center" width="33%"><img src="gifs/pong-2v2-talk.gif" width="160" alt="Pong with two paddles on each side, and a number next to each player"><br><a href="docs/rules.md#2v2-pong"><b>pong-2v2-talk</b></a><br><sub>random buttons</sub></td>
-</tr>
-</table>
+In `doom-defend` the agent has to hold the middle of a round room. In `doom-health` the floor is poisonous, so it has to find medkits. In `doom-basic` it has to shoot the monster. In `doom-corridor` it should reach the armour at the end, but so far it only gets past the first guards. `doom-deathmatch` is still too hard for it: it should fight monsters, but mostly runs into walls. In Boxing it is the white one, and in Pong the green one on the right. The numbers in `pong-2v2-talk` are the players' words, but those don't mean anything yet.
 
 ## The rules
 

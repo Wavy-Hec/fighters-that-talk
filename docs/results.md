@@ -1,8 +1,8 @@
 # The experiments
 
-Can teammates help each other by talking, in [2v2 Doom](rules.md#2v2-doom)? [Back to the front page](../README.md).
+Can teammates help each other by talking? Everything here is about [2v2 Doom](rules.md#2v2-doom), except the part about [2v2 Pong](#2v2-pong). [Back to the front page](../README.md).
 
-All teams train for 300,000 steps, which takes about 17 minutes each on a 4-core machine. That is short: with more training, everything here could change. Three teams of each kind were trained from nothing. Each of them plays red in half of its matches and blue in the other half.
+All 2v2 Doom teams train for 300,000 steps, which takes about 17 minutes each on a 4-core machine. That is short: with more training, everything here could change. Three teams of each kind were trained from nothing. Each of them plays red in half of its matches and blue in the other half.
 
 ## Do the words mean anything?
 
@@ -75,6 +75,19 @@ Does a team become better if it trains with pings or words? Each team also playe
 - **Pings:** no clear difference.
 - **Words:** worse, with and without a bonus. Probably because these teams have more to learn: with every step they also choose one of eight things to say, and that choice goes into the same training as the buttons. With a bonus of 0.1 it is about the same as without one, but the three teams are very different: one of them won more than it lost. With 0.3 it is much worse.
 - **Told:** in `doom-2v2-told`, the game itself always tells every player which way the nearest rival is. No teammate could tell them that much. It seems to help, but one of the three teams still lost more than it won.
+
+## 2v2 Pong
+
+In `pong-2v2-talk`, each teammate only sees one half of the court, and the bonus is about where the ball is. One team of each kind was trained for a million steps, and played 24 matches against random buttons:
+
+| Team | A word tells | Won, drawn, lost |
+|---|:-:|:-:|
+| Says words, bonus 0.1 | 1% | 15, 0, 9 |
+| Says words, bonus 0.3 | 62% | 7, 0, 17 |
+
+With the usual bonus, the team plays a little better than random buttons, but its words mean nothing. With three times as much, its words are clear, but it plays worse than random buttons. It is only one training each, so luck plays a part.
+
+In `pong-2v2`, everybody sees the whole court and nobody talks. That team won all 16 of its matches.
 
 ## A bug that spoiled the first results
 

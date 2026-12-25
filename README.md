@@ -1,39 +1,46 @@
 # Fighters That Talk
 
-This program learns to play Doom, Pong, Pokémon Red and other games by trial and error. All it gets is a small grey picture of the screen, and all it can do is press buttons.
+This program learns to play Doom, Pong, Pokémon Red and other games by trial and error. While it plays, all it gets is a small grey picture of the screen, and all it can do is press buttons.
 
-In some of the games, teammates can also talk. Either they say one of seven words, and have to work out by playing what the words mean. Or they ping a rival, and their teammate sees which way that rival is.
+In some of the games, teammates can also talk. Either they say one of seven words, and settle during training which word stands for what they see. Or they ping a rival, and their teammate sees which way that rival is.
 
 <p align="center">
 <img src="gifs/doom-2v2-talk.gif" width="480" alt="A Doom match, seen through the eyes of all four players, with the word that each of them says"><br>
 <a href="docs/rules.md#2v2-doom"><b>doom-2v2-talk</b></a><br>
-<sub>trained for 300,000 steps</sub>
+<sub>trained for 1,000,000 steps</sub>
 </p>
 
-Each view belongs to one player: the red team is on the left, the blue team on the right. The number is the word this player says to their teammate. Nobody told them what the words mean, but most of the time you can see it: `2` is a rival on the left, `3` is one on the right, and `6` or no number is one in the middle. The other words mean that nobody is there.
+Each view belongs to one player: the red team is on the left, the blue team on the right. Both are the same trained team. The number is the word this player says to their teammate. Nobody told them what the words mean, but most of the time you can see it: they stay quiet until a rival comes into view. `7` then means that the rival is in front or on the left, and `5` that the rival is on the right.
 
-The white dash at the top shows which way the teammate is. The middle is straight ahead.
+The white dash at the top shows which way the teammate is. The middle is straight ahead. A step is one choice of what to press, and in Doom there are about 9 a second.
 
 ## Does talking help?
 
-Pings seem to, a little. Words don't clearly help yet, even now that they mean something.
+In 2v2 Pong, teammates rely on each other's words. In 2v2 Doom, they can make use of pings, but not of words yet. And there, no team that talks is clearly better than the teams that never do.
 
-Every team played against itself, with one side muted. Both sides are equally good, so the talking is the only difference. Three teams of each kind were trained, for 300,000 steps each:
+<p align="center">
+<img src="gifs/pong-2v2-talk.gif" width="300" alt="Pong with two paddles on each side, and a number next to each player"><br>
+<a href="docs/rules.md#2v2-pong"><b>pong-2v2-talk</b></a><br>
+<sub>trained for 1,000,000 steps</sub>
+</p>
 
-| Against itself, but muted | Won | Drawn | Lost |
+In this game, one teammate only sees the top half of the court and the other only the bottom half, so each can tell the other where the ball is. The upper number comes from the player who sees the top half. In this team, `7` and `5` mean "not in my half", `3` "on the rivals' side" and `1` "in the middle". They stay quiet when the ball is close to their own side.
+
+But do they use what they hear? To find out, every team played against itself, with one side misled: those players heard what was meant for players in another match. Both sides are equally good and hear equally much, but only one of them hears the truth. This is how often that side won:
+
+| The side with the truth | Won | Drawn | Lost |
 |---|:-:|:-:|:-:|
-| Pings all the time | 108 | 7 | 77 |
-| Pings when it likes | 104 | 0 | 88 |
-| Says words that mean something | 93 | 16 | 83 |
-| Says words that mean nothing | 94 | 5 | 93 |
+| 2v2 Pong, words | 60 | 0 | 4 |
+| 2v2 Doom, words | 167 | 8 | 209 |
+| The same, a million steps | 102 | 4 | 86 |
+| 2v2 Doom, pings | 107 | 1 | 84 |
+| 2v2 Doom, pings all the time | 123 | 1 | 68 |
 
-**Pings** always mean the same thing: there is a rival, that way. But nobody tells the agents that pinging is useful. So they press the button about half of the time, whether they see a rival or not, and many good moments pass. The first row shows the same teams when the test presses it for them with every step.
+**Words** have to get their meaning from the agents themselves. On their own, they never got that far, and their words stayed random. So now they get [speaking lessons](docs/rules.md#the-2v2-games) while they train. In a lesson, the code looks up where each player sees a rival, or the ball, and makes the words that tell this best more likely. Which word means what is still up to them, and every team ends up with other words.
 
-**Words** have to get their meaning from the agents themselves. On their own, they never got that far. So while they train, they now earn a small [bonus](docs/rules.md#the-2v2-games) if their words make clear where they see a rival. Which word means what is still up to them, and every team ends up with other words.
+In Doom, such a word probably says too little: "there is a rival in front of me" does not help a teammate who can't see which way you are looking. And learning to talk seems to have a price there. After a million steps of training on both sides, three such teams lost 130 of 216 matches against teams that never talk.
 
-That worked: now their words mean something. But whether it helps them is still too close to tell. And teams that say words lose most of their matches against teams that never talk: 145 of 216 without the bonus, and 133 with it. Probably they have too much to learn at once.
-
-The team in the clip at the top got three times as much bonus. That makes its words easier to follow, but such teams fight even worse: they lost 189 of 216.
+**Pings** say more: your teammate sees which way the rival is from where *they* stand. But nobody tells the agents that pinging is useful. So they press the button about half of the time, whether they see a rival or not, and the difference in the table can still be luck. In the last row, the test presses it for them with every step, and there the difference is clear.
 
 [This page](docs/results.md) has all the experiments and numbers.
 
@@ -52,7 +59,7 @@ Every game has its own player, called an agent. This is the one for [Pokémon Re
 </tr>
 </table>
 
-At first it presses random buttons and never leaves the bedroom. Later it finds the way out, meets Professor Oak and follows him to his laboratory. In the last clip it picks Charmander and wins its first fight, against its rival's Squirtle. That clip is a bit longer than the others, so you can see how the fight ends. The points are the average of 8 tries.
+At first it presses random buttons, and in this clip it never leaves the bedroom. Later it finds the way out, meets Professor Oak and follows him to his laboratory. In the last clip it picks Charmander and wins its first fight, against its rival's Squirtle. That clip is a bit longer than the others, so you can see how the fight ends. The points are the average of 8 tries.
 
 ## The other games
 
@@ -80,12 +87,11 @@ These agents have been trained too, for this many steps:
 <td align="center"><img src="gifs/doom-deathmatch.gif" width="347" alt="The agent runs through an arena with high walls"><br><a href="docs/rules.md#doom-deathmatch"><b>doom-deathmatch</b></a><br><sub>1,000,000 steps</sub></td>
 </tr>
 <tr valign="top">
-<td align="center"><img src="gifs/pong-2v2.gif" width="238" alt="Pong with two paddles on each side"><br><a href="docs/rules.md#2v2-pong"><b>pong-2v2</b></a><br><sub>1,000,000 steps</sub></td>
-<td align="center"><img src="gifs/pong-2v2-talk.gif" width="238" alt="Pong with two paddles on each side, and a number next to each player"><br><a href="docs/rules.md#2v2-pong"><b>pong-2v2-talk</b></a><br><sub>1,000,000 steps</sub></td>
+<td align="center" colspan="2"><img src="gifs/pong-2v2.gif" width="238" alt="Pong with two paddles on each side"><br><a href="docs/rules.md#2v2-pong"><b>pong-2v2</b></a><br><sub>1,000,000 steps</sub></td>
 </tr>
 </table>
 
-In `doom-defend` the agent has to hold the middle of a round room. In `doom-health` the floor is poisonous, so it has to find medkits. In `doom-basic` it has to shoot the monster. In `doom-corridor` it should reach the armour at the end, but so far it only gets past the first guards. `doom-deathmatch` is still too hard for it: it should fight monsters, but mostly runs into walls. In Boxing it is the white one, and in Pong the green one on the right. The numbers in `pong-2v2-talk` are the players' words, but those don't mean anything yet.
+In `doom-defend` the agent has to hold the middle of a round room. In `doom-health` the floor is poisonous, so it has to find medkits. In `doom-basic` it has to shoot the monster. In `doom-corridor` it should reach the armour at the end, but so far it only gets past the first guards. `doom-deathmatch` is still too hard for it: it should fight monsters, but mostly runs into walls. In Boxing it is the white one, and in Pong the green one on the right. In `pong-2v2`, everybody sees the whole court, so there is nothing to talk about.
 
 ## The rules
 
@@ -99,7 +105,7 @@ Some you might not expect: in Doom the agent never sees its own health. And ever
 2. A small neural network looks at them and picks a button.
 3. The agent plays 8 copies of the game at once. After every 128 steps in each copy, whatever earned more points than expected becomes a bit more likely.
 
-This method is called PPO. The code for it comes from [Stable-Baselines3](https://github.com/DLR-RM/stable-baselines3). In the 2v2 games one agent plays all four players, and learns by playing against itself and against older versions of itself.
+This method is called PPO. The code for it comes from [Stable-Baselines3](https://github.com/DLR-RM/stable-baselines3). In the 2v2 games one agent plays all four players, and learns by playing against itself and against older versions of itself. Words are the exception: points do not teach them, [speaking lessons](docs/rules.md#the-2v2-games) do.
 
 Doom runs on [ViZDoom](https://vizdoom.farama.org), Atari on [ALE](https://github.com/Farama-Foundation/Arcade-Learning-Environment) and Pokémon on [PyBoy](https://github.com/Baekalfen/PyBoy).
 
@@ -126,7 +132,7 @@ In every new terminal, go to this folder and run `source .venv/bin/activate` fir
 
 ## Play it yourself
 
-Join a match of 2v2 Doom: you and a trained teammate against two trained rivals. Three trained teams come with the project, so this works straight away. Just not [on public Wi-Fi](docs/rules.md#network-ports).
+Join a match of 2v2 Doom: you and a trained teammate against two trained rivals. Three trained teams come with the project, so this works straight away. But don't play [on public Wi-Fi](docs/rules.md#network-ports), because others there could reach the game.
 
 ```bash
 python play.py doom-2v2-ping
@@ -181,30 +187,30 @@ Agents are saved in `runs/` every 50,000 steps, so you can stop with Ctrl+C and 
 ## The files
 
 ```
-train.py          teach an agent
-record.py         film it
-versus.py         score it
-listen.py         test the words
-play.py           play it yourself
+train.py               teach an agent
+record.py              film it
+versus.py              score it
+listen.py              test the words
+play.py                play it yourself
 
 games/
-  __init__.py     the list of games
-  common.py       what agents see
-  atari.py        five Atari games
-  doom.py         five Doom levels
-  pokemon.py      Pokémon Red
-  team_pong.py    2v2 Pong
-  team_doom.py    2v2 Doom
-  arena.py        the Doom arena
-  past_selves.py  older rivals
-  clear_words.py  a bonus for clear words
+  __init__.py          the list of games
+  common.py            what agents see
+  atari.py             five Atari games
+  doom.py              five Doom levels
+  pokemon.py           Pokémon Red
+  team_pong.py         2v2 Pong
+  team_doom.py         2v2 Doom
+  arena.py             the Doom arena
+  past_selves.py       older rivals
+  speaking_lessons.py  for teams that talk
 
-docs/rules.md     every rule
-docs/results.md   every experiment
-agents/           teams to play with
-roms/             your own games
-tests/            the checks
-research/         the review
+docs/rules.md          every rule
+docs/results.md        every experiment
+agents/                teams to play with
+roms/                  your own games
+tests/                 the checks
+research/              the review
 ```
 
 Every script lists its options with `--help`.

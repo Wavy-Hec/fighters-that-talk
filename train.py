@@ -18,8 +18,8 @@ from stable_baselines3.common.logger import configure
 from stable_baselines3.common.vec_env import VecNormalize
 
 from games import ALL_GAMES, TEAM_GAMES, open_games
-from games.clear_words import ClearWords
 from games.past_selves import PastSelves, remember
+from games.speaking_lessons import SpeakingLessons
 
 REPORT_EVERY, SAVE_EVERY = 10_000, 50_000
 
@@ -57,8 +57,6 @@ def main():
     if file.exists() and not args.resume:
         parser.error(f"{file} already exists. Add --resume to carry on, or rename its folder to start over.")
     games = open_games(args.game, args.copies)
-    if args.game.endswith("-talk"):
-        games = ClearWords(games)
     if args.game in TEAM_GAMES:
         games = PastSelves(games, folder / "past")
 
@@ -87,13 +85,14 @@ def main():
     agent.set_logger(configure(str(folder / f"log-from-{agent.num_timesteps}"), ["csv"]))
 
     print(f"Training {args.game}. You get a line every {REPORT_EVERY:,} steps.", flush=True)
+    lessons = SpeakingLessons() if args.game.endswith("-talk") else None
     start, began = agent.num_timesteps, time.time()
     goal = start + args.steps
     try:
         while agent.num_timesteps < goal:
             next_save = min(agent.num_timesteps + SAVE_EVERY, goal)
             while agent.num_timesteps < next_save:
-                agent.learn(min(REPORT_EVERY, next_save - agent.num_timesteps), reset_num_timesteps=False)
+                agent.learn(min(REPORT_EVERY, next_save - agent.num_timesteps), lessons, reset_num_timesteps=False)
                 print(progress(agent, start, goal, time.time() - began), flush=True)
             save(agent, games, folder)
             if args.game in TEAM_GAMES:

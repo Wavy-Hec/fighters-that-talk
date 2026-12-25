@@ -1,21 +1,20 @@
 # Trained teams
 
-`play.py` uses these 2v2 Doom teams until you have trained your own. Each was trained for 300,000 steps. To film or test them, add `--runs agents`, for example `python versus.py doom-2v2-ping --runs agents`.
+`play.py` uses these 2v2 Doom teams until you have trained your own. `doom-2v2-talk` was trained for 1,000,000 steps and the other two for 300,000, so its matches against `doom-2v2` are not a fair comparison. To film or test them, add `--runs agents`, for example `python versus.py doom-2v2-ping --runs agents`.
 
 ## What the words mean
 
-The players in `doom-2v2-talk` came up with these words themselves. This is where they see a rival when they say them, counted over 43,000 moments:
+The players in `doom-2v2-talk` came up with these words themselves. They use only two of the seven, and are quiet most of the time. This is where they see a rival when they say them, counted over 43,000 moments:
 
 | Word | Where they see a rival |
 |---|---|
-| `2` | on the left (78%) |
-| `6` | in the middle (67%), sometimes on the left (22%) |
-| quiet | in the middle (63%), sometimes on the left (16%) |
-| `3` | on the right (61%), sometimes nowhere (32%) |
-| `4` | nowhere (90%) |
-| `1` `5` `7` | nowhere (99%) |
+| `7` | in the middle (69%), sometimes on the left (14%) or nowhere (13%) |
+| `5` | on the right (59%), sometimes in the middle (22%) or nowhere (18%) |
+| quiet | nowhere (86%) |
 
-This team got a larger bonus for clear words than usual: `BONUS = 0.3` in [`games/clear_words.py`](../games/clear_words.py) instead of 0.1. That made its words clearer, but the team weaker. [`listen.py`](../listen.py) prints such a dictionary for your own team.
+When they say something, a rival is in view 87% of the time. And when they see a rival, they say something about three times out of four.
+
+[`listen.py`](../listen.py) prints such a dictionary for your own team.
 
 ## Small copies
 

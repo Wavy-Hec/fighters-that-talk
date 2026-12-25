@@ -1,4 +1,4 @@
-"""versus.py: an agent against random buttons, a team against its muted self and against the silent one."""
+"""versus.py: an agent against random buttons, a team against its misled self and against the silent one."""
 import sys
 
 import numpy as np
@@ -64,13 +64,14 @@ class Agent:
 def run(tmp_path, monkeypatch, capsys):
     """Run versus.py with pretend agents and games. The first agent is the one to score."""
 
-    def main(games, agents):
+    def main(games, agents, matches=2):
         for name in agents:
             (tmp_path / name).mkdir()
             (tmp_path / name / "agent.zip").touch()
         monkeypatch.setattr(versus.PPO, "load", lambda file: agents[file.parent.name])
         monkeypatch.setattr(versus, "open_games", lambda name, copies: games)
-        monkeypatch.setattr(sys, "argv", ["versus.py", next(iter(agents)), "--games", "2", "--runs", str(tmp_path)])
+        options = ["--games", str(matches), "--runs", str(tmp_path)]
+        monkeypatch.setattr(sys, "argv", ["versus.py", next(iter(agents)), *options])
         versus.main()
         return capsys.readouterr().out.splitlines()
 
@@ -82,11 +83,14 @@ def test_agent_plays_both_sides():
     assert scores.tolist() == [10, 14]  # 2 players x 5 or 7 steps
 
 
-def test_playing_its_muted_self():
-    games, agent = CountingGame(rows=2), Agent(1, 5)
-    assert versus.play_against(games, agent, versus.muted(agent)).tolist() == [0, 0], "both sides are equally good"
-    # The team that talks has players 0 and 2 in the first match, and 1 and 3 in the second.
-    assert (np.array(games.said)[:, :, 0] == [5, 0, 5, 0, 0, 5, 0, 5]).all()
+def test_misled_players_hear_the_next_match():
+    pictures = np.arange(8 * 84, dtype=np.uint16).reshape(8, 84, 1, 1).repeat(84, axis=2).repeat(4, axis=3)
+    before, agent = pictures.copy(), Agent(1, 5)
+    assert (versus.misled(agent)(pictures) == [1, 5]).all()
+    heard, next_match = agent.seen[0], [4, 5, 6, 7, 0, 1, 2, 3]
+    assert (heard[:, :8] == before[next_match, :8]).all(), "the strip with the words, for all four pictures"
+    assert (heard[:, 8:] == before[:, 8:]).all(), "they still see their own match"
+    assert (pictures == before).all(), "the other team needs these pictures too"
 
 
 @pytest.mark.parametrize("game, choice", [
@@ -95,13 +99,12 @@ def test_playing_its_muted_self():
 def test_playing_the_silent_team(game, choice, run):
     games, agent, silent = CountingGame(rows=len(choice)), Agent(*choice), Agent(1)
     equal = "0 won, 2 drawn, 0 lost, +0.0 points per match"  # both always press 1
-    muted = [] if game == "doom-2v2-told" else [f"{game} against itself, but muted: {equal}"]
     assert run(games, {game: agent, "doom-2v2": silent}) == [
         f"{game} against random buttons: 2 won, 0 drawn, 0 lost, +12.0 points per match",
-        *muted,
+        f"{game} against itself, but misled: {equal}",
         f"{game} against the silent team: {equal}",
     ]
-    assert all(pictures[:, :8].any() for pictures in agent.seen)
+    assert all(pictures[:, :8].any() for pictures in agent.seen), "every other team hears something"
     assert not any(pictures[:, :8].any() for pictures in silent.seen), "the silent team heard a word"
     assert all((pictures[:, 8:] == 255).all() for pictures in silent.seen), "but it has to see everything else"
     if game == "doom-2v2-talk":
@@ -164,3 +167,9 @@ def test_random_buttons_start_from_zero(run):
     assert run(LikeAtari(), {"breakout": Agent(1)}) == [
         "breakout: 1.0 points on average over 2 tries, against 0.0 for random buttons"
     ]
+
+
+def test_nobody_is_misled_when_there_is_only_one_match(run, monkeypatch):
+    monkeypatch.setattr(versus, "misled", lambda agent: pytest.fail("there is no other match to hear"))
+    lines = run(CountingGame(rows=2), {"doom-2v2-talk": Agent(1, 5)}, matches=1)
+    assert len(lines) == 1 and "random buttons" in lines[0]

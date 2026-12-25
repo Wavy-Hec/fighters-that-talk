@@ -23,6 +23,7 @@ from games import TEAM_GAMES, open_games
 from games.common import SIGHTS, WORDS, draw_word, read_word
 
 SAYS = {"talk": ["quiet", *"1234567"], "ping": ["quiet", "ping"]}  # what a player can say in each kind of game
+RARE = 0.005  # whatever has a smaller share than this is left out, because it would be shown as 0%
 
 
 class Agent:
@@ -82,7 +83,7 @@ def reaction(agent, before, after):
 def meaning(sights, said, word):
     """Where players see a rival or the ball when they say this word, the most common place first."""
     shares = np.bincount(sights[said == word], minlength=len(SIGHTS)) / (said == word).sum()
-    common = [place for place in np.argsort(-shares) if shares[place] >= 0.005]
+    common = [place for place in np.argsort(-shares) if shares[place] >= RARE]
     return ", ".join(f"{shares[place]:.0%} {SIGHTS[place]}" for place in common)
 
 
@@ -106,8 +107,9 @@ def dictionary(seen, said, words):
     dark where it is darker."""
     now = seen[:, :, :, -1].astype(np.float32)
     tiles = np.zeros((words, 84, 84), np.float32)
-    for word in set(said):
-        tiles[word] = now[said == word].mean(axis=0) - now.mean(axis=0)
+    for word in range(words):
+        if (said == word).mean() >= RARE:
+            tiles[word] = now[said == word].mean(axis=0) - now.mean(axis=0)
     return np.clip(128 + 6 * tiles, 0, 255).astype(np.uint8)
 
 
@@ -150,7 +152,7 @@ def main():
     labels = [f"{name} ({share:.0%})" for name, share in zip(SAYS[kind], shares)]
     thing = "the ball" if args.game.startswith("pong") else "a rival"
     print(f"what they say, and where they see {thing} then:")
-    for number in np.unique(said):
+    for number in np.flatnonzero(shares >= RARE):
         print(f"  {labels[number]}: {meaning(sights, said, number)}")
     print(f"a {word} tells {told(sights, said):.0%} of that (0% is nothing, and 100% is everything)")
     draw(dictionary(seen, said, len(labels)), labels).save(file.with_name("words.png"))

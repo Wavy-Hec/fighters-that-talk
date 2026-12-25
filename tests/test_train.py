@@ -16,6 +16,7 @@ from PIL import Image
 
 import train
 from games import open_games
+from games.speaking_lessons import SpeakingLessons
 
 ROOT = Path(__file__).parent.parent
 
@@ -126,13 +127,15 @@ def test_progress():
     assert "no score yet" in train.progress(agent, start=100_000, goal=200_000, seconds=60)
 
 
-@pytest.mark.parametrize("game, bonus", [("pong-2v2", False), ("pong-2v2-talk", True)])
-def test_only_teams_that_talk_get_the_bonus(game, bonus, tmp_path, monkeypatch):
-    wrapped = []
-    monkeypatch.setattr(train, "ClearWords", lambda games: wrapped.append(games) or games)
-    monkeypatch.setattr(sys, "argv", f"train.py {game} --steps 1 --copies 1 --runs {tmp_path}".split())
-    train.main()
-    assert bool(wrapped) == bonus
+@pytest.mark.parametrize("game, lessons", [("pong-2v2", 0), ("pong-2v2-talk", 2)])
+def test_only_teams_that_talk_get_speaking_lessons(game, lessons, tmp_path, monkeypatch):
+    given = []
+    monkeypatch.setattr(SpeakingLessons, "lesson", lambda self: given.append(self))
+    monkeypatch.setattr(train, "REPORT_EVERY", 500)  # so it trains in two parts
+    monkeypatch.setattr(sys, "argv", f"train.py {game} --steps 1000 --copies 1 --runs {tmp_path}".split())
+    train.main()  # two rounds of 128 steps for four players
+    assert len(given) == lessons
+    assert len(set(given)) <= 1, "the second part has to remember what the words mean"
 
 
 def test_saving_older_versions(tmp_path, monkeypatch, capsys):

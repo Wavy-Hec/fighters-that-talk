@@ -98,6 +98,24 @@ def test_dictionary():
     assert (tiles[3:] == 128).all(), "nobody said these words"
 
 
+def test_words_that_are_hardly_ever_said_are_left_out(tmp_path, monkeypatch, capsys):
+    file, agent = tmp_path / "doom-2v2-talk" / "agent.zip", FakeAgent(lambda word: word)
+    file.parent.mkdir()
+    file.touch()
+    said = iter([[1, 1, 1, 7]] + [[1, 1, 5, 5]] * 499)
+    agent.predict = lambda pictures: (np.stack([np.zeros(4, int), next(said)], axis=1), None)
+    monkeypatch.setattr(listen, "Agent", lambda file: agent)
+    monkeypatch.setattr(listen, "open_games", lambda name, copies: FakeGame())
+    monkeypatch.setattr(sys, "argv", ["listen.py", "doom-2v2-talk", "--runs", str(tmp_path)])
+    listen.main()
+    printed = capsys.readouterr().out
+    assert "  1 (50%): " in printed and "  5 (50%): " in printed and "  7 (0%)" not in printed
+    tiles = np.asarray(Image.open(file.with_name("words.png")))
+    strips = tiles[:24], tiles[252 : 252 + 24]  # the only part of the picture that ever changes in this game
+    assert (strips[0][:, 252 : 2 * 252] != 128).any() and (strips[1][:, 252 : 2 * 252] != 128).any(), "words 1 and 5"
+    assert (strips[1][:, 3 * 252 :] == 128).all(), "the tile of word 7 stays empty"
+
+
 def test_how_much_words_tell():
     sights, dice = np.tile([0, 0, 0, 1, 2, 3], 1000), np.random.default_rng(0)
     clear, random = np.array([5, 1, 2, 7])[sights], dice.integers(WORDS, size=len(sights))

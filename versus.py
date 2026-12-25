@@ -4,7 +4,8 @@
     python versus.py doom-2v2-talk
 
 In a solo game both play on their own and you get their average scores. In a 2v2 game they play each other.
-A team that can talk also plays against itself, with the other side muted. That shows if the talking helps.
+A team that hears words, pings or directions also plays against itself, with the other side misled: those players hear
+what is meant for players in another match. Both sides hear equally much, so that shows if the team uses what it hears.
 If you have also trained doom-2v2, the other 2v2 Doom teams play that silent team as well.
 """
 import argparse
@@ -41,13 +42,13 @@ def play_against(games, agent, rivals):
     return play(games, choose)[ours[:, 0]]  # teammates have the same score
 
 
-def muted(agent):
-    """The same team, but its players stay quiet."""
+def misled(agent):
+    """The same team, but its players hear what the same players in the next match hear."""
 
     def choose(pictures):
-        choices = agent.predict(pictures)[0]
-        choices[:, -1] = 0  # the last choice is what a player says
-        return choices
+        pictures = pictures.copy()
+        pictures[:, :8] = np.roll(pictures[:, :8], -4, axis=0)  # the strip where words appear, from 4 players on
+        return agent.predict(pictures)[0]
 
     return choose
 
@@ -86,8 +87,8 @@ def main():
     try:
         if args.game in TEAM_GAMES:
             rivals = {"random buttons": random_buttons}
-            if args.game.endswith(("-talk", "-ping")):
-                rivals["itself, but muted"] = muted(agent)
+            if args.game.endswith(("-talk", "-ping", "-told")) and args.games > 1:
+                rivals["itself, but misled"] = misled(agent)
             silent = args.runs / "doom-2v2" / "agent.zip"
             if args.game.startswith("doom-2v2-") and silent.exists():
                 rivals["the silent team"] = silent_team(silent, games)

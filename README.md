@@ -26,7 +26,7 @@ Every team played against itself, with one side muted. Both sides are equally go
 
 A ping always means the same thing: there is a rival, that way. But nobody tells the agents that pinging is useful. So they press the button about half of the time, whether they see a rival or not, and many good moments pass. The first row shows the same teams when the test presses it for them with every step.
 
-The words have to get their meaning from the agents themselves. After 300,000 steps they are still almost random.
+The words have to get their meaning from the agents themselves. After 300,000 steps they are still almost random. And teams that learn to say words play worse than teams that never talk: they lost 145 of 216 matches against them.
 
 [This page](docs/results.md) has all the experiments and numbers.
 

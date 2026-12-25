@@ -28,7 +28,17 @@ So pings seem to help a little, at least when a team never misses one. For "ping
 
 ## Against teams that never talk
 
-These matches are still being played. They show whether a team becomes better if it trains with pings or words.
+Does a team become better if it trains with pings or words? Each team also played each of the three silent teams (`doom-2v2`) 24 times:
+
+| Against the silent teams | Won, drawn, lost | Won by each team |
+|---|:-:|:-:|
+| Is told where rivals are | 126, 2, 88 | 54, 29, 43 |
+| Pings rivals | 112, 2, 102 | 40, 39, 33 |
+| Says words | 69, 2, 145 | 22, 26, 21 |
+
+- **Pings:** no clear difference.
+- **Words:** clearly worse, all three teams. Probably because they have more to learn: with every step they also choose one of eight things to say, and that choice goes into the same training as the buttons.
+- **Told:** in `doom-2v2-told`, the game itself always tells every player which way the nearest rival is. No teammate could tell them that much. It seems to help, but one of the three teams still lost more than it won.
 
 ## A bug that spoiled the first results
 

@@ -41,11 +41,11 @@ Every game has its own player, called an agent. This is the one for [Pokémon Re
 </tr>
 <tr valign="top">
 <td align="center"><img src="gifs/pokemon-300000.gif" width="347" alt="The agent follows Professor Oak to his laboratory"><br><b>300,000 steps</b><br><sub>43 points per try</sub></td>
-<td align="center"><img src="gifs/pokemon.gif" width="347" alt="The agent picks Charmander and fights against a Squirtle"><br><b>600,000 steps</b><br><sub>52 points per try</sub></td>
+<td align="center"><img src="gifs/pokemon.gif" width="347" alt="The agent picks Charmander and wins a fight against a Squirtle"><br><b>1,000,000 steps</b><br><sub>59 points per try</sub></td>
 </tr>
 </table>
 
-At first it presses random buttons and never leaves the bedroom. Later it finds the way out, meets Professor Oak and follows him to his laboratory. In the last clip it picks Charmander and fights its rival's Squirtle. The points are the average of 8 tries.
+At first it presses random buttons and never leaves the bedroom. Later it finds the way out, meets Professor Oak and follows him to his laboratory. In the last clip it picks Charmander and wins its first fight, against its rival's Squirtle. That clip is a bit longer than the others, so you can see how the fight ends. The points are the average of 8 tries.
 
 ## The other games
 

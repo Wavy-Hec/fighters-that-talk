@@ -149,6 +149,8 @@ def test_pokemon_leaves_no_files():
 def test_git_never_tracks_game_files():
     git = partial(subprocess.run, cwd=ROOT, capture_output=True, text=True)
     tracked = git(["git", "ls-files"]).stdout.splitlines()
-    assert {Path(file).suffix for file in tracked} == {"", ".py", ".md", ".txt", ".gif"}
+    assert {Path(file).suffix for file in tracked} == {"", ".py", ".md", ".txt", ".gif", ".png", ".zip"}
+    agents = [file for file in tracked if file.endswith(".zip")]
+    assert agents == [f"agents/{game}/agent.zip" for game in ("doom-2v2-ping", "doom-2v2-talk", "doom-2v2")]
     never = ["roms/anything.txt", "copy.gb", "COPY.GB", "Game (USA).zip", "DOOM2.WAD", "vizdoom-crash.log"]
     assert git(["git", "check-ignore", *never]).stdout.splitlines() == never

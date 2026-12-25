@@ -2,28 +2,33 @@
 
 This program learns to play Doom, Pong, Pokémon Red and other games by trial and error. All it gets is a small grey picture of the screen, and all it can do is press buttons.
 
-In two of the games, teammates can also say one of seven words to each other. Nobody tells them what the words mean. They have to work that out by playing.
+In some of the games, teammates can also talk. Either they say one of seven words, and have to work out by playing what the words mean. Or they ping a rival, and their teammate sees which way that rival is.
 
 <p align="center">
-<img src="gifs/doom-2v2-talk.gif" width="480" alt="A Doom match, seen through the eyes of all four players"><br>
-<a href="docs/rules.md#2v2-doom"><b>doom-2v2-talk</b></a><br>
+<img src="gifs/doom-2v2-ping.gif" width="480" alt="A Doom match, seen through the eyes of all four players"><br>
+<a href="docs/rules.md#2v2-doom"><b>doom-2v2-ping</b></a><br>
 <sub>trained for 300,000 steps</sub>
 </p>
 
-Each view belongs to one player: the red team on the left, the blue team on the right. The numbers are the words they say. A step is one choice of buttons, about a tenth of a second in Doom.
+Each view belongs to one player: the red team is on the left, the blue team on the right. The white dash at the top shows which way their teammate is. `ping` means that this player points at the rival they see, and a yellow dash then shows their teammate which way that rival is. In both cases the middle is straight ahead.
 
 ## Does talking help?
 
-This is being measured again. There were results here, but they came from matches with a bug. On a busy computer, one of the four Doom programs in a match could put players on the wrong team. Then the programs disagreed about who was hit. That is fixed, and all teams are training again.
+Pings seem to, a little. With invented words there is no clear difference.
 
-The test compares three teams that play the same game and train for equally long. One never hears a word, one talks, and to the third the game itself says where the nearest rival is. That is about the most useful thing a teammate could say.
+Every team played against itself, with one side muted. Both sides are equally good, so the talking is the only difference. Three teams of each kind were trained, for 300,000 steps each:
 
-<table align="center">
-<tr valign="top">
-<td align="center" width="50%"><img src="gifs/doom-2v2.gif" width="347" alt="The same kind of match, without any words"><br><a href="docs/rules.md#2v2-doom"><b>doom-2v2</b></a><br><sub>trained for 300,000 steps</sub></td>
-<td align="center" width="50%"><img src="gifs/doom-2v2-told.gif" width="347" alt="The same kind of match, played by the team that is told where rivals are"><br><a href="docs/rules.md#2v2-doom"><b>doom-2v2-told</b></a><br><sub>trained for 300,000 steps</sub></td>
-</tr>
-</table>
+| Against itself, but muted | Won | Drawn | Lost |
+|---|:-:|:-:|:-:|
+| Pings all the time | 108 | 7 | 77 |
+| Pings when it likes | 104 | 0 | 88 |
+| Says words | 94 | 5 | 93 |
+
+A ping always means the same thing: there is a rival, that way. But nobody tells the agents that pinging is useful. So they press the button about half of the time, whether they see a rival or not, and many good moments pass. The first row shows the same teams when the test presses it for them with every step.
+
+The words have to get their meaning from the agents themselves. After 300,000 steps they are still almost random.
+
+[This page](docs/results.md) has all the experiments and numbers.
 
 ## The other games
 
@@ -45,7 +50,7 @@ Every game has its own player, called an agent. These agents have been trained:
 
 Pokémon runs at 10x speed: the agent leaves home, meets Professor Oak and picks Charmander. In Boxing it is the white one. In `doom-defend` it has to hold the middle of a round room. In `doom-health` the floor is poisonous, so it has to find medkits. In `doom-basic` it has to shoot the monster.
 
-For the rest there is no trained agent to show yet. You see random buttons, and in the last clip random words too:
+These games have no trained agent yet. You see random buttons, and in the last clip random words too:
 
 <table align="center">
 <tr valign="top">
@@ -80,7 +85,7 @@ This method is called PPO. The code for it comes from [Stable-Baselines3](https:
 
 Doom runs on [ViZDoom](https://vizdoom.farama.org), Atari on [ALE](https://github.com/Farama-Foundation/Arcade-Learning-Environment) and Pokémon on [PyBoy](https://github.com/Baekalfen/PyBoy).
 
-## Train your own
+## Set it up
 
 Tested on Linux with Python 3.12. Any version from 3.11 to 3.14 should work.
 
@@ -99,7 +104,29 @@ pip install torch --index-url https://download.pytorch.org/whl/cpu
 pip install -r requirements.txt
 ```
 
-Now teach an agent to shoot the monster in `doom-basic`. This takes about 5 minutes on a 4-core machine:
+In every new terminal, go to this folder and run `source .venv/bin/activate` first. Without it, Ubuntu does not know the command `python`.
+
+## Play it yourself
+
+Join a match of 2v2 Doom: you and a trained teammate against two trained rivals. Three trained teams come with the project, so this works straight away. Just not [on public Wi-Fi](docs/rules.md#network-ports).
+
+```bash
+python play.py doom-2v2-ping
+```
+
+<p align="center">
+<img src="docs/play.png" width="560" alt="What you see when you play: your pistol, a rival between the crates, and what your teammate says in the top left corner">
+</p>
+
+Walk and turn with the arrow keys, or walk and step sideways with `W` `A` `S` `D`. Shoot with the space bar or `Ctrl`. Hold `1` to ping the rival you see. In the top left corner you read where your teammate is, and which way the rivals are that they ping. Close the window to stop.
+
+In `doom-2v2-talk` you hold `1` to `7` to say a word instead. The agents made the words up, and in the included team they mean almost nothing yet.
+
+If you train a team of your own with `python train.py doom-2v2-ping`, you play with that one from its first save on. To go back to the included team, rename the folder `runs/doom-2v2-ping`.
+
+## Train your own
+
+Teach an agent to shoot the monster in `doom-basic`. This takes about 5 minutes on a 4-core machine:
 
 ```bash
 python train.py doom-basic --steps 120_000
@@ -119,11 +146,9 @@ And see [how good it is](docs/rules.md#testing-an-agent), compared with pressing
 python versus.py doom-basic
 ```
 
-In every new terminal, go to this folder and run `source .venv/bin/activate` first. Without it, Ubuntu does not know the command `python`.
-
 ### Other games and longer training
 
-For another game, use the name under its clip. They all work straight away, except Pokémon Red. That game is not included: save your own copy (the USA/Europe version) as `roms/PokemonRed.gb`. Git ignores everything in `roms/`, so it cannot be uploaded by accident.
+For another game, use the name under its clip, or one of the other versions of [2v2 Doom](docs/rules.md#2v2-doom). They all work straight away, except Pokémon Red. That game is not included: save your own copy (the USA/Europe version) as `roms/PokemonRed.gb`. Git ignores everything in `roms/`, so it cannot be uploaded by accident.
 
 Don't run 2v2 Doom on public Wi-Fi, because it keeps [network ports](docs/rules.md#network-ports) open.
 
@@ -133,23 +158,7 @@ You can add these to any `train.py` command:
 - `--resume` carries on from the saved agent, for another full `--steps` on top of what it already did. Without it, training refuses to start if there already is an agent, so nothing gets overwritten.
 - `--copies 16` plays more copies at once. The default of 8 uses about 2 GB of memory. More is faster until you run out of CPU cores, except in 2v2 Pong, where all matches run in one program.
 
-Agents are saved in `runs/` every 50,000 steps, so you can stop with Ctrl+C and resume later. On a 4-core machine without a GPU, a million steps takes about half an hour for Atari, 45 minutes for Doom and the 2v2 games, and 75 minutes for Pokémon. Hard games need many more steps than that.
-
-## Play it yourself
-
-Join a match of 2v2 Doom: you and a trained teammate against two trained rivals. The trained agents are too big to include here (more than 20 MB each), so train them first, but [not on public Wi-Fi](docs/rules.md#network-ports):
-
-```bash
-python train.py doom-2v2-talk
-```
-
-```bash
-python play.py doom-2v2-talk
-```
-
-Walk and turn with the arrow keys, or walk and step sideways with `W` `A` `S` `D`. Shoot with the space bar or `Ctrl`, and hold `1` to `7` to talk. Close the window to stop.
-
-Your teammate's words show up in the top left corner. Nobody knows what they mean, because the agents made them up. Watch what your teammate does and see if you can work it out.
+Agents are saved in `runs/` every 50,000 steps, so you can stop with Ctrl+C and resume later. On a 4-core machine without a GPU, a million steps takes about half an hour for Atari, 45 minutes for solo Doom and 2v2 Pong, an hour for 2v2 Doom and 75 minutes for Pokémon. Hard games need many more steps than that.
 
 ## The files
 
@@ -172,6 +181,8 @@ games/
   past_selves.py  older rivals
 
 docs/rules.md     every rule
+docs/results.md   every experiment
+agents/           teams to play with
 roms/             your own games
 tests/            the checks
 research/         the review
@@ -181,6 +192,6 @@ Every script lists its options with `--help`.
 
 `python -m pytest` runs the checks. The ones that need Pokémon Red or a pretend screen (`sudo apt install xvfb libxtst6`) are skipped without them.
 
-The project started from a [research review](research/README.md): what others have found about training agents to fight each other and to communicate. Three of its ideas are built in here. Some matches are played against older versions, teammates see different things, and there is a team that is told everything, to find out whether talking could help at all.
+The project started from a [research review](research/README.md): what others have found about training agents to fight each other and to communicate. Three of its ideas are built in here. Some matches are played against older versions, teammates see different things, and there is a team that is always told where the nearest rival is, to find out whether talking could help at all.
 
 The code is under the [MIT License](LICENSE). The clips show other people's games, which keep their own licenses.

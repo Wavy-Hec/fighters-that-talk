@@ -113,15 +113,33 @@ Fight six kinds of monsters in an arena.
 
 ### 2v2 Doom
 
-`doom-2v2` `doom-2v2-talk` `doom-2v2-told` ([`games/team_doom.py`](../games/team_doom.py))
+`doom-2v2` `doom-2v2-talk` `doom-2v2-ping` `doom-2v2-told` ([`games/team_doom.py`](../games/team_doom.py))
 
 - Points: +1 for every 100 damage and +1 for every kill by your team, the same off for theirs. The team with more points wins, so one extra hit is enough.
 - Buttons: walk forward or back, step sideways, turn and shoot, all at the same time if they like. A step lasts 4 tics, so there are about 9 a second. Nobody can run or jump, and nothing helps them aim.
 - Time: one minute.
-- Everyone has a pistol that never runs out. Teammates cannot hurt each other. Players who die come back about a second later, as far from the others as possible and facing the middle.
-- Picture: rivals are painted white and the teammate black, because red and blue look the same in grey. The bar with health and ammunition is left out.
-- Everyone only sees what is in front of them, and crates block the view. The strip for the words is there in every version, so they only differ in what it says: nothing in `doom-2v2`, the teammate's word in `doom-2v2-talk`.
-- In `doom-2v2-told` the players don't talk. The game says one of the same seven words to each of them, and it is always the right one: the direction of the nearest rival. 4 is straight ahead, 3 to 1 is further and further to the left, and 5 to 7 further and further to the right. That is about the most useful thing a teammate could say, so this team shows whether talking can help at all. A real teammate has a harder job: it does not know where you are or which way you are looking.
+- Everyone has a pistol that never runs out. Teammates cannot hurt each other. Players who die come back about a second later, as far from the others as possible and facing the middle. Until then they can still talk and ping.
+- Picture: rivals are painted white and the teammate black, because red and blue look the same in grey. The bar with health and ammunition is left out. Unlike in solo Doom, the red flash when a player gets hurt stays in. While a player is dead, Doom's list of kills covers part of the picture.
+- Everyone only sees what is in front of them, and crates block the view. But a white marker at the top shows which way the teammate is, like in most team shooters. In the middle means straight ahead, left means to the left, and at either end means behind. It is gone while the teammate is dead.
+
+The four versions only differ in what players can say and what they hear. What they hear always arrives in the same black strip at the top of the picture. In every version, that strip and the marker below it cover the top seventh of the screen.
+
+- `doom-2v2`: nobody says anything.
+- `doom-2v2-talk`: players say one of seven words, or stay quiet. The agents invent what the words mean.
+- `doom-2v2-ping`: players ping, or stay quiet. A ping shows their teammate which way the rival is that they see, or the one closest to the middle of their screen if they see two. If they see no rival, nothing happens. Like a word, the direction is a number from 1 to 7: 4 is straight ahead for the listener, 3 to 1 is further and further to the left, and 5 to 7 further and further to the right.
+- `doom-2v2-told`: nobody says anything, but the game itself always tells every player which way the nearest rival is, even if nobody sees them. No teammate could know this much, so it shows how much there is to win.
+
+<table align="center">
+<tr valign="top">
+<td align="center" width="33%"><img src="../gifs/doom-2v2.gif" width="270" alt="A match seen through the eyes of all four players, without any words"><br><b>doom-2v2</b></td>
+<td align="center" width="33%"><img src="../gifs/doom-2v2-talk.gif" width="270" alt="The same kind of match, with a number in the corner whenever a player says a word"><br><b>doom-2v2-talk</b></td>
+<td align="center" width="33%"><img src="../gifs/doom-2v2-told.gif" width="270" alt="The same kind of match, with a yellow dash that shows where the nearest rival is"><br><b>doom-2v2-told</b></td>
+</tr>
+</table>
+
+`doom-2v2-ping` is on the [front page](../README.md).
+
+The clips show all four players at once, the red team on the left. The white dash at the top of a view is the marker for the teammate. A yellow dash shows which way the rival is that this player hears about. In both cases the middle is straight ahead. `ping` or a number is what this player says.
 
 #### The arena
 
@@ -150,31 +168,33 @@ If a match ever freezes or crashes, training stops with an error instead of hang
 
 #### Playing it yourself
 
-You are on the red team. Escape opens Doom's own menu, and apart from the keys on the [front page](../README.md#play-it-yourself) no other key does anything. So you can do exactly what the agents can do.
+You play with your own team if you have trained one, and otherwise with a team that comes with the project ([`agents/`](../agents)). You are on the red team. Escape opens Doom's own menu, and apart from the keys on the [front page](../README.md#play-it-yourself) no other key does anything. So you can do exactly what the agents can do. But you see more: a large picture in colour, with your health.
 
-You see one word a second: the one your teammate said most. The agents hear a new one with every step. When a minute is over, the score starts again and everybody plays on from where they are.
+Once a second you read where your teammate is, and their last ping or the word they said most. While they are dead, you only read that. The newest line is at the bottom. The agents see all of it with every step. When a minute is over, the score starts again and everybody plays on from where they are.
 
 ## Testing an agent
 
 - `versus.py` plays 8 tries, or 8 matches in a 2v2 game. That is a small sample, so luck plays a part. Add up a few runs before you believe a difference.
-- In a 2v2 game your team plays against random buttons, half of the matches on each side. If you have also trained `doom-2v2`, the talking team and the told team play that silent team as well.
+- In a 2v2 game your team plays against random buttons, half of the matches on each side. A team that can talk also plays against itself, with the other side muted. If you have also trained `doom-2v2`, the other 2v2 Doom teams play that silent team as well.
 - While a 2v2 team trains, the average score only counts the matches against its older versions. Above 0 means that it beats them.
 - Training also saves all its numbers, for `doom-basic` in `runs/doom-basic/log-from-0/progress.csv`.
 - `record.py` makes a new film every time. Add `--seconds 20` for a longer one. In 2v2 Doom it leaves out the first 2 seconds, when everybody arrives in a bright flash. Without a trained agent it presses random buttons.
 
 ## Testing the words
 
-Train the teams for equally long and let each of them play the silent team:
+Does talking help? Let a team play against itself, with the other side muted. Both sides are equally good, so the talking is the only difference:
 
 ```bash
-python train.py doom-2v2 --steps 300_000
 python train.py doom-2v2-talk --steps 300_000
-python train.py doom-2v2-told --steps 300_000
 python versus.py doom-2v2-talk
-python versus.py doom-2v2-told
 python listen.py doom-2v2-talk
 ```
 
-`versus.py` plays 8 matches at a time, so run it a few times and add them up. One training run proves little. So do all of this several times, each time in a new folder: add for example `--runs runs-2` to all six commands.
+`versus.py` plays 8 matches at a time, so run it a few times and add them up. The same works for `doom-2v2-ping`.
 
-Agents that can talk often learn to ignore each other. So `listen.py` watches 4 matches, swaps the word a player hears for one that was said at another moment, and counts how often they would now choose different buttons. It shows the silent team the same pictures. They react a little too, because any change in the picture matters a bit to a trained agent. Only a clearly higher number than theirs means that teammates listen.
+Does a team that can talk also become better than one that cannot? For that, train `doom-2v2` for equally long before you run `versus.py`, and the two teams play each other as well. But even two trainings of the same game can turn out very differently. So repeat this several times, each time in a new folder: add for example `--runs runs-2` to every command.
+
+`listen.py` answers two questions.
+
+- **Do they listen?** Agents that can talk often learn to ignore each other. So it watches 4 matches, swaps the word a player hears for one from another moment, and counts how often they would now choose different buttons. If you have also trained `doom-2v2`, it shows that silent team the same pictures. They react a little too, because any change in the picture matters a bit to a trained agent. Only a clearly higher number than theirs means that teammates listen.
+- **When do they say what?** It saves `words.png` next to the agent, with one tile for every word and how often they say it. A tile is light where the screen is lighter than usual when a player says that word, and dark where it is darker. The differences are drawn six times stronger than they are. But the same agent picks the words and the buttons. So a word can go together with what a player does without telling the teammate anything.

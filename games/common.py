@@ -36,10 +36,9 @@ class TeamGame(VecEnv):
 
     render_mode = "rgb_array"
 
-    def __init__(self, matches, choices, talk):
+    def __init__(self, matches, choices):
         """The choices are how many options a player has in each row of buttons. A word is one more row."""
-        super().__init__(matches * 4, PICTURE, gym.spaces.MultiDiscrete([*choices, WORDS] if talk else choices))
-        self.talk = talk
+        super().__init__(matches * 4, PICTURE, gym.spaces.MultiDiscrete(choices))
 
     def step_async(self, actions):
         self.actions = np.asarray(actions)

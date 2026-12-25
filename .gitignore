@@ -12,8 +12,9 @@ roms/*
 *.ram
 *.rtc
 
-# Trained agents and logs
-runs/
+# Trained agents and logs. Only the small ones that come with the project are included.
+runs*/
+!agents/*/agent.zip
 
 # Files that Python and Doom leave behind
 __pycache__/

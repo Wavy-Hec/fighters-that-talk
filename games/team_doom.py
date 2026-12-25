@@ -3,16 +3,20 @@
 Every player is a Doom program of its own, and the four programs of a match join one local network game. So a
 running match keeps four network ports open on this computer.
 
-Each player only sees what is in front of them. With talk=True they can also say one of 7 words with every step, or
-stay quiet, and only their teammate hears it. With told=True the code talks to them instead, and always says where
-the nearest rival is. That is about the most useful thing to say, so it shows whether talking can help at all.
+Each player only sees what is in front of them, plus a marker that shows which way their teammate is. What they hear
+depends on the version:
+
+    nothing   doom-2v2
+    words     doom-2v2-talk: with every step, their teammate says one of 7 words or stays quiet
+    pings     doom-2v2-ping: with every step, their teammate can point at the rival they see
+    rivals    doom-2v2-told: the code always points at the nearest rival, even if nobody sees them
 """
 import math
 import os
 import socket
 import subprocess
+import sys
 import tempfile
-import warnings
 from concurrent.futures import ThreadPoolExecutor, wait
 from contextlib import contextmanager
 from pathlib import Path
@@ -22,7 +26,7 @@ import numpy as np
 import vizdoom as vzd
 
 from .arena import ARENA, build_arena
-from .common import TeamGame, draw_word, shrink
+from .common import WORDS, TeamGame, draw_word, shrink
 from .doom import TICS
 
 # With every step a player makes one choice from each row, or none. So it can walk, turn and shoot at the same time.
@@ -33,6 +37,7 @@ CONTROLS = (
     ("ATTACK",),
 )
 BUTTONS = [button for row in CONTROLS for button in row]
+HEARS = {"nothing": [], "words": [WORDS], "pings": [2], "rivals": []}  # and how many options that adds to a step
 RULES = (
     "-deathmatch +teamplay 1 "  # two teams
     "+teamdamage 0 "  # teammates cannot hurt each other
@@ -44,7 +49,7 @@ RULES = (
 )
 FACTS = ("DAMAGE_TAKEN", "DEATHCOUNT", "HEALTH", "POSITION_X", "POSITION_Y", "ANGLE")  # what we ask about each player
 KILLS = [getattr(vzd.GameVariable, f"PLAYER{number}_FRAGCOUNT") for number in (1, 2, 3, 4)]
-RED, BLUE = (200, 40, 40), (60, 90, 230)
+RED, BLUE, WHITE, YELLOW = (200, 40, 40), (60, 90, 230), (255, 255, 255), (255, 210, 0)  # colours in films
 
 
 def free_ports(count):
@@ -82,16 +87,16 @@ def team_points(before, after):
     return np.stack([blue - red, red - blue, blue - red, red - blue], axis=1).reshape(-1).astype(np.float32)
 
 
-def way_to_nearest_rival(match, player):
-    """The most useful word: 4 is straight ahead, 3 to 1 is further and further to the left, and 5 to 7 further and
-    further to the right. 0 means that both rivals are dead."""
-    x, y, facing = match[player, 3:6]
-    rivals = [match[p, 3:5] for p in range(4) if p % 2 != player % 2 and match[p, 2] > 0]
-    if not rivals:
-        return 0
-    nearest_x, nearest_y = min(rivals, key=lambda place: math.dist(place, (x, y)))
-    to_the_left = math.degrees(math.atan2(nearest_y - y, nearest_x - x)) - facing
-    return 4 - ((round(to_the_left / (360 / 7)) + 3) % 7 - 3)
+def turn_to(player, place):
+    """How far a player has to turn to look at a place: 90 is a quarter to the left, -90 a quarter to the right."""
+    x, y, facing = player[3:6]
+    return (math.degrees(math.atan2(place[1] - y, place[0] - x)) - facing + 180) % 360 - 180
+
+
+def direction(player, place):
+    """The same as a word: 4 is straight ahead, 3 to 1 is further and further to the left, and 5 to 7 further and
+    further to the right."""
+    return 4 - ((round(turn_to(player, place) / (360 / 7)) + 3) % 7 - 3)
 
 
 class TeamDoom(TeamGame):
@@ -99,9 +104,9 @@ class TeamDoom(TeamGame):
 
     patience = 60  # a match that gives no answer for this many seconds is frozen
 
-    def __init__(self, matches, talk=False, told=False, seconds=60, smooth=False):
-        super().__init__(matches, [len(row) + 1 for row in CONTROLS], talk)
-        self.told = told
+    def __init__(self, matches, hears="nothing", seconds=60, smooth=False):
+        super().__init__(matches, [len(row) + 1 for row in CONTROLS] + HEARS[hears])
+        self.hears = hears
         self.length = int(seconds * 35 / TICS)  # in steps
         self.smooth = smooth  # draw every tic, for films
         self.threads = ThreadPoolExecutor(self.num_envs)
@@ -173,25 +178,26 @@ class TeamDoom(TeamGame):
     def reset(self):
         kills = [[doom.get_game_variable(count) for count in KILLS] for doom in self.players]
         if any(kills[p] != kills[p - p % 4] for p in range(self.num_envs)):
-            warnings.warn("The four Doom programs of a match disagree about the kills, so its score is not reliable.")
+            print("Warning: the four Doom programs of a match disagree about the kills. Its score is not reliable.",
+                  file=sys.stderr)
         self._restart()
-        # Two players can start on the same spot, which kills one of them. Wait until everybody is there.
-        while any(doom.is_player_dead() for doom in self.players):
-            self._everyone(lambda p: self.players[p].advance_action(1, True))
         self.steps = 0
-        self.words = np.zeros(self.num_envs, int)  # what every player said last
+        self.words = np.zeros(self.num_envs, int)  # what every player said last, where 1 can also be a ping
         return self._look()
 
     def _restart(self):
         for doom in self.players:
             doom.set_action([False] * len(BUTTONS))  # let go of the buttons from the last match
         self._everyone(lambda p: self.players[p].new_episode())
+        # Two players can start on the same spot, which kills one of them. Wait until everybody is there.
+        while any(doom.is_player_dead() for doom in self.players):
+            self._everyone(lambda p: self.players[p].advance_action(1, True))
 
     def step_wait(self):
         before = self.facts
         for p, choices in enumerate(self.actions):
             self._press(p, choices)
-        if self.talk:
+        if HEARS[self.hears]:
             self.words = self.actions[:, -1].copy()
         self._play()
         pictures, points = self._look(), team_points(before, self.facts)
@@ -225,38 +231,70 @@ class TeamDoom(TeamGame):
         self.facts = np.array([state.game_variables for state in self.states])
         return np.stack([self._picture(p) for p in range(self.num_envs)])
 
-    def _picture(self, p):
-        """What player p sees. Rivals are painted white and the teammate black: in grey, red and blue look the same."""
+    def _in_view(self, p):
+        """Every living player that p sees: who it is, and what Doom knows about their place on the screen."""
         first = p - p % 4  # the first of the four players in this match
-        me, teammate = p % 4, (p + 2) % 4
-        match = self.facts[first : first + 4]
-        _, _, health, x, y, _ = match.T
-        state = self.states[p]
-        view = state.screen_buffer.copy()
-        for label in state.labels:
+        _, _, health, x, y, _ = self.facts[first : first + 4].T
+        seen = []
+        for label in self.states[p].labels:
             if label.object_category == "Player":  # not a dead body, and not this player's own gun
                 # Doom does not say who it is, and draws others a little behind where they really are. So it is
                 # whoever is closest to that spot. Nobody gets further than 33 in one step.
                 away = np.maximum(abs(x - label.object_position_x), abs(y - label.object_position_y))
                 away[health <= 0] = np.inf
-                away[me] = np.inf
+                away[p % 4] = np.inf
                 if away.min() < 40:
-                    view[state.labels_buffer == label.value] = 0 if away.argmin() == teammate else 255
+                    seen.append((first + away.argmin(), label))
+        return seen
+
+    def _heard(self, p):
+        """The word for player p."""
+        first = p - p % 4
+        teammate, rivals = first + (p + 2) % 4, []
+        if self.hears == "rivals":
+            alive = [other for other in range(first, first + 4) if other % 2 != p % 2 and self.facts[other, 2] > 0]
+            rivals = [(math.dist(self.facts[p, 3:5], self.facts[other, 3:5]), other) for other in alive]
+        elif self.hears == "pings" and self.words[teammate]:  # they point at the rival closest to where they aim
+            middle = self.states[teammate].screen_buffer.shape[1] / 2  # a person has a larger screen than agents
+            seen = [(other, label) for other, label in self._in_view(teammate) if other % 2 != p % 2]
+            rivals = [(abs(label.x + label.width / 2 - middle), other) for other, label in seen]
+        elif self.hears == "words":
+            return self.words[teammate]
+        return direction(self.facts[p], self.facts[min(rivals)[1], 3:5]) if rivals else 0
+
+    def _picture(self, p):
+        """What player p sees. Rivals are painted white and the teammate black: red and blue look alike in grey."""
+        view = self.states[p].screen_buffer.copy()
+        for other, label in self._in_view(p):
+            view[self.states[p].labels_buffer == label.value] = 0 if other % 2 == p % 2 else 255
         picture = shrink(view)
-        # Without any words the strip on top stays empty, so that every version sees the same part of the game.
-        draw_word(picture, way_to_nearest_rival(match, me) if self.told else self.words[first + teammate])
+        draw_word(picture, self._heard(p))  # in doom-2v2 this strip stays empty, so all versions see the same screen
+        # Below it, a white marker shows which way the teammate is. The middle is straight ahead.
+        picture[8:12] = 0
+        teammate = self.facts[p - p % 4 + (p + 2) % 4]
+        if teammate[2] > 0:
+            middle = 42 - round(turn_to(self.facts[p], teammate[3:5]) / 180 * 38)
+            picture[8:12, middle - 2 : middle + 2] = 255
         return picture
 
     def get_images(self):
-        """Each match for people watching: the red team's two views on the left, the blue team's on the right."""
+        """Each match for people watching: the red team's two views on the left, the blue team's on the right. A white
+        dash shows which way the teammate is, and a yellow one which way the rival is that the player hears about."""
         matches = []
         for first in range(0, self.num_envs, 4):
             views = [self.states[p].screen_buffer.copy() for p in range(first, first + 4)]
             for player, view in enumerate(views):
                 view[:4] = BLUE if player % 2 else RED
-                if self.words[first + player]:
-                    word = str(self.words[first + player])
-                    cv2.putText(view, word, (5, 22), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 2)
+                me, teammate, heard = first + player, first + (player + 2) % 4, self._heard(first + player)
+                if self.facts[teammate, 2] > 0:
+                    middle = 80 - round(turn_to(self.facts[me], self.facts[teammate, 3:5]) / 180 * 74)
+                    view[5:8, middle - 5 : middle + 5] = WHITE
+                if heard and self.hears != "words":
+                    middle = 80 + round((heard - 4) / 3.5 * 74)
+                    view[9:12, middle - 5 : middle + 5] = YELLOW
+                if self.words[me] and self._heard(teammate):  # a ping without a rival in view does nothing
+                    word = "ping" if self.hears == "pings" else str(self.words[me])
+                    cv2.putText(view, word, (5, 28), cv2.FONT_HERSHEY_SIMPLEX, 0.6, WHITE, 2)
             matches.append(np.vstack([np.hstack(views[:2]), np.hstack(views[2:])]))
         return matches
 

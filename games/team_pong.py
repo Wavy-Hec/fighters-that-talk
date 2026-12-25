@@ -11,7 +11,7 @@ import cv2
 import multi_agent_ale_py
 import numpy as np
 
-from .common import TeamGame, draw_word, shrink
+from .common import WORDS, TeamGame, draw_word, shrink
 
 multi_agent_ale_py.ALEInterface.setLoggerMode("error")
 PONG = str(Path(ale_py.__file__).parent / "roms" / "pong.bin")
@@ -28,7 +28,8 @@ class TeamPong(TeamGame):
     """Players 0 and 2 are the right team, 1 and 3 the left team."""
 
     def __init__(self, matches, talk=False):
-        super().__init__(matches, [len(BUTTONS)], talk)
+        super().__init__(matches, [len(BUTTONS), WORDS] if talk else [len(BUTTONS)])
+        self.talk = talk
         self.matches = [self._start() for _ in range(matches)]
         self.words = np.zeros((matches, 4), int)  # what every player said last
 

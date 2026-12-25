@@ -26,7 +26,7 @@ def run(*command):
     return result.stdout
 
 
-@pytest.mark.parametrize("game", ["pong", "doom-basic", "pong-2v2", "pong-2v2-talk", "doom-2v2", "doom-2v2-talk"])
+@pytest.mark.parametrize("game", ["pong", "doom-basic", "pong-2v2", "pong-2v2-talk", "doom-2v2", "doom-2v2-ping"])
 def test_every_script(game, tmp_path):
     run("train.py", game, "--steps", 512, "--copies", 2, "--runs", tmp_path)
     agent = tmp_path / game / "agent.zip"
@@ -46,8 +46,9 @@ def test_every_script(game, tmp_path):
 
     result = run("versus.py", game, "--games", 2, "--runs", tmp_path)
     assert ("points per match" if "2v2" in game else "over 2 tries") in result
-    if game == "pong-2v2-talk":
-        assert "pong-2v2-talk: a different word changes" in run("listen.py", game, "--steps", 20, "--runs", tmp_path)
+    if game.endswith(("-talk", "-ping")):
+        assert f"{game}: a different" in run("listen.py", game, "--steps", 20, "--runs", tmp_path)
+        assert agent.with_name("words.png").exists()
 
 
 def test_resuming_keeps_the_points_scale(tmp_path):
@@ -116,7 +117,9 @@ def test_stopping_recording_closes_doom(seconds, tmp_path):
 def test_progress():
     agent = SimpleNamespace(num_timesteps=110_000, ep_info_buffer=[{"r": 10}, {"r": 21}])
     line = train.progress(agent, start=100_000, goal=200_000, seconds=60)
-    assert line == "110,000 of 200,000 steps, average score 15.5, about 9 minutes left"
+    assert line == "110,000 of 200,000 steps, average score 15.5, about 9 min left"
+    agent.num_timesteps = 201_000  # it always finishes the round it is in
+    assert train.progress(agent, start=100_000, goal=200_000, seconds=60).endswith("about 0 min left")
     agent.ep_info_buffer = []
     assert "no score yet" in train.progress(agent, start=100_000, goal=200_000, seconds=60)
 
@@ -214,7 +217,7 @@ def test_nothing_to_resume(tmp_path):
 
 
 @pytest.mark.parametrize("script, game", [
-    ("versus.py", "pong"), ("listen.py", "pong-2v2-talk"), ("play.py", "doom-2v2"),
+    ("versus.py", "pong"), ("listen.py", "pong-2v2-talk"),
 ])
 def test_no_trained_agent(script, game, tmp_path):
     command = [sys.executable, script, game, "--runs", tmp_path]

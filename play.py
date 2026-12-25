@@ -1,6 +1,6 @@
 """Play 2v2 Doom yourself: you and a trained teammate (red) against two trained rivals (blue).
 
-    python play.py doom-2v2-talk
+    python play.py doom-2v2-ping
 """
 import argparse
 import signal
@@ -13,17 +13,22 @@ from stable_baselines3 import PPO
 from stable_baselines3.common.vec_env import VecFrameStack, VecMonitor
 
 from games.doom import TICS
-from games.team_doom import BUTTONS, TeamDoom
+from games.team_doom import BUTTONS, TeamDoom, direction
 
 HOW_TO_PLAY = """
   Walk and turn    arrow keys, or W A S D to walk and step sideways
   Shoot            Ctrl or space
-  Talk             hold 1 to 7 (only in doom-2v2-talk). Your teammate's words show up in the top left corner.
+  Talk             in doom-2v2-talk, hold 1 to 7 to say that word
+  Ping             in doom-2v2-ping, hold 1 to show your teammate the rival you see
   Stop             close the window, or press Ctrl+C here
 
 You are on the red team. A match lasts one minute, and the next one starts by itself.
-Nobody knows what the words mean. The agents made them up, so watch what your teammate does.
+Once a second, the top left corner tells you where your teammate is and what they said or pinged.
+The agents made up the words 1 to 7. In the team that comes with the project, they mean almost nothing yet.
 """
+GAMES = {"doom-2v2": "nothing", "doom-2v2-talk": "words", "doom-2v2-ping": "pings"}  # and what you hear in it
+# What to call the directions 1 to 7. 4 is straight ahead, and 0 is no direction.
+WAYS = ("", "behind you", "on your left", "on your left", "ahead", "on your right", "on your right", "behind you")
 # The only keys that work, so you can do exactly what the agents can do.
 KEYS = {
     "uparrow": "+forward", "downarrow": "+back", "leftarrow": "+left", "rightarrow": "+right", "ctrl": "+attack",
@@ -78,18 +83,24 @@ class WithPerson(TeamDoom):
             self.next_tic = max(time.time(), self.next_tic) + 1 / 35
             self._everyone(lambda p: self.players[p].advance_action(1, True))
             held = np.flatnonzero(self.players[0].get_last_action()[len(BUTTONS) :])
-            if self.talk and len(held):
-                self.words[0] = held[0] + 1
-        if self.talk:
-            self._show_words()
+            if self.hears != "nothing" and len(held):
+                self.words[0] = 1 if self.hears == "pings" else held[0] + 1
+        self._tell()
 
-    def _show_words(self):
-        """Once a second, show the person the word their teammate said most. Every single one would be a blur."""
-        self.heard.append(self.words[2])
+    def _tell(self):
+        """Once a second, tell the person where their teammate is, and their last ping or the word they said most."""
+        self.heard.append(self._heard(0))
         if len(self.heard) == 9:
-            word = max(set(self.heard), key=self.heard.count)
-            if word:
-                self.players[0].send_game_command(f'echo "Your teammate says {word}"')
+            me, teammate, heard = self.facts[0], self.facts[2], [word for word in self.heard if word]
+            if teammate[2] <= 0:
+                news = "dead"
+            else:
+                news = WAYS[direction(me, teammate[3:5])]
+                if heard and self.hears == "pings":
+                    news += f", sees a rival {WAYS[heard[-1]]}"
+                elif heard:
+                    news += f", says {max(set(heard), key=heard.count)}"
+            self.players[0].send_game_command(f'echo "Teammate {news}"')  # short: Doom shows the last three
             self.heard = []
 
 
@@ -97,32 +108,38 @@ def main():
     parser = argparse.ArgumentParser(
         description=__doc__ + HOW_TO_PLAY, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    parser.add_argument("game", choices=["doom-2v2", "doom-2v2-talk"])
+    parser.add_argument("game", choices=GAMES)
     parser.add_argument("--runs", type=Path, default=Path("runs"), help="where agents are saved")
     args = parser.parse_args()
-    file = args.runs / args.game / "agent.zip"
+    file, team = args.runs / args.game / "agent.zip", "your own team."
     if not file.exists():
-        parser.error(f"there is no trained agent yet. Train one first: python train.py {args.game}")
+        file = Path(__file__).parent / "agents" / args.game / "agent.zip"
+        team = f"the team that comes with the project. To train your own, run: python train.py {args.game}"
 
     print(HOW_TO_PLAY)
+    print(f"You play with {team}")
     signal.signal(signal.SIGTERM, signal.default_int_handler)  # "kill" works like Ctrl+C, so it also closes the game
     agent = PPO.load(file)
-    match = WithPerson(talk=args.game.endswith("-talk"))
+    match = WithPerson(hears=GAMES[args.game])
     games = VecFrameStack(VecMonitor(match), 4)
     try:
         pictures = games.reset()
         while True:
             pictures, _, over, infos = games.step(agent.predict(pictures)[0])
             if over[0]:
-                score = round(infos[0]["episode"]["r"], 2)
+                score = round(infos[0]["episode"]["r"], 2) + 0.0  # or a draw could show up as -0.0
                 result = "You won" if score > 0 else "You lost" if score < 0 else "It is a draw"
                 print(f"{result}: {score:+.1f} points")
                 match.players[0].send_game_command(f'echo "{result}: {score:+.1f} points"')
-    except (RuntimeError, KeyboardInterrupt):  # the window was closed, or Ctrl+C
-        print("Thanks for playing!")
+    except (RuntimeError, KeyboardInterrupt) as end:  # the window was closed, Ctrl+C, or Doom froze
+        froze = isinstance(end.__cause__, TimeoutError)
+        print("Doom froze. Please start again." if froze else "Thanks for playing!")
     finally:
         games.close()
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except KeyboardInterrupt:  # Ctrl+C while the game was still starting
+        print("Stopped.")

@@ -4,7 +4,8 @@
     python versus.py doom-2v2-talk
 
 In a solo game both play on their own and you get their average scores. In a 2v2 game they play each other.
-If you have also trained doom-2v2, the other two Doom teams play that silent team as well.
+A team that can talk also plays against itself, with the other side muted. That shows if the talking helps.
+If you have also trained doom-2v2, the other 2v2 Doom teams play that silent team as well.
 """
 import argparse
 from pathlib import Path
@@ -38,6 +39,17 @@ def play_against(games, agent, rivals):
         return choices
 
     return play(games, choose)[ours[:, 0]]  # teammates have the same score
+
+
+def muted(agent):
+    """The same team, but its players stay quiet."""
+
+    def choose(pictures):
+        choices = agent.predict(pictures)[0]
+        choices[:, -1] = 0  # the last choice is what a player says
+        return choices
+
+    return choose
 
 
 def silent_team(file, games):
@@ -74,8 +86,10 @@ def main():
     try:
         if args.game in TEAM_GAMES:
             rivals = {"random buttons": random_buttons}
+            if args.game.endswith(("-talk", "-ping")):
+                rivals["itself, but muted"] = muted(agent)
             silent = args.runs / "doom-2v2" / "agent.zip"
-            if args.game in ("doom-2v2-talk", "doom-2v2-told") and silent.exists():
+            if args.game.startswith("doom-2v2-") and silent.exists():
                 rivals["the silent team"] = silent_team(silent, games)
             for name, choose in rivals.items():
                 scores = play_against(games, agent, choose)

@@ -18,8 +18,9 @@ TEAM_GAMES = {
     "pong-2v2": TeamPong,
     "pong-2v2-talk": partial(TeamPong, talk=True),
     "doom-2v2": TeamDoom,
-    "doom-2v2-talk": partial(TeamDoom, talk=True),
-    "doom-2v2-told": partial(TeamDoom, told=True),
+    "doom-2v2-talk": partial(TeamDoom, hears="words"),
+    "doom-2v2-ping": partial(TeamDoom, hears="pings"),
+    "doom-2v2-told": partial(TeamDoom, hears="rivals"),
 }
 ALL_GAMES = {**SOLO_GAMES, **TEAM_GAMES}
 

@@ -1,24 +1,27 @@
 """listen.py: how often does a different word change the next button?"""
+import re
 import sys
 
 import numpy as np
 import pytest
+from PIL import Image
 from stable_baselines3 import PPO
 from stable_baselines3.common.vec_env import VecFrameStack
 
 import listen
 from games.common import WORDS, TeamGame, draw_word, read_word
-from listen import Agent, reaction, swap_words, watch
+from listen import Agent, dictionary, reaction, swap_words, watch
 
 
 class FakeAgent:
     """Says random words, and picks its button by a rule."""
 
-    def __init__(self, rule):
-        self.rule, self.dice = rule, np.random.default_rng(0)
+    def __init__(self, rule, options=WORDS):
+        self.rule, self.options, self.dice = rule, options, np.random.default_rng(0)
 
     def predict(self, pictures):
-        return np.stack([np.zeros(len(pictures), int), self.dice.integers(0, WORDS, len(pictures))], axis=1), None
+        words = self.dice.integers(0, self.options, len(pictures))
+        return np.stack([np.zeros(len(pictures), int), words], axis=1), None
 
     def chances(self, pictures):
         return np.eye(WORDS)[[self.rule(read_word(picture)) for picture in pictures]]
@@ -49,7 +52,8 @@ class FakeGame:
 
 def listening(rule, steps=50):
     agent = FakeAgent(rule)
-    return reaction(agent, *swap_words(watch(FakeGame(), agent, steps)))
+    seen, _ = watch(FakeGame(), agent, steps)
+    return reaction(agent, *swap_words(seen))
 
 
 def test_always_listening():
@@ -65,6 +69,27 @@ def test_sometimes_listening():
     assert 0.15 < listening(lambda word: int(word == 0), steps=400) < 0.35
 
 
+def test_watch_pairs_pictures_with_words():
+    class Echo(FakeAgent):
+        def predict(self, pictures):
+            words = [(read_word(picture) + 1) % WORDS for picture in pictures]  # always one more than it hears
+            return np.stack([np.zeros(4, int), words], axis=1), None
+
+    seen, said = watch(FakeGame(), Echo(None), 20)
+    assert len(seen) == len(said) == 4 * 20
+    assert said.tolist() == [(read_word(picture) + 1) % WORDS for picture in seen]
+
+
+def test_dictionary():
+    seen, said = np.full((200, 84, 84, 4), 100, np.uint8), np.tile([1, 2], 100)
+    seen[said == 1, 40:50, 10:20, -1] = 130  # word 1 is said when something light is on the left
+    tiles = dictionary(seen, said, WORDS)
+    assert tiles.shape == (WORDS, 84, 84) and tiles.dtype == np.uint8
+    assert tiles[1, 45, 15] > 128 > tiles[2, 45, 15]
+    assert (tiles[1:3, 45, 60] == 128).all(), "nothing special happens there"
+    assert (tiles[3:] == 128).all(), "nobody said these words"
+
+
 def test_comparison_with_the_silent_team(tmp_path, monkeypatch, capsys):
     for game in ("doom-2v2", "doom-2v2-talk"):
         (tmp_path / game).mkdir()
@@ -75,16 +100,34 @@ def test_comparison_with_the_silent_team(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(listen, "open_games", lambda name, copies: FakeGame())
     monkeypatch.setattr(sys, "argv", ["listen.py", "doom-2v2-talk", "--runs", str(tmp_path)])
     listen.main()
+    assert Image.open(tmp_path / "doom-2v2-talk" / "words.png").size == (4 * 252, 2 * 252)
     printed = capsys.readouterr().out.splitlines()
-    assert "doom-2v2-talk" in printed[0] and "100.0%" in printed[0]
-    assert "doom-2v2, which never heard a word" in printed[1] and 15 < float(printed[1].split()[-1].rstrip("%")) < 35
+    assert "doom-2v2-talk: a different word" in printed[0] and "100.0%" in printed[0]
+    assert "doom-2v2, which never" in printed[1] and 15 < float(printed[1].split()[-1].rstrip("%")) < 35
+    assert printed[2].startswith("what they say: quiet (") and ", 7 (" in printed[2]
+
+
+def test_pings(tmp_path, monkeypatch, capsys):
+    file = tmp_path / "doom-2v2-ping" / "agent.zip"
+    file.parent.mkdir()
+    file.touch()
+    monkeypatch.setattr(listen, "Agent", lambda file: FakeAgent(lambda word: word, options=2))
+    monkeypatch.setattr(listen, "open_games", lambda name, copies: FakeGame())
+    monkeypatch.setattr(sys, "argv", ["listen.py", "doom-2v2-ping", "--runs", str(tmp_path)])
+    listen.main()
+    printed = capsys.readouterr().out.splitlines()
+    assert "doom-2v2-ping: a different ping" in printed[0] and "100.0%" in printed[0]
+    assert printed[1].endswith("python train.py doom-2v2")
+    quiet, ping = re.fullmatch(r"what they say: quiet \((\d+)%\), ping \((\d+)%\)", printed[2]).groups()
+    assert 99 <= int(quiet) + int(ping) <= 101
+    assert Image.open(file.with_name("words.png")).size == (2 * 252, 252)
 
 
 class SeveralButtons(TeamGame):
     """A game with a row of 3 buttons and a row of 2, like walking and shooting."""
 
-    def __init__(self, talk):
-        super().__init__(matches=1, choices=[3, 2], talk=talk)
+    def __init__(self, says):
+        super().__init__(matches=1, choices=[3, 2, *says])
 
     def reset(self):
         return np.zeros((4, 84, 84, 1), np.uint8)
@@ -96,9 +139,9 @@ class SeveralButtons(TeamGame):
         pass
 
 
-@pytest.mark.parametrize("folder, talk", [("game-talk", True), ("game", False)])
-def test_chances(folder, talk, tmp_path):
-    ppo = PPO("CnnPolicy", VecFrameStack(SeveralButtons(talk), 4), n_steps=8, batch_size=8)
+@pytest.mark.parametrize("folder, says", [("game-talk", [WORDS]), ("game-ping", [2]), ("game", [])])
+def test_chances(folder, says, tmp_path):
+    ppo = PPO("CnnPolicy", VecFrameStack(SeveralButtons(says), 4), n_steps=8, batch_size=8)
     ppo.save(tmp_path / folder / "agent.zip")
     pictures = np.random.default_rng(0).integers(0, 255, (300, 84, 84, 4), np.uint8)
     chances = Agent(tmp_path / folder / "agent.zip").chances(pictures)

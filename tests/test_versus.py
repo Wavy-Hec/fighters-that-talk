@@ -1,4 +1,4 @@
-"""versus.py: an agent against random buttons, and a Doom team against the silent one."""
+"""versus.py: an agent against random buttons, a team against its muted self and against the silent one."""
 import sys
 
 import numpy as np
@@ -82,15 +82,28 @@ def test_agent_plays_both_sides():
     assert scores.tolist() == [10, 14]  # 2 players x 5 or 7 steps
 
 
-@pytest.mark.parametrize("game, choice", [("doom-2v2-talk", (1, 5)), ("doom-2v2-told", (1,))])
+def test_playing_its_muted_self():
+    games, agent = CountingGame(rows=2), Agent(1, 5)
+    assert versus.play_against(games, agent, versus.muted(agent)).tolist() == [0, 0], "both sides are equally good"
+    # The team that talks has players 0 and 2 in the first match, and 1 and 3 in the second.
+    assert (np.array(games.said)[:, :, 0] == [5, 0, 5, 0, 0, 5, 0, 5]).all()
+
+
+@pytest.mark.parametrize("game, choice", [
+    ("doom-2v2-talk", (1, 5)), ("doom-2v2-ping", (1, 1)), ("doom-2v2-told", (1,)),
+])
 def test_playing_the_silent_team(game, choice, run):
     games, agent, silent = CountingGame(rows=len(choice)), Agent(*choice), Agent(1)
+    equal = "0 won, 2 drawn, 0 lost, +0.0 points per match"  # both always press 1
+    muted = [] if game == "doom-2v2-told" else [f"{game} against itself, but muted: {equal}"]
     assert run(games, {game: agent, "doom-2v2": silent}) == [
         f"{game} against random buttons: 2 won, 0 drawn, 0 lost, +12.0 points per match",
-        f"{game} against the silent team: 0 won, 2 drawn, 0 lost, +0.0 points per match",  # both always press 1
+        *muted,
+        f"{game} against the silent team: {equal}",
     ]
     assert all(pictures[:, :8].any() for pictures in agent.seen)
     assert not any(pictures[:, :8].any() for pictures in silent.seen), "the silent team heard a word"
+    assert all((pictures[:, 8:] == 255).all() for pictures in silent.seen), "but it has to see everything else"
     if game == "doom-2v2-talk":
         # The talking team has players 0 and 2 in the first match, and 1 and 3 in the second. Only they speak.
         assert (np.array(games.said)[:, :, 0] == [5, 0, 5, 0, 0, 5, 0, 5]).all()

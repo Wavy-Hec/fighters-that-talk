@@ -1,20 +1,27 @@
-"""Do teammates listen to each other? Swap the word a player hears for one that was said at another moment,
-and count how often that changes the next choice of buttons.
+"""Do teammates listen to each other, and when do they say what?
 
     python listen.py doom-2v2-talk
 
-Every trained agent reacts a little to any change in its picture. So if you also trained doom-2v2, which never
-heard a word, it is shown the same pictures. Only a clearly higher number than that means that teammates listen.
+To see if they listen, it swaps the word a player hears for one from another moment, and counts how often that changes
+the next choice of buttons. Every trained agent reacts a little to any change in its picture. So if you also trained
+doom-2v2, which never hears anything, it is shown the same pictures. Only a clearly higher number than that means that
+teammates listen. In doom-2v2-ping it does the same with pings.
+
+It also saves words.png next to the agent: what is different on the screen when a player says each word.
 """
 import argparse
 from pathlib import Path
 
+import cv2
 import numpy as np
 import torch
+from PIL import Image
 from stable_baselines3 import PPO
 
 from games import TEAM_GAMES, open_games
-from games.common import WORDS, draw_word, read_word
+from games.common import draw_word, read_word
+
+SAYS = {"talk": ["quiet", *"1234567"], "ping": ["quiet", "ping"]}  # what a player can say in each kind of game
 
 
 class Agent:
@@ -23,7 +30,7 @@ class Agent:
     def __init__(self, file):
         self.ppo = PPO.load(file)
         self.predict = self.ppo.predict
-        self.talks = file.parent.name.endswith("-talk")
+        self.talks = file.parent.name.split("-")[-1] in SAYS
 
     def chances(self, pictures):
         """One row per picture, with the chance of every combination of buttons."""
@@ -32,7 +39,7 @@ class Agent:
             with torch.no_grad():
                 seen, _ = self.ppo.policy.obs_to_tensor(pictures[start : start + 256])
                 rows = self.ppo.policy.get_distribution(seen).distribution  # one for each row of buttons
-            rows = rows[:-1] if self.talks else rows  # the last row is the word it says
+            rows = rows[:-1] if self.talks else rows  # the last row is what it says
             together = rows[0].probs
             for row in rows[1:]:
                 together = (together[:, :, None] * row.probs[:, None, :]).flatten(1)
@@ -41,12 +48,14 @@ class Agent:
 
 
 def watch(games, agent, steps):
-    """Let the agent play, and keep everything the players see."""
-    seen, pictures = [], games.reset()
+    """Let the agent play, and keep everything the players see, and the word each of them says then."""
+    seen, said, pictures = [], [], games.reset()
     for _ in range(steps):
-        pictures, *_ = games.step(agent.predict(pictures)[0])
+        choices = agent.predict(pictures)[0]
         seen.append(pictures)
-    return np.concatenate(seen)
+        said.append(choices[:, -1])
+        pictures, *_ = games.step(choices)
+    return np.concatenate(seen), np.concatenate(said)
 
 
 def swap_words(seen):
@@ -68,10 +77,28 @@ def reaction(agent, before, after):
     return change.mean() / 2  # half, because every change counts twice: one choice loses what another one gains
 
 
+def dictionary(seen, said, words):
+    """One tile for every word. It is light where the screen is lighter than usual when a player says that word, and
+    dark where it is darker."""
+    now = seen[:, :, :, -1].astype(np.float32)
+    tiles = np.zeros((words, 84, 84), np.float32)
+    for word in set(said):
+        tiles[word] = now[said == word].mean(axis=0) - now.mean(axis=0)
+    return np.clip(128 + 6 * tiles, 0, 255).astype(np.uint8)
+
+
+def draw(tiles, labels):
+    """All tiles in rows of four, each with its label."""
+    large = [cv2.resize(tile, (252, 252), interpolation=cv2.INTER_CUBIC) for tile in tiles]
+    for label, tile in zip(labels, large):
+        cv2.putText(tile, label, (8, 66), cv2.FONT_HERSHEY_SIMPLEX, 0.9, 255, 2)
+    return Image.fromarray(np.vstack([np.hstack(large[start : start + 4]) for start in range(0, len(large), 4)]))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("game", choices=[name for name in TEAM_GAMES if name.endswith("-talk")])
-    parser.add_argument("--steps", type=int, default=150, help="how many steps to watch every player for")
+    parser.add_argument("game", choices=[name for name in TEAM_GAMES if name.split("-")[-1] in SAYS])
+    parser.add_argument("--steps", type=int, default=500, help="how many steps to watch every player for")
     parser.add_argument("--runs", type=Path, default=Path("runs"), help="where agents are saved")
     args = parser.parse_args()
 
@@ -82,22 +109,24 @@ def main():
     agent = Agent(file)
     games = open_games(args.game, copies=4)
     try:
-        seen = watch(games, agent, args.steps)
+        seen, said = watch(games, agent, args.steps)
     finally:
         games.close()
     before, after = swap_words(seen)
-    print(f"{args.game}: a different word changes the next choice {reaction(agent, before, after):.1%} of the time")
-
-    silent_game = args.game.removesuffix("-talk")
+    silent_game, _, kind = args.game.rpartition("-")
+    word = "ping" if kind == "ping" else "word"
+    print(f"{args.game}: a different {word} changes the next choice {reaction(agent, before, after):.1%} of the time")
     silent_team = args.runs / silent_game / "agent.zip"
     if silent_team.exists():
-        print(f"{silent_game}, which never heard a word: {reaction(Agent(silent_team), before, after):.1%}")
+        print(f"{silent_game}, which never hears anything: {reaction(Agent(silent_team), before, after):.1%}")
     else:
-        print(f"To know if that is a lot, also train the team that cannot talk: python train.py {silent_game}")
+        print(f"To know if that is a lot, also train the team that hears nothing: python train.py {silent_game}")
 
-    words = np.bincount([read_word(picture) for picture in seen], minlength=WORDS)
-    print("how often each word is used:", ", ".join(
-        f"{word or 'quiet'} {count / words.sum():.0%}" for word, count in enumerate(words)))
+    shares = np.bincount(said, minlength=len(SAYS[kind])) / len(said)
+    labels = [f"{name} ({share:.0%})" for name, share in zip(SAYS[kind], shares)]
+    print("what they say:", ", ".join(labels))
+    draw(dictionary(seen, said, len(labels)), labels).save(file.with_name("words.png"))
+    print(f"saved {file.with_name('words.png')}: what is different on the screen when they say it")
 
 
 if __name__ == "__main__":

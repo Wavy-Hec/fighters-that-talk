@@ -1,6 +1,6 @@
 # Trained teams
 
-`play.py` uses these 2v2 Doom teams until you have trained your own. `doom-2v2-talk` was trained for 1,000,000 steps and the other two for 300,000, so its matches against `doom-2v2` are not a fair comparison. To film or test them, add `--runs agents`, for example `python versus.py doom-2v2-ping --runs agents`.
+`play.py` uses these 2v2 Doom teams until you have trained your own. Each was trained for 1,000,000 steps. To film or test them, add `--runs agents`, for example `python versus.py doom-2v2-ping --runs agents`.
 
 ## What the words mean
 

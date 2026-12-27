@@ -16,7 +16,7 @@ The white dash at the top shows which way the teammate is. The middle is straigh
 
 ## Does talking help?
 
-In 2v2 Pong, yes. In 2v2 Doom, not yet.
+In 2v2 Pong, yes. In 2v2 Doom, pings probably do, but words don't yet.
 
 <p align="center">
 <img src="gifs/pong-2v2-talk.gif" width="300" alt="Pong with two paddles on each side, and a number next to each player"><br>
@@ -26,23 +26,22 @@ In 2v2 Pong, yes. In 2v2 Doom, not yet.
 
 In this game, one teammate only sees the top half of the court and the other only the bottom half, so each can tell the other where the ball is. The upper number comes from the player who sees the top half. In this team, `7` and `5` mean "not in my half", `3` "on the rivals' side" and `1` "in the middle". They stay quiet when the ball is close to their own side.
 
-Four teams learned to talk like this. Four others see just as little, but never talk. When they all played each other, the talking teams won 383 of 512 matches.
+After a million steps of training, every kind of team had two tests:
 
-Do they really use what they hear? To find out, every team also played against itself, with one side misled: those players heard what was meant for players in another match. Both sides are equally good and hear equally much, but only one of them hears the truth. This is how often that side won:
+- **Against itself, but misled:** does the team use what it hears? The players on one side heard what was meant for players in another match. Both sides are the same team and hear equally much, but only one of them hears the truth. The table shows how often that side won. 50% would mean that what they hear makes no difference.
+- **Against teams that never talk:** is the team better off? The others trained just as long and see just as little.
 
-| The side with the truth | Won | Drawn | Lost |
-|---|:-:|:-:|:-:|
-| 2v2 Pong, words | 106 | 0 | 22 |
-| 2v2 Doom, words | 167 | 8 | 209 |
-| The same, a million steps | 102 | 4 | 86 |
-| 2v2 Doom, pings | 107 | 1 | 84 |
-| 2v2 Doom, pings all the time | 123 | 1 | 68 |
+| Matches won | Against itself, but misled | Against teams that never talk |
+|---|:-:|:-:|
+| 2v2 Pong, words | 83% | 75% |
+| 2v2 Doom, words | 53% | 39% |
+| 2v2 Doom, pings | 60% | 56% |
 
 **Words** have to get their meaning from the agents themselves. On their own, they never got that far, and their words stayed random. So now they get [speaking lessons](docs/rules.md#the-2v2-games) while they train. In a lesson, the code looks up where each player sees a rival, or the ball, and makes the words that tell this best more likely. Which word means what is still up to them, and every team ends up with other words.
 
-In Doom, such a word probably says too little: "there is a rival in front of me" does not help a teammate who can't see which way you are looking. And learning to talk seems to have a price there. After a million steps of training on both sides, three such teams lost 130 of 216 matches against teams that never talk.
+In Doom, such a word probably says too little: "there is a rival in front of me" does not help a teammate who can't see which way you are looking.
 
-**Pings** say more: your teammate sees which way the rival is from where *they* stand. But nobody tells the agents that pinging is useful. So they press the button about half of the time, whether they see a rival or not, and the difference in the table can still be luck. In the last row, the test presses it for them with every step, and there the difference is clear.
+**Pings** say more: your teammate sees which way the rival is from where *they* stand. The agents only have to learn when to ping. On their own, they pressed the button about half of the time, whether they saw a rival or not. Now they get lessons for that too, and ping about 8 out of 10 times when they see a rival. After a million steps, that seems to help. But these are only three teams, so it is not certain yet.
 
 [This page](docs/results.md) has all the experiments and numbers.
 

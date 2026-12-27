@@ -101,6 +101,7 @@ Fight six kinds of monsters in an arena.
 - While these teams train, points only teach them what to do, and speaking lessons only teach them what to say ([`games/speaking_lessons.py`](../games/speaking_lessons.py)). After every 128 steps, the agent goes through all the pictures it just saw once more. In each one, the words that best tell where this player sees a rival, or in Pong the ball, become more likely, and the others less. There are four answers: on the left, in the middle, on the right or nowhere. Staying quiet counts as a word too.
 - For the lessons, the code looks up in the game where the rival or the ball is. The players are not told while they play.
 - What a word tells is counted over about the last 500 steps of all matches, for both teams together. Which word means what is up to the agents. Nobody gets points for clear words, nor the tiny bonus for unpredictable ones. Without the lessons, the words [stay random](results.md#do-the-words-mean-anything).
+- Teams that ping get lessons too, but these only teach when to ping, because what a ping means is fixed. In pictures with a rival, pinging becomes more likely, and in the others less likely. Most pictures show nobody, so the two cases count equally in total.
 - A word is a white block in a black strip across the top tenth of the teammate's picture. Each word has its own place.
 - Talking only helps when your teammate knows something you don't, so in the 2v2 games the players see different things.
 
@@ -130,7 +131,7 @@ The two versions only differ in the talking and the speaking lessons:
 - Picture: rivals are painted white and the teammate black, because red and blue look the same in grey. The bar with health and ammunition is left out. Unlike in solo Doom, the red flash when a player gets hurt stays in. While a player is dead, Doom's list of kills covers part of the picture.
 - Everyone only sees what is in front of them, and crates block the view. But a white marker at the top shows which way the teammate is, like in most team shooters. In the middle means straight ahead, left means to the left, and at either end means behind. It is gone while the teammate is dead.
 
-Apart from the speaking lessons in `doom-2v2-talk`, the four versions only differ in what players can say and what they hear. What they hear always arrives in the same black strip at the top of the picture. In every version, that strip and the marker below it cover the top seventh of the screen.
+Apart from the lessons in `doom-2v2-talk` and `doom-2v2-ping`, the four versions only differ in what players can say and what they hear. What they hear always arrives in the same black strip at the top of the picture. In every version, that strip and the marker below it cover the top seventh of the screen.
 
 - `doom-2v2`: nobody says anything.
 - `doom-2v2-talk`: players say one of seven words, or stay quiet. The agents invent what the words mean. In the speaking lessons, the middle is the middle quarter of the screen, and if a player sees two rivals, the larger one counts.

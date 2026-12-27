@@ -8,7 +8,7 @@ from stable_baselines3.common.vec_env import VecFrameStack
 from games import speaking_lessons
 from games.common import SIGHTS, WORDS, TeamGame
 from games.past_selves import PastSelves
-from games.speaking_lessons import SpeakingLessons
+from games.speaking_lessons import PingLessons, SpeakingLessons
 from listen import told
 
 NOWHERE, LEFT, MIDDLE, RIGHT = range(len(SIGHTS))
@@ -18,12 +18,13 @@ class Looking(TeamGame):
     """Two rows of buttons and the words, in matches that never end. With every step, all players see something new:
     a white rival on the left, in the middle or on the right, or nobody. They get a point for turning to the rival."""
 
-    def __init__(self, matches):
-        super().__init__(matches, choices=[3, 2, WORDS])
-        self.dice = np.random.default_rng(0)
+    def __init__(self, matches, words=WORDS, nobody=0.55):
+        super().__init__(matches, choices=[3, 2, words])
+        self.dice, self.nobody = np.random.default_rng(0), nobody  # how often they see no rival
 
     def _look(self):
-        self.seen = self.dice.choice(len(SIGHTS), self.num_envs, p=[0.55, 0.15, 0.2, 0.1])
+        somebody = 1 - self.nobody
+        self.seen = self.dice.choice(len(SIGHTS), self.num_envs, p=[self.nobody, *np.array([3, 4, 2]) / 9 * somebody])
         pictures = np.full((self.num_envs, 84, 84, 1), 90, np.uint8)
         for picture, sight in zip(pictures, self.seen):
             if sight != NOWHERE:
@@ -45,10 +46,14 @@ class Looking(TeamGame):
         pass
 
 
+def make_agent(folder, **options):
+    games = PastSelves(VecFrameStack(Looking(matches=4, **options), 4), folder)
+    return PPO("CnnPolicy", games, n_steps=32, n_epochs=1, ent_coef=0.01, seed=0, device="cpu")
+
+
 @pytest.fixture
 def agent(tmp_path):
-    games = PastSelves(VecFrameStack(Looking(matches=4), 4), tmp_path)
-    return PPO("CnnPolicy", games, n_steps=32, n_epochs=1, ent_coef=0.01, seed=0, device="cpu")
+    return make_agent(tmp_path)
 
 
 def test_words_get_a_meaning(agent, monkeypatch):
@@ -148,3 +153,24 @@ def test_words_that_nobody_says_for_a_very_long_time(monkeypatch):
     for _ in range(1500):
         lessons.count(np.zeros(4, int), np.arange(4))
     assert np.isfinite(lessons.what_words_tell()).all()
+
+
+def test_players_learn_to_ping_when_they_see_a_rival(tmp_path, monkeypatch):
+    rare = {"words": 2, "nobody": 0.8}  # so staying quiet is right most of the time, but no use to anybody
+    agent, games = make_agent(tmp_path, **rare), VecFrameStack(Looking(matches=8, **rare), 4)
+
+    def how_often_they_ping():
+        seen, pinged, pictures = [], [], games.reset()
+        for _ in range(50):
+            seen.append(games.unwrapped.sights())
+            choices = agent.predict(pictures)[0]
+            pinged.append(choices[:, -1])
+            pictures, *_ = games.step(choices)
+        seen, pinged = np.concatenate(seen), np.concatenate(pinged)
+        return [pinged[seen == sight].mean() for sight in (NOWHERE, LEFT, MIDDLE, RIGHT)]
+
+    assert all(0.4 < share < 0.6 for share in how_often_they_ping())
+    monkeypatch.setattr(agent, "train", lambda: None)  # so it learns nothing from points, only from the lessons
+    agent.learn(8 * 32 * agent.n_envs, PingLessons())
+    nowhere, *rival = how_often_they_ping()
+    assert nowhere < 0.3 and min(rival) > 0.6

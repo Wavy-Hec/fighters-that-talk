@@ -32,9 +32,11 @@ class OnlyButtons(MultiCategoricalDistribution):
 class SpeakingLessons(BaseCallback):
     """Stable-Baselines3 calls the methods that start with _on while an agent trains."""
 
+    options = WORDS  # what a player can say
+
     def __init__(self):
         super().__init__()
-        self.counts = np.ones((WORDS, len(SIGHTS)))  # how often each word was said at each sight
+        self.counts = np.ones((self.options, len(SIGHTS)))  # how often each word was said at each sight
         self.pictures = None
 
     def _on_training_start(self):
@@ -82,8 +84,24 @@ class SpeakingLessons(BaseCallback):
             with torch.no_grad():  # the eyes stay as they are
                 pictures = torch.as_tensor(self.pictures[some], device=policy.device)
                 noticed = policy.extract_features(pictures, policy.pi_features_extractor)
-            chances = policy.action_net(noticed)[:, -WORDS:].softmax(dim=1)
+            chances = policy.action_net(noticed)[:, -self.options :].softmax(dim=1)
             clearness = (chances * tells[some]).sum(dim=1).mean()
             self.trainer.zero_grad()
             (-clearness).backward()
             self.trainer.step()
+
+
+class PingLessons(SpeakingLessons):
+    """Lessons for teams that ping. What a ping means is fixed: there is a rival, that way. So they only teach when to
+    ping. Most of the time nobody sees a rival, so it would look best to always stay quiet. That is why the two cases,
+    with a rival and without, count equally in total."""
+
+    options = 2  # quiet or ping
+
+    def what_words_tell(self):
+        nowhere, *somewhere = self.counts.sum(axis=0) / self.counts.sum()  # how often players saw a rival there
+        ping = np.array([-1 / nowhere] + [1 / sum(somewhere)] * 3)
+        return np.stack([-ping, ping]) / 2
+
+
+LESSONS = {"talk": SpeakingLessons, "ping": PingLessons}  # for the games that end like this

@@ -19,7 +19,7 @@ from stable_baselines3.common.vec_env import VecNormalize
 
 from games import ALL_GAMES, TEAM_GAMES, open_games
 from games.past_selves import PastSelves, remember
-from games.speaking_lessons import SpeakingLessons
+from games.speaking_lessons import LESSONS
 
 REPORT_EVERY, SAVE_EVERY = 10_000, 50_000
 
@@ -85,7 +85,8 @@ def main():
     agent.set_logger(configure(str(folder / f"log-from-{agent.num_timesteps}"), ["csv"]))
 
     print(f"Training {args.game}. You get a line every {REPORT_EVERY:,} steps.", flush=True)
-    lessons = SpeakingLessons() if args.game.endswith("-talk") else None
+    kind = args.game.rpartition("-")[2]
+    lessons = LESSONS[kind]() if kind in LESSONS else None
     start, began = agent.num_timesteps, time.time()
     goal = start + args.steps
     try:

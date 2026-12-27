@@ -127,8 +127,8 @@ def test_progress():
     assert "no score yet" in train.progress(agent, start=100_000, goal=200_000, seconds=60)
 
 
-@pytest.mark.parametrize("game, lessons", [("pong-2v2", 0), ("pong-2v2-talk", 2)])
-def test_only_teams_that_talk_get_speaking_lessons(game, lessons, tmp_path, monkeypatch):
+@pytest.mark.parametrize("game, lessons", [("pong-2v2", 0), ("pong-2v2-talk", 2), ("doom-2v2-ping", 2)])
+def test_only_teams_that_talk_or_ping_get_lessons(game, lessons, tmp_path, monkeypatch):
     given = []
     monkeypatch.setattr(SpeakingLessons, "lesson", lambda self: given.append(self))
     monkeypatch.setattr(train, "REPORT_EVERY", 500)  # so it trains in two parts

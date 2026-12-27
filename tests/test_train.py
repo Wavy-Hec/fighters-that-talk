@@ -1,4 +1,4 @@
-"""The scripts as you run them: train, resume, record, compare, and stop halfway."""
+"""The scripts as you run them: train, carry on, record, compare, and stop halfway."""
 import multiprocessing
 import os
 import pickle
@@ -13,6 +13,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 from PIL import Image
+from stable_baselines3 import PPO
 
 import train
 from games import open_games
@@ -36,8 +37,8 @@ def test_every_script(game, tmp_path):
     assert agent.exists()
     first = agent.read_bytes()
 
-    run("train.py", game, "--steps", 512, "--copies", 2, "--runs", tmp_path, "--resume")
-    assert agent.read_bytes() != first, "resuming did not change the agent"
+    run("train.py", game, "--steps", 2048, "--copies", 2, "--runs", tmp_path)
+    assert agent.read_bytes() != first, "it did not learn any more"
     rivals_kept = len(list((tmp_path / game / "past").glob("*.zip")))
     assert rivals_kept == (2 if "2v2" in game else 0)  # one older version from each run
 
@@ -54,16 +55,39 @@ def test_every_script(game, tmp_path):
         assert agent.with_name("words.png").exists()
 
 
-def test_resuming_keeps_the_points_scale(tmp_path):
-    run("train.py", "pong", "--steps", 512, "--copies", 2, "--runs", tmp_path)
-    run("train.py", "pong", "--steps", 512, "--copies", 2, "--runs", tmp_path, "--resume")
+def test_the_same_command_carries_on(tmp_path):
+    def training(steps):
+        return run("train.py", "pong", "--steps", steps, "--copies", 2, "--runs", tmp_path)
+
+    saved = tmp_path / "pong" / "agent.zip"
+    assert "carries on" not in training(512)
+    assert "It carries on from 512 steps." in training(1024)
+    assert PPO.load(saved).num_timesteps == 1024
     scale = pickle.loads((tmp_path / "pong" / "scale.pkl").read_bytes())
     assert scale.ret_rms.count > 1000, "the scale only remembers the second run"
+    before = saved.read_bytes()
+    assert "already has 1,024 steps" in training(1024)
+    assert saved.read_bytes() == before, "an agent that is finished must stay as it is"
+
+
+@pytest.mark.parametrize("missing, advice", [("scale.pkl", "can only play"), ("a button", "other buttons")])
+def test_an_agent_that_cannot_carry_on(missing, advice, tmp_path):
+    run("train.py", "pong", "--steps", 256, "--copies", 2, "--runs", tmp_path)
+    if missing == "scale.pkl":  # like the teams that come with the project
+        (tmp_path / "pong" / "scale.pkl").unlink()
+        game = "pong"
+    else:  # Boxing has more buttons than Pong
+        (tmp_path / "pong").rename(tmp_path / "boxing")
+        game = "boxing"
+    command = [sys.executable, "train.py", game, "--steps", "512", "--copies", "2", "--runs", str(tmp_path)]
+    result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True)
+    assert result.returncode != 0 and advice in result.stderr and "Traceback" not in result.stderr
 
 
 def test_recording_random_buttons(tmp_path):
-    out = run("record.py", "pong", "--seconds", 1, "--runs", tmp_path, "--out", tmp_path / "clip.gif")
+    out = run("record.py", "pong", "--seconds", 1, "--runs", tmp_path)
     assert "random buttons" in out
+    assert (tmp_path / "pong" / "0-steps.gif").exists(), "films belong next to the agent"
 
 
 @pytest.mark.parametrize("game, stop, reaches", [
@@ -209,25 +233,6 @@ def test_stopping_mid_save(tmp_path):
     with pytest.raises(KeyboardInterrupt):
         train.save(StoppedHalfway(), None, tmp_path)
     assert (tmp_path / "agent.zip").read_bytes() == b"old agent"
-
-
-def test_training_does_not_overwrite(tmp_path):
-    saved = tmp_path / "pong" / "agent.zip"
-    saved.parent.mkdir()
-    saved.write_bytes(b"old agent")
-    result = subprocess.run(
-        [sys.executable, "train.py", "pong", "--steps", "256", "--copies", "2", "--runs", tmp_path],
-        cwd=ROOT, capture_output=True, text=True,
-    )
-    assert result.returncode != 0 and "--resume" in result.stderr
-    assert saved.read_bytes() == b"old agent"
-
-
-def test_nothing_to_resume(tmp_path):
-    result = subprocess.run(
-        [sys.executable, "train.py", "pong", "--runs", tmp_path, "--resume"], cwd=ROOT, capture_output=True, text=True
-    )
-    assert result.returncode != 0 and "nothing to resume" in result.stderr
 
 
 @pytest.mark.parametrize("script, game", [

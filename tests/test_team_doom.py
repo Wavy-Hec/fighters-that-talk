@@ -19,7 +19,7 @@ import vizdoom as vzd
 
 from games import team_doom
 from games.common import read_word
-from games.team_doom import WHITE, YELLOW, TeamDoom, direction, team_points, turn_to
+from games.team_doom import BLUE, RED, WHITE, YELLOW, TeamDoom, direction, team_points, turn_to
 
 ROOT = Path(__file__).parent.parent
 # One choice from every row: walk, step sideways, turn, shoot.
@@ -212,6 +212,7 @@ class PretendMatches(TeamDoom):
         self.facts[:, 2] = 100
         self.facts[:, 3:5] = [[1000 * p, 0] for p in range(8)]
         self.facts[:, 5] = 90
+        self.at_the_start, self.steps, self.length = self.facts, 0, 525
         self.states = [SimpleNamespace(
             screen_buffer=np.full((120, 160, 3), 90, np.uint8),
             labels_buffer=np.ones((120, 160), np.uint8),
@@ -419,25 +420,43 @@ def test_no_settings_file_is_left(tmp_path, monkeypatch):
     assert not list(tmp_path.glob("*.ini"))
 
 
-def test_film_shows_four_views(match):
+def test_film_shows_a_map_and_four_views(match):
     game = match(smooth=True)
     game.step(STAND_STILL)
-    assert len(game.frames) == 4 and game.frames[0].shape == (240, 320, 3)
-    for top, left in ((0, 0), (0, 160), (120, 0), (120, 160)):
+    assert len(game.frames) == 4 and game.frames[0].shape == (240 + 240, 320, 3)
+    for top, left in ((240, 0), (240, 160), (360, 0), (360, 160)):
         below_the_colour = game.frames[0][top + 6, left : left + 160]
         assert (below_the_colour == 255).all(axis=1).any(), "there is no marker for the teammate"
+    assert {tuple(colour) for colour in game.frames[0][20:220].reshape(-1, 3)} >= {RED, BLUE}
+
+
+def test_film_moves_with_every_tic(match):
+    game = match(smooth=True)
+    for _ in range(3):
+        game.step(np.array([FORWARD] * 4))
+    maps = [frame[20:220] for frame in game.frames]
+    assert all((one != next_one).any() for one, next_one in zip(maps, maps[1:]))
+
+
+def test_points_so_far():
+    matches = PretendMatches()
+    matches.facts[:, 0], matches.facts[:, 1] = 50, 2  # left over from the match before
+    matches.at_the_start = matches.facts.copy()
+    matches.facts[5, :2] += 120, 1  # in the second match, a blue player is shot dead
+    matches.facts[6, 0] += 30  # and a red one is hit
+    assert [matches.points_so_far(0), matches.points_so_far(4)] == [(0, 0), (2.2, 0.3)]
 
 
 def test_film_shows_what_players_hear():
     def dash(colour):
         """Where the dash with this colour is in the view of player 4, who is in the second match."""
-        view = matches.get_images()[1][:120, :160]
+        view = matches.get_images()[1][240:360, :160]
         columns = np.flatnonzero((view[4:20, 30:] == colour).all(axis=2).any(axis=0)) + 30
         return columns.mean() if len(columns) else None
 
     def text():
         """If something is written in the view of player 6, the teammate."""
-        return (matches.get_images()[1][120 + 13 : 120 + 40, 5:60] == WHITE).all(axis=2).any()
+        return (matches.get_images()[1][360 + 13 : 360 + 40, 5:60] == WHITE).all(axis=2).any()
 
     matches = PretendMatches(hears="pings")
     matches.facts[4, 3:5], matches.facts[6, 3:5], matches.facts[5, 3:5] = (0, 0), (300, 0), (0, 300)

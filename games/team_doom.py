@@ -25,7 +25,7 @@ import cv2
 import numpy as np
 import vizdoom as vzd
 
-from .arena import ARENA, build_arena
+from .arena import ARENA, WHITE, YELLOW, build_arena, seen_from_above
 from .common import WORDS, TeamGame, draw_word, shrink
 from .doom import TICS
 
@@ -49,7 +49,7 @@ RULES = (
 )
 FACTS = ("DAMAGE_TAKEN", "DEATHCOUNT", "HEALTH", "POSITION_X", "POSITION_Y", "ANGLE")  # what we ask about each player
 KILLS = [getattr(vzd.GameVariable, f"PLAYER{number}_FRAGCOUNT") for number in (1, 2, 3, 4)]
-RED, BLUE, WHITE, YELLOW = (200, 40, 40), (60, 90, 230), (255, 255, 255), (255, 210, 0)  # colours in films
+RED, BLUE = (200, 40, 40), (60, 90, 230)  # colours in films
 
 
 def free_ports(count):
@@ -165,7 +165,7 @@ class TeamDoom(TeamGame):
         except (TimeoutError, vzd.ViZDoomUnexpectedExitException, vzd.ViZDoomErrorException) as problem:
             self._stop_jobs()
             last_words = "\n".join(self.log.read_text(errors="replace").splitlines()[-3:])
-            advice = "Start again, with --resume if you were training."
+            advice = "Type the same command again. A training carries on from its last save."
             raise RuntimeError(f"A Doom match froze or crashed. {problem}\n{last_words}\n{advice}") from problem
 
     def _stop_jobs(self):
@@ -183,7 +183,9 @@ class TeamDoom(TeamGame):
         self._restart()
         self.steps = 0
         self.words = np.zeros(self.num_envs, int)  # what every player said last, where 1 can also be a ping
-        return self._look()
+        pictures = self._look()
+        self.at_the_start = self.facts
+        return pictures
 
     def _restart(self):
         for doom in self.players:
@@ -222,13 +224,16 @@ class TeamDoom(TeamGame):
             look = self.smooth or tic == TICS - 1  # drawing is slow, so only draw when somebody will look
             self._everyone(lambda p: self.players[p].advance_action(1, look))
             if self.smooth:
-                self.states = [doom.get_state() for doom in self.players]
+                self._read()
                 self.frames += self.get_images()[:1]
+
+    def _read(self):
+        self.states = [doom.get_state() for doom in self.players]
+        self.facts = np.array([state.game_variables for state in self.states])
 
     def _look(self):
         """What every player sees now."""
-        self.states = [doom.get_state() for doom in self.players]
-        self.facts = np.array([state.game_variables for state in self.states])
+        self._read()
         return np.stack([self._picture(p) for p in range(self.num_envs)])
 
     def _in_view(self, p):
@@ -258,20 +263,27 @@ class TeamDoom(TeamGame):
                 sights[p] = 1 if across < 3 / 8 else 2 if across <= 5 / 8 else 3
         return sights
 
+    def _pinged(self, p):
+        """The rival player p points at: the one closest to where they aim. None if they do not ping or see nobody."""
+        if self.hears != "pings" or not self.words[p]:
+            return None
+        middle = self.states[p].screen_buffer.shape[1] / 2  # a person has a larger screen than agents
+        rivals = [(abs(label.x + label.width / 2 - middle), other)
+                  for other, label in self._in_view(p) if other % 2 != p % 2]
+        return min(rivals)[1] if rivals else None
+
+    def _nearest_rival(self, p):
+        first = p - p % 4
+        alive = [other for other in range(first, first + 4) if other % 2 != p % 2 and self.facts[other, 2] > 0]
+        return min(alive, key=lambda other: math.dist(self.facts[p, 3:5], self.facts[other, 3:5]), default=None)
+
     def _heard(self, p):
         """The word for player p."""
-        first = p - p % 4
-        teammate, rivals = first + (p + 2) % 4, []
-        if self.hears == "rivals":
-            alive = [other for other in range(first, first + 4) if other % 2 != p % 2 and self.facts[other, 2] > 0]
-            rivals = [(math.dist(self.facts[p, 3:5], self.facts[other, 3:5]), other) for other in alive]
-        elif self.hears == "pings" and self.words[teammate]:  # they point at the rival closest to where they aim
-            middle = self.states[teammate].screen_buffer.shape[1] / 2  # a person has a larger screen than agents
-            seen = [(other, label) for other, label in self._in_view(teammate) if other % 2 != p % 2]
-            rivals = [(abs(label.x + label.width / 2 - middle), other) for other, label in seen]
-        elif self.hears == "words":
+        teammate = p - p % 4 + (p + 2) % 4
+        if self.hears == "words":
             return self.words[teammate]
-        return direction(self.facts[p], self.facts[min(rivals)[1], 3:5]) if rivals else 0
+        rival = self._nearest_rival(p) if self.hears == "rivals" else self._pinged(teammate)
+        return direction(self.facts[p], self.facts[rival, 3:5]) if rival is not None else 0
 
     def _picture(self, p):
         """What player p sees. Rivals are painted white and the teammate black: red and blue look alike in grey."""
@@ -288,9 +300,30 @@ class TeamDoom(TeamGame):
             picture[8:12, middle - 2 : middle + 2] = 255
         return picture
 
+    def points_so_far(self, first):
+        """What the red and the blue team have earned in the match that starts with this player."""
+        damage, deaths = (self.facts - self.at_the_start)[first : first + 4, :2].T
+        harm = damage / 100 + deaths
+        return round(harm[1] + harm[3], 2), round(harm[0] + harm[2], 2)
+
+    def _map(self, first):
+        """The match from above, with both teams' points and the time left."""
+        players = [p for p in range(first, first + 4) if self.facts[p, 2] > 0]
+        dots = [(self.facts[p, 3:6], BLUE if p % 2 else RED,
+                 str(self.words[p]) if self.hears == "words" and self.words[p] else "") for p in players]
+        pings = [(self.facts[p, 3:5], self.facts[rival, 3:5]) for p in players
+                 if (rival := self._pinged(p)) is not None]
+        picture = seen_from_above(ARENA, 320, dots, pings)
+        red, blue = self.points_so_far(first)
+        seconds = (self.length - self.steps) * TICS // 35
+        for text, x in ((f"red {red:.2f}   blue {blue:.2f}", 8), (f"{seconds // 60}:{seconds % 60:02}", 276)):
+            cv2.putText(picture, text, (x, 15), cv2.FONT_HERSHEY_SIMPLEX, 0.5, WHITE, 1, cv2.LINE_AA)
+        return picture
+
     def get_images(self):
-        """Each match for people watching: the red team's two views on the left, the blue team's on the right. A white
-        dash shows which way the teammate is, and a yellow one which way the rival is that the player hears about."""
+        """Each match for people watching: a map from above, then the red team's two views on the left and the blue
+        team's on the right. In each view, a white dash shows which way the teammate is, and a yellow one which way the
+        rival is that the player hears about."""
         matches = []
         for first in range(0, self.num_envs, 4):
             views = [self.states[p].screen_buffer.copy() for p in range(first, first + 4)]
@@ -306,7 +339,7 @@ class TeamDoom(TeamGame):
                 if self.words[me] and self._heard(teammate):  # a ping without a rival in view does nothing
                     word = "ping" if self.hears == "pings" else str(self.words[me])
                     cv2.putText(view, word, (5, 28), cv2.FONT_HERSHEY_SIMPLEX, 0.6, WHITE, 2)
-            matches.append(np.vstack([np.hstack(views[:2]), np.hstack(views[2:])]))
+            matches.append(np.vstack([self._map(first), np.hstack(views[:2]), np.hstack(views[2:])]))
         return matches
 
     def close(self):

@@ -2,9 +2,8 @@
 
     python train.py doom-basic
     python train.py pokemon --steps 5_000_000 --copies 16
-    python train.py pong --resume
 
-The agent is saved every 50,000 steps, so you can stop with Ctrl+C at any time and resume later.
+The agent is saved every 50,000 steps. You can stop with Ctrl+C at any time, and the same command carries on.
 """
 import argparse
 import sys
@@ -44,25 +43,32 @@ def progress(agent, start, goal, seconds):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("game", choices=ALL_GAMES, metavar="game", help=", ".join(ALL_GAMES))
-    parser.add_argument("--steps", type=int, default=1_000_000, help="how long to train, over all copies and players")
+    parser.add_argument("--steps", type=int, default=1_000_000,
+                        help="how many steps the agent has in the end, added up over all copies and players")
     parser.add_argument("--copies", type=int, default=8, help="how many copies of the game to play at once")
-    parser.add_argument("--resume", action="store_true", help="carry on from the saved agent")
     parser.add_argument("--runs", type=Path, default=Path("runs"), help="where agents are saved")
     args = parser.parse_args()
 
     folder = args.runs / args.game
     file = folder / "agent.zip"
-    if args.resume and not file.exists():
-        parser.error(f"nothing to resume: there is no agent at {file}")
-    if file.exists() and not args.resume:
-        parser.error(f"{file} already exists. Add --resume to carry on, or rename its folder to start over.")
+    before = PPO.load(file) if file.exists() else None
+    done = before.num_timesteps if before else 0
+    if before and not (folder / "scale.pkl").exists():
+        parser.error(f"{file} is a small copy that can only play. Use another folder for --runs.")
+    if done >= args.steps:
+        print(f"{file} already has {done:,} steps. To train it further, use a larger --steps. To start over, rename "
+              f"the folder {folder}.")
+        return
     games = open_games(args.game, args.copies)
+    if before and before.action_space != games.action_space:
+        games.close()
+        parser.error(f"{file} was trained with other buttons. To start over, rename the folder {folder}.")
     if args.game in TEAM_GAMES:
         games = PastSelves(games, folder / "past")
 
     # Pong pays 1 point and Doom pays 100. So points are divided by their usual size in this game, and one step never
     # counts for more than 10 times that.
-    if args.resume:
+    if done:
         games = VecNormalize.load(folder / "scale.pkl", games)
         agent = PPO.load(file, env=games)
     else:
@@ -84,23 +90,23 @@ def main():
     agent.policy.to(memory_format=torch.channels_last)  # only changes the speed: about 20% faster without a GPU
     agent.set_logger(configure(str(folder / f"log-from-{agent.num_timesteps}"), ["csv"]))
 
-    print(f"Training {args.game}. You get a line every {REPORT_EVERY:,} steps.", flush=True)
+    print(f"Training {args.game}. You get a line every {REPORT_EVERY:,} steps."
+          + (f" It carries on from {done:,} steps." if done else ""), flush=True)
     kind = args.game.rpartition("-")[2]
     lessons = LESSONS[kind]() if kind in LESSONS else None
-    start, began = agent.num_timesteps, time.time()
-    goal = start + args.steps
+    began = time.time()
     try:
-        while agent.num_timesteps < goal:
-            next_save = min(agent.num_timesteps + SAVE_EVERY, goal)
+        while agent.num_timesteps < args.steps:
+            next_save = min(agent.num_timesteps + SAVE_EVERY, args.steps)
             while agent.num_timesteps < next_save:
                 agent.learn(min(REPORT_EVERY, next_save - agent.num_timesteps), lessons, reset_num_timesteps=False)
-                print(progress(agent, start, goal, time.time() - began), flush=True)
+                print(progress(agent, done, args.steps, time.time() - began), flush=True)
             save(agent, games, folder)
             if args.game in TEAM_GAMES:
                 remember(agent.policy, agent.num_timesteps, folder / "past")
         print(f"saved {file}")
     except KeyboardInterrupt:
-        carry_on = "Add --resume to carry on from the last save." if file.exists() else "There was no save yet."
+        carry_on = "The same command carries on from the last save." if file.exists() else "There was no save yet."
         sys.exit(f"stopped. {carry_on}")
     finally:
         games.close()

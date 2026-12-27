@@ -4,19 +4,38 @@ This program learns to play Doom, Pong, Pokémon Red and other games by trial an
 
 In some of the games, teammates can also talk. Either they say one of seven words, and settle during training which word stands for what they see. Or they ping a rival, and their teammate sees which way that rival is.
 
+You can [join a match](#play-it-yourself), with a trained teammate and against two trained rivals. Or [train your own player](#train-your-own), called an agent: the easiest game takes 5 minutes.
+
 <p align="center">
-<img src="gifs/doom-2v2-talk.gif" width="480" alt="A Doom match, seen through the eyes of all four players, with the word that each of them says"><br>
+<img src="gifs/doom-2v2-talk.gif" width="400" alt="A Doom match: a map from above with all four players and the words they say, and below it what each of them sees"><br>
 <a href="docs/rules.md#2v2-doom"><b>doom-2v2-talk</b></a><br>
 <sub>trained for 1,000,000 steps</sub>
 </p>
 
-Each view belongs to one player: the red team is on the left, the blue team on the right. Both are the same trained team. The number is the word this player says to their teammate. Nobody told them what the words mean, but most of the time you can see it: they stay quiet until a rival comes into view. `7` then means that the rival is in front or on the left, and `5` that the rival is on the right.
+On top is the arena from above, where every player lights up what they can see. Below are the views of all four, with the red team on the left. Both teams are the same trained team. A number is the word this player says to their teammate, and the white dash at the top of a view shows which way that teammate is. Nobody told them what the words mean, but most of the time you can see it: they stay quiet until a rival comes into view. `7` then means that the rival is in front or on the left, and `5` that the rival is on the right.
 
-The white dash at the top shows which way the teammate is. The middle is straight ahead. A step is one choice of what to press, and in Doom there are about 9 a second.
+A step is one choice of what to press, and in Doom there are about 9 a second. The agents see neither the map nor the points.
+
+## Watch it learn
+
+Every game has its own agent. This is the one for [Pokémon Red](docs/rules.md#pokémon-red) at four points of its training, at 10x speed. Each clip starts in the bedroom of a new game:
+
+<table align="center">
+<tr valign="top">
+<td align="center" width="50%"><img src="gifs/pokemon-0.gif" width="347" alt="The agent walks around in its bedroom"><br><b>before training</b><br><sub>15 points per try</sub></td>
+<td align="center" width="50%"><img src="gifs/pokemon-150000.gif" width="347" alt="The agent leaves its house and meets Professor Oak"><br><b>150,000 steps</b><br><sub>30 points per try</sub></td>
+</tr>
+<tr valign="top">
+<td align="center"><img src="gifs/pokemon-300000.gif" width="347" alt="The agent follows Professor Oak to his laboratory"><br><b>300,000 steps</b><br><sub>43 points per try</sub></td>
+<td align="center"><img src="gifs/pokemon.gif" width="347" alt="The agent picks Charmander and wins a fight against a Squirtle"><br><b>1,000,000 steps</b><br><sub>59 points per try</sub></td>
+</tr>
+</table>
+
+At first it presses random buttons, and in this clip it never leaves the bedroom. Later it finds the way out, meets Professor Oak and follows him to his laboratory. In the last clip it picks Charmander and wins its first fight, against its rival's Squirtle. That clip is a bit longer than the others, so you can see how the fight ends. The points are the average of 8 tries.
 
 ## Does talking help?
 
-In 2v2 Pong, yes. In 2v2 Doom, teammates do use each other's pings, but that has not made their team clearly better. Words don't help there yet.
+In 2v2 Pong, yes. In 2v2 Doom, teammates do use each other's pings, but that has not made their team clearly better. There is no sign yet that words help there.
 
 <p align="center">
 <img src="gifs/pong-2v2-talk.gif" width="300" alt="Pong with two paddles on each side, and a number next to each player"><br>
@@ -39,28 +58,89 @@ After a million steps of training, every kind of team had two tests:
 
 **Words** have to get their meaning from the agents themselves. On their own, they never got that far, and their words stayed random. So now they get [speaking lessons](docs/rules.md#the-2v2-games) while they train. In a lesson, the code looks up where each player sees a rival, or the ball, and makes the words that tell this best more likely. Which word means what is still up to them, and every team ends up with other words.
 
-In Doom, such a word says too little: "there is a rival in front of me" does not help a teammate who can't see which way you are looking. [A test](docs/results.md#why-words-say-so-little-in-doom) showed that even perfect words would only tell them that there is a rival, but not where.
+In Doom, such a word says too little: your teammate learns that there is a rival, but not where, because they can't see which way you are looking. [A test](docs/results.md#why-words-say-so-little-in-doom) showed that even perfect words would not tell them more.
 
 **Pings** say more: your teammate sees which way the rival is from where *they* stand. The agents only have to learn when to ping. On their own, they pressed the button about half of the time, whether they saw a rival or not. Now they get lessons for that too, and ping about 8 out of 10 times when they see a rival. All six teams that learned this won more often with the right pings than with wrong ones. But against six teams that never ping, they won only 462 of 864 matches. The best of them won 99 of its 144, and the worst only 41. So for now, the luck of the training matters more than the pings.
 
 [This page](docs/results.md) has all the experiments and numbers.
 
-## Watch it learn
+## Set it up
 
-Every game has its own player, called an agent. This is the one for [Pokémon Red](docs/rules.md#pokémon-red) at four points of its training, at 10x speed. Each clip starts in the bedroom of a new game:
+Tested on Linux with Python 3.12. Any version from 3.11 to 3.14 should work.
 
-<table align="center">
-<tr valign="top">
-<td align="center" width="50%"><img src="gifs/pokemon-0.gif" width="347" alt="The agent walks around in its bedroom"><br><b>before training</b><br><sub>15 points per try</sub></td>
-<td align="center" width="50%"><img src="gifs/pokemon-150000.gif" width="347" alt="The agent leaves its house and meets Professor Oak"><br><b>150,000 steps</b><br><sub>30 points per try</sub></td>
-</tr>
-<tr valign="top">
-<td align="center"><img src="gifs/pokemon-300000.gif" width="347" alt="The agent follows Professor Oak to his laboratory"><br><b>300,000 steps</b><br><sub>43 points per try</sub></td>
-<td align="center"><img src="gifs/pokemon.gif" width="347" alt="The agent picks Charmander and wins a fight against a Squirtle"><br><b>1,000,000 steps</b><br><sub>59 points per try</sub></td>
-</tr>
-</table>
+On GitHub, press the green Code button, choose Download ZIP and unpack it. Open a terminal in its folder. On Ubuntu, first add two things it may not come with, one for Python and one for the sound in Doom:
 
-At first it presses random buttons, and in this clip it never leaves the bedroom. Later it finds the way out, meets Professor Oak and follows him to his laboratory. In the last clip it picks Charmander and wins its first fight, against its rival's Squirtle. That clip is a bit longer than the others, so you can see how the fight ends. The points are the average of 8 tries.
+```bash
+sudo apt update && sudo apt install python3-venv libopenal1
+```
+
+Then install the rest, which takes about 1.5 GB. If you have an NVIDIA GPU, leave out the `torch` line: the last line then installs the GPU version, and training uses it automatically.
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install torch --index-url https://download.pytorch.org/whl/cpu
+pip install -r requirements.txt
+```
+
+In every new terminal, go to this folder and run `source .venv/bin/activate` first. Without it, Ubuntu does not know the command `python`.
+
+To get a newer version later, download the ZIP again and unpack it somewhere else. Copy everything from its folder into this one, let it replace the old files, and run the last `pip install` line again. Your agents in `runs/` and your game in `roms/` stay, but changes you made to the project's own files are lost.
+
+## Play it yourself
+
+Join a match of 2v2 Doom: you and a trained teammate against two trained rivals. Three trained teams come with the project, so this works straight away. But don't play [on public Wi-Fi](docs/rules.md#network-ports), because others there could reach the game.
+
+```bash
+python play.py doom-2v2-ping
+```
+
+<p align="center">
+<img src="docs/play.png" width="560" alt="The window when you play: your pistol, a rival between the crates, both teams' points, the time left, and at the top a strip with the words teammate and rival">
+</p>
+
+- **Keys:** walk and turn with the arrow keys, or walk and step sideways with `W` `A` `S` `D`. Shoot with the space bar or `Ctrl`. Hold `1` to ping the rival you see. `Escape` stops the game.
+- **Points:** your team gets one for every 100 damage and one for every kill. After a minute, the team with more points wins, and the next match starts by itself.
+- **The strip at the top** shows which way your teammate is, and the rival they ping. The middle is straight ahead, and both ends are behind you.
+
+In `doom-2v2-talk` you hold `1` to `7` to say a word instead, and the strip shows your teammate's word. The agents made the words up. [Here](agents/README.md#what-the-words-mean) is what they mean in the included team.
+
+If you train a team of your own with `python train.py doom-2v2-ping`, you play with that one from its first save on. Add `--runs agents` to play with the included team again. [Here](docs/rules.md#playing-it-yourself) are the rest of the rules for playing.
+
+## Train your own
+
+Teach an agent to shoot the monster in `doom-basic`. This takes about 5 minutes on a 4-core machine:
+
+```bash
+python train.py doom-basic --steps 120_000
+```
+
+It prints a line every 10,000 steps. The average score starts far below 0, because every shot and every moment costs points, and climbs to about 80.
+
+Film what it learned. This saves 8 seconds as a GIF in `runs/doom-basic/`:
+
+```bash
+python record.py doom-basic
+```
+
+And see [how good it is](docs/rules.md#testing-an-agent), compared with pressing random buttons:
+
+```bash
+python versus.py doom-basic
+```
+
+### Other games and longer training
+
+For another game, use the name under its clip [further down](#the-other-games), or one of the other versions of [2v2 Doom](docs/rules.md#2v2-doom). They all work straight away. Pokémon Red is called `pokemon`, and that game is not included: save your own copy (the USA/Europe version) as `roms/PokemonRed.gb`. Git ignores everything in `roms/`, so it cannot be uploaded by accident.
+
+Don't run 2v2 Doom on public Wi-Fi, because it keeps [network ports](docs/rules.md#network-ports) open.
+
+You can add these to any `train.py` command:
+
+- `--steps 5_000_000` trains until the agent has that many steps, added up over all copies and players. The default is 1,000,000.
+- `--copies 16` plays more copies at once. The default of 8 uses about 2 GB of memory. More is faster until you run out of CPU cores, except in 2v2 Pong, where all matches run in one program.
+
+Agents are saved in `runs/` every 50,000 steps. You can stop with Ctrl+C at any time, and the same command carries on from the last save. To start over, rename the agent's folder. On a 4-core machine without a GPU, a million steps takes about half an hour for Atari, 45 minutes for solo Doom and 2v2 Pong, an hour for 2v2 Doom and 75 minutes for Pokémon. Hard games need many more steps than that.
 
 ## The other games
 
@@ -106,84 +186,9 @@ Some you might not expect: in Doom the agent never sees its own health. And ever
 2. A small neural network looks at them and picks a button.
 3. The agent plays 8 copies of the game at once. After every 128 steps in each copy, whatever earned more points than expected becomes a bit more likely.
 
-This method is called PPO. The code for it comes from [Stable-Baselines3](https://github.com/DLR-RM/stable-baselines3). In the 2v2 games one agent plays all four players, and learns by playing against itself and against older versions of itself. Words are the exception: points do not teach them, [speaking lessons](docs/rules.md#the-2v2-games) do.
+This method is called PPO. The code for it comes from [Stable-Baselines3](https://github.com/DLR-RM/stable-baselines3). In the 2v2 games one agent plays all four players, and learns by playing against itself and against older versions of itself. Points do not teach it what to say or when to ping: [lessons](docs/rules.md#the-2v2-games) do.
 
 Doom runs on [ViZDoom](https://vizdoom.farama.org), Atari on [ALE](https://github.com/Farama-Foundation/Arcade-Learning-Environment) and Pokémon on [PyBoy](https://github.com/Baekalfen/PyBoy).
-
-## Set it up
-
-Tested on Linux with Python 3.12. Any version from 3.11 to 3.14 should work.
-
-On GitHub, press the green Code button, choose Download ZIP and unpack it. Open a terminal in its folder. On Ubuntu, first add the one thing it does not come with:
-
-```bash
-sudo apt update && sudo apt install python3-venv
-```
-
-Then install the rest. If you have an NVIDIA GPU, leave out the `torch` line: the last line then installs the GPU version, and training uses it automatically.
-
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-pip install torch --index-url https://download.pytorch.org/whl/cpu
-pip install -r requirements.txt
-```
-
-In every new terminal, go to this folder and run `source .venv/bin/activate` first. Without it, Ubuntu does not know the command `python`.
-
-## Play it yourself
-
-Join a match of 2v2 Doom: you and a trained teammate against two trained rivals. Three trained teams come with the project, so this works straight away. But don't play [on public Wi-Fi](docs/rules.md#network-ports), because others there could reach the game.
-
-```bash
-python play.py doom-2v2-ping
-```
-
-<p align="center">
-<img src="docs/play.png" width="560" alt="What you see when you play: your pistol, a rival between the crates, and what your teammate says in the top left corner">
-</p>
-
-Walk and turn with the arrow keys, or walk and step sideways with `W` `A` `S` `D`. Shoot with the space bar or `Ctrl`. Hold `1` to ping the rival you see. In the top left corner you read where your teammate is, and which way the rivals are that they ping. Close the window to stop.
-
-In `doom-2v2-talk` you hold `1` to `7` to say a word instead. The agents made the words up. [Here](agents/README.md#what-the-words-mean) is what they mean in the included team.
-
-If you train a team of your own with `python train.py doom-2v2-ping`, you play with that one from its first save on. To go back to the included team, rename the folder `runs/doom-2v2-ping`.
-
-## Train your own
-
-Teach an agent to shoot the monster in `doom-basic`. This takes about 5 minutes on a 4-core machine:
-
-```bash
-python train.py doom-basic --steps 120_000
-```
-
-It prints a line every 10,000 steps. The average score first drops and then climbs to about 80.
-
-Film what it learned. This saves 8 seconds as `gifs/doom-basic.gif`:
-
-```bash
-python record.py doom-basic
-```
-
-And see [how good it is](docs/rules.md#testing-an-agent), compared with pressing random buttons:
-
-```bash
-python versus.py doom-basic
-```
-
-### Other games and longer training
-
-For another game, use the name under its clip, or one of the other versions of [2v2 Doom](docs/rules.md#2v2-doom). They all work straight away. Pokémon Red is called `pokemon`, and that game is not included: save your own copy (the USA/Europe version) as `roms/PokemonRed.gb`. Git ignores everything in `roms/`, so it cannot be uploaded by accident.
-
-Don't run 2v2 Doom on public Wi-Fi, because it keeps [network ports](docs/rules.md#network-ports) open.
-
-You can add these to any `train.py` command:
-
-- `--steps 5_000_000` trains for longer. The default is 1,000,000 steps, added up over all copies and players.
-- `--resume` carries on from the saved agent, for another full `--steps` on top of what it already did. Without it, training refuses to start if there already is an agent, so nothing gets overwritten.
-- `--copies 16` plays more copies at once. The default of 8 uses about 2 GB of memory. More is faster until you run out of CPU cores, except in 2v2 Pong, where all matches run in one program.
-
-Agents are saved in `runs/` every 50,000 steps, so you can stop with Ctrl+C and resume later. On a 4-core machine without a GPU, a million steps takes about half an hour for Atari, 45 minutes for solo Doom and 2v2 Pong, an hour for 2v2 Doom and 75 minutes for Pokémon. Hard games need many more steps than that.
 
 ## The files
 
@@ -204,7 +209,7 @@ games/
   team_doom.py         2v2 Doom
   arena.py             the Doom arena
   past_selves.py       older rivals
-  speaking_lessons.py  for teams that talk
+  speaking_lessons.py  for teams that talk or ping
 
 docs/rules.md          every rule
 docs/results.md        every experiment

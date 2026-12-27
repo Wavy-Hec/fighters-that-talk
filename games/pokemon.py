@@ -24,7 +24,7 @@ STORY_EVENTS = slice(0xD747, 0xD887)  # one bit per thing that has happened in t
 BEDROOM = 38  # the map where a new game starts
 
 # About 14 minutes of game time, enough to get the first Pokemon. To go further into the story, raise it
-# (to 16384, say) and train with --resume.
+# (to 16384, say) and train on with a larger --steps.
 STEPS_PER_TRY = 2048
 
 

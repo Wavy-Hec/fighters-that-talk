@@ -5,6 +5,9 @@
 import math
 import struct
 
+import cv2
+import numpy as np
+
 ARENA = """
 ################
 #S....S..S....S#
@@ -20,6 +23,7 @@ ARENA = """
 ################
 """
 SQUARE = 96  # the size of one character on the map; a player is 32 wide
+WALL, FLOOR, WHITE, YELLOW = (110, 90, 60), (45, 45, 45), (255, 255, 255), (255, 210, 0)  # colours in films
 
 
 def build_arena(drawing, path):
@@ -80,3 +84,43 @@ def map_file(walls, spawns):
         listing += struct.pack("<ii8s", 12 + len(contents), len(part), name.encode())
         contents += part.encode()
     return b"PWAD" + struct.pack("<ii", 3, 12 + len(contents)) + contents + listing
+
+
+def seen_from_above(drawing, width, players, pings=()):
+    """A picture of the arena for the films. Every player is a dot, and lights up what they can see.
+
+    players: (x, y, facing), a colour and a word for each. pings: from where to where."""
+    rows = drawing.strip().splitlines()
+    scale = width / len(rows[0]) / SQUARE  # pixels for one step of 1 on the map
+    height = round(len(rows) * SQUARE * scale)
+    wall = np.array([[square == "#" for square in row] for row in rows], np.uint8)
+    wall = cv2.resize(wall, (width, height), interpolation=cv2.INTER_NEAREST) > 0
+
+    def pixel(x, y):  # on the map y goes up, in a picture down
+        spots = np.stack([x * scale, height - y * scale], axis=-1)
+        return spots.astype(int).clip(0, (width - 1, height - 1))
+
+    picture = np.full((height, width, 3), FLOOR, np.uint8)
+    for (x, y, facing), colour, _ in players:
+        rays = np.radians(facing + np.linspace(-45, 45, 91))[:, None]
+        away = np.arange(0, SQUARE * (len(rows) + len(rows[0])), SQUARE / 10)  # further than any arena
+        path = pixel(x + away * np.cos(rays), y + away * np.sin(rays))
+        ends = wall[path[..., 1], path[..., 0]]
+        ends[:, -1] = True
+        edge = path[np.arange(len(path)), ends.argmax(axis=1)]
+        lit = cv2.fillPoly(picture.copy(), [np.vstack([pixel(x, y), edge])], colour)
+        picture = cv2.addWeighted(picture, 0.75, lit, 0.25, 0)
+    picture[wall] = WALL
+    for start, end in pings:
+        start, end = pixel(*start), pixel(*end)
+        length = np.linalg.norm(end - start)
+        if length > 9:  # otherwise the two dots touch
+            tip = end - (end - start) * 9 / length  # next to the dot, not under it
+            cv2.arrowedLine(picture, start.tolist(), tip.astype(int).tolist(), YELLOW, 2, tipLength=8 / length)
+    for (x, y, _), colour, word in players:
+        dot = pixel(x, y).tolist()
+        cv2.circle(picture, dot, width // 45, colour, -1)
+        cv2.circle(picture, dot, width // 45, WHITE, 1)
+        beside = dot[0] + 9, dot[1] + (20 if dot[1] < 40 else -7)  # not on the top wall, where the points are
+        cv2.putText(picture, word, beside, cv2.FONT_HERSHEY_SIMPLEX, 0.5, WHITE, 1, cv2.LINE_AA)
+    return picture

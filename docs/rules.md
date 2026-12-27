@@ -4,7 +4,7 @@ What the agents see, what they can press, what earns them points and how they le
 
 - Every game: [seeing and pressing](#seeing-and-pressing), [learning](#learning)
 - Solo games: [Atari](#atari), [Doom](#solo-doom), [Pokémon Red](#pokémon-red)
-- Two against two: [both games](#the-2v2-games), [2v2 Pong](#2v2-pong), [2v2 Doom](#2v2-doom), [network ports](#network-ports)
+- Two against two: [both games](#the-2v2-games), [2v2 Pong](#2v2-pong), [2v2 Doom](#2v2-doom), [network ports](#network-ports), [playing it yourself](#playing-it-yourself)
 - Testing: [an agent](#testing-an-agent), [the words](#testing-the-words)
 
 ## Seeing and pressing
@@ -15,7 +15,7 @@ What the agents see, what they can press, what earns them points and how they le
 
 ## Learning
 
-- The method is PPO, with the usual settings for learning from pictures. They are all in [`train.py`](../train.py), with what each one does.
+- The method is PPO, with the usual settings for learning from pictures. The ones this project sets are in [`train.py`](../train.py), with what each one does. The rest are the defaults of Stable-Baselines3.
 - The agent learns after every 128 steps in each copy of the game.
 - Points soon beat points later. A future point counts 1% less for every step it is away. After 100 steps (11 seconds in Doom, 40 in Pokémon) about a third is left.
 - Points are divided by their usual size, and one step never counts for more than ten times that. The scores you see are always the real points.
@@ -88,8 +88,8 @@ Fight six kinds of monsters in an arena.
 - Points: +0.1 per new tile, +1 per team level, +2 per story event, +10 per gym badge. Nothing is ever taken away.
 - Buttons: up, down, left, right, A and B. A step lasts 24 frames (0.4 seconds).
 - Every try starts in the bedroom of a new game.
-- Time: 2,048 steps, about 14 minutes in the game. That is enough to get the first Pokémon. To aim for gym badges, raise `STEPS_PER_TRY` in `games/pokemon.py` and carry on with `--resume`.
-- There is no Start or Select button, which keeps the agent out of the main menu. It also means it can never use moves like Cut, so the second badge is as far as it can get. To go further, add `"start"` to `BUTTONS` in the same file and train a new agent.
+- Time: 2,048 steps, about 14 minutes in the game. That is enough to get the first Pokémon. To aim for gym badges, raise `STEPS_PER_TRY` in `games/pokemon.py` and train on with a larger `--steps`.
+- There is no Start or Select button, which keeps the agent out of the main menu. It also means it can never use moves like Cut, so the second badge is as far as it can get. To go further, add `"start"` to `BUTTONS` in the same file, rename the folder `runs/pokemon` if you have one, and train a new agent.
 - The code checks that your copy of the game is the USA/Europe version.
 
 ## The 2v2 games
@@ -101,7 +101,7 @@ Fight six kinds of monsters in an arena.
 - While these teams train, points only teach them what to do, and speaking lessons only teach them what to say ([`games/speaking_lessons.py`](../games/speaking_lessons.py)). After every 128 steps, the agent goes through all the pictures it just saw once more. In each one, the words that best tell where this player sees a rival, or in Pong the ball, become more likely, and the others less. There are four answers: on the left, in the middle, on the right or nowhere. Staying quiet counts as a word too.
 - For the lessons, the code looks up in the game where the rival or the ball is. The players are not told while they play.
 - What a word tells is counted over about the last 500 steps of all matches, for both teams together. Which word means what is up to the agents. Nobody gets points for clear words, nor the tiny bonus for unpredictable ones. Without the lessons, the words [stay random](results.md#do-the-words-mean-anything).
-- Teams that ping get lessons too, but these only teach when to ping, because what a ping means is fixed. In pictures with a rival, pinging becomes more likely, and in the others less likely. Most pictures show nobody, so the two cases count equally in total.
+- Teams that ping get lessons too, but these only teach when to ping, because what a ping means is fixed. In pictures with a rival, pinging becomes more likely, and in the others less likely. Most pictures show nobody, so the two cases count equally in total. Points do not teach when to ping.
 - A word is a white block in a black strip across the top tenth of the teammate's picture. Each word has its own place.
 - Talking only helps when your teammate knows something you don't, so in the 2v2 games the players see different things.
 
@@ -136,19 +136,21 @@ Apart from the lessons in `doom-2v2-talk` and `doom-2v2-ping`, the four versions
 - `doom-2v2`: nobody says anything.
 - `doom-2v2-talk`: players say one of seven words, or stay quiet. The agents invent what the words mean. In the speaking lessons, the middle is the middle quarter of the screen, and if a player sees two rivals, the larger one counts.
 - `doom-2v2-ping`: players ping, or stay quiet. A ping shows their teammate which way the rival is that they see, or the one closest to the middle of their screen if they see two. If they see no rival, nothing happens. Like a word, the direction is a number from 1 to 7: 4 is straight ahead for the listener, 3 to 1 is further and further to the left, and 5 to 7 further and further to the right.
-- `doom-2v2-told`: nobody says anything, but the game itself always tells every player which way the nearest rival is, even if nobody sees them. No teammate could know this much, so it shows how much there is to win.
+- `doom-2v2-told`: nobody says anything, but the game itself always tells every player which way the nearest rival is, even if nobody sees them. No teammate could know this much. It is only there for comparison.
 
 <table align="center">
 <tr valign="top">
-<td align="center" width="33%"><img src="../gifs/doom-2v2.gif" width="270" alt="A match seen through the eyes of all four players, without any words"><br><b>doom-2v2</b></td>
-<td align="center" width="33%"><img src="../gifs/doom-2v2-ping.gif" width="270" alt="The same kind of match, with the word ping whenever a player points at a rival"><br><b>doom-2v2-ping</b></td>
-<td align="center" width="33%"><img src="../gifs/doom-2v2-told.gif" width="270" alt="The same kind of match, with a yellow dash that shows where the nearest rival is"><br><b>doom-2v2-told</b></td>
+<td align="center" width="50%"><img src="../gifs/doom-2v2-ping.gif" width="300" alt="A map with yellow arrows from players to the rivals they ping, and the views of all four players"><br><b>doom-2v2-ping</b></td>
+<td align="center" width="50%"><img src="../gifs/doom-2v2.gif" width="300" alt="The same kind of match without any arrows or words"><br><b>doom-2v2</b></td>
+</tr>
+<tr valign="top">
+<td align="center" colspan="2"><img src="../gifs/doom-2v2-told.gif" width="300" alt="The same kind of match, with a yellow dash in every view that shows where the nearest rival is"><br><b>doom-2v2-told</b></td>
 </tr>
 </table>
 
 `doom-2v2-talk` is on the [front page](../README.md).
 
-The clips show all four players at once, the red team on the left. The white dash at the top of a view is the marker for the teammate. A yellow dash shows which way the rival is that this player hears about. In both cases the middle is straight ahead. `ping` or a number is what this player says.
+The clips show the arena from above, with both teams' points and the time left. Every player lights up what they can see. A yellow arrow is a ping, and a number is the word this player says. In a view, `ping` means that this player pings a rival. Below are the views of all four players, the red team on the left. The white dash at the top of a view is the marker for the teammate, and a yellow dash shows which way the rival is that this player hears about. In both cases the middle is straight ahead. The agents never see the map, the points or the time.
 
 #### The arena
 
@@ -173,21 +175,24 @@ It is drawn as text in [`games/arena.py`](../games/arena.py). Move the walls (`#
 
 Doom runs a match as a small network game between four copies of itself. While it runs, each match keeps four ports open that other devices on your network could reach, so don't run 2v2 Doom on public Wi-Fi. No other game opens a port.
 
-If a match ever freezes or crashes, training stops with an error instead of hanging, and `--resume` carries on from the last save.
+If a match ever freezes or crashes, training stops with an error instead of hanging, and the same command carries on from the last save.
 
 #### Playing it yourself
 
-You play with your own team if you have trained one, and otherwise with a team that comes with the project ([`agents/`](../agents)). You are on the red team. Escape opens Doom's own menu, and apart from the keys on the [front page](../README.md#play-it-yourself) no other key does anything. So you can do exactly what the agents can do. But you see more: a large picture in colour, with your health.
+You play with your own team if you have trained one, and otherwise with a team that comes with the project ([`agents/`](../agents)). You are on the red team, and your teammate and both rivals are the same trained team. Apart from the keys on the [front page](../README.md#play-it-yourself) no other key does anything, and neither does the mouse. So you have the same buttons as the agents. But you see and press 35 times a second, and they only about 9 times. You also know more: you get a large picture in colour, your health, both teams' points, the time left and Doom's sounds.
 
-Once a second you read where your teammate is, and their last ping or the word they said most. While they are dead, you only read that. The newest line is at the bottom. The agents see all of it with every step. When a minute is over, the score starts again and everybody plays on from where they are.
+When the minute is over, the window shows for two seconds who won. The next match starts by itself, and everybody appears at a new place with full health.
+
+The strip at the top of the window shows what the agents get at the top of their picture: which way the teammate is, and what they say or ping. While they are dead, the word `teammate` is gone, but they can still talk and ping. For you, a word or a ping stays for one second after the last one, and `rival` points exactly at the place. For the agents it only lasts as long as the teammate holds the button, and a ping is only one of seven directions.
 
 ## Testing an agent
 
 - `versus.py` plays 8 tries, or 8 matches in a 2v2 game. That is a small sample, so luck plays a part. Add up a few runs before you believe a difference.
-- In a 2v2 game your team plays against random buttons, half of the matches on each side. A team that hears words, pings or directions also plays against itself, with the other side misled: those players hear what the same players in the next match hear. If you have also trained the version where nobody hears anything (`doom-2v2` or `pong-2v2`), it plays that silent team as well.
+- In a 2v2 game your team plays against random buttons, half of the matches on each side. It also plays the team that comes with the project, if there is one for this game. A team that hears words, pings or directions also plays against itself, with the other side misled: those players hear what the same players in the next match hear. If you have also trained the version where nobody hears anything (`doom-2v2` or `pong-2v2`), it plays that silent team as well.
 - While a 2v2 team trains, the average score only counts the matches against its older versions. Above 0 means that it beats them.
 - Training also saves all its numbers, for `doom-basic` in `runs/doom-basic/log-from-0/progress.csv`.
-- `record.py` makes a new film every time. Add `--seconds 20` for a longer one. In 2v2 Doom it leaves out the first 2 seconds, when everybody arrives in a bright flash. Without a trained agent it presses random buttons.
+- `record.py` saves a clip next to the agent, in `runs/`. A new clip of the same agent replaces the last one, unless you add for example `--out best.gif`. Add `--seconds 20` for a longer one. In 2v2 Doom it leaves out the first 2 seconds, when everybody arrives in a bright flash. Without a trained agent it presses random buttons.
+- The clips on these pages are picked: they show the liveliest seconds of a few tries or matches. Most of the time, less happens.
 
 ## Testing the words
 
@@ -199,7 +204,7 @@ python versus.py doom-2v2-talk
 python listen.py doom-2v2-talk
 ```
 
-`versus.py` plays 8 matches at a time, so run it a few times and add them up. The same works for `doom-2v2-ping` and `doom-2v2-told`. Muting the other side would be simpler, but [shows less](results.md#why-not-just-mute-one-side).
+`versus.py` plays 8 matches at a time, so run it a few times and add them up. It also does this for `doom-2v2-ping` and `doom-2v2-told`. `listen.py` only takes games that end in `-talk` or `-ping`. Muting the other side would be simpler, but [shows less](results.md#why-not-just-mute-one-side).
 
 Does a team that can talk also become better than one that cannot? For that, train `doom-2v2` for equally long before you run `versus.py`, and the two teams play each other as well. But even two trainings of the same game can turn out very differently. So repeat this several times, each time in a new folder: add for example `--runs runs-2` to every command.
 

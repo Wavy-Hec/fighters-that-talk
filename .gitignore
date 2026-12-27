@@ -15,6 +15,7 @@ roms/*
 # Trained agents and logs. Only the small ones that come with the project are included.
 runs*/
 !agents/*/agent.zip
+agents/*/*.gif
 
 # Files that Python and Doom leave behind
 __pycache__/

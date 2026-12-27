@@ -1,4 +1,4 @@
-"""versus.py: an agent against random buttons, a team against its misled self and against the silent one."""
+"""versus.py: an agent against random buttons, and a team against its misled self and against other teams."""
 import sys
 
 import numpy as np
@@ -64,11 +64,12 @@ class Agent:
 def run(tmp_path, monkeypatch, capsys):
     """Run versus.py with pretend agents and games. The first agent is the one to score."""
 
-    def main(games, agents, matches=2):
+    def main(games, agents, matches=2, included=tmp_path / "included"):
         for name in agents:
-            (tmp_path / name).mkdir()
+            (tmp_path / name).mkdir(parents=True)
             (tmp_path / name / "agent.zip").touch()
-        monkeypatch.setattr(versus.PPO, "load", lambda file: agents[file.parent.name])
+        monkeypatch.setattr(versus, "INCLUDED", included)
+        monkeypatch.setattr(versus.PPO, "load", lambda file: agents[str(file.parent.relative_to(tmp_path))])
         monkeypatch.setattr(versus, "open_games", lambda name, copies: games)
         options = ["--games", str(matches), "--runs", str(tmp_path)]
         monkeypatch.setattr(sys, "argv", ["versus.py", next(iter(agents)), *options])
@@ -110,6 +111,19 @@ def test_playing_the_silent_team(game, choice, run):
     if game.endswith("-talk"):
         # The talking team has players 0 and 2 in the first match, and 1 and 3 in the second. Only they speak.
         assert (np.array(games.said)[:, :, 0] == [5, 0, 5, 0, 0, 5, 0, 5]).all()
+
+
+def test_playing_the_included_team(run):
+    lines = run(CountingGame(), {"doom-2v2": Agent(1), "included/doom-2v2": Agent(1)})
+    assert lines == [
+        "doom-2v2 against random buttons: 2 won, 0 drawn, 0 lost, +12.0 points per match",
+        "doom-2v2 against the included team: 0 won, 2 drawn, 0 lost, +0.0 points per match",
+    ]
+
+
+def test_the_included_team_does_not_play_itself(run, tmp_path):
+    lines = run(CountingGame(), {"doom-2v2": Agent(1)}, included=tmp_path)
+    assert len(lines) == 1 and "random buttons" in lines[0]
 
 
 def test_draw():

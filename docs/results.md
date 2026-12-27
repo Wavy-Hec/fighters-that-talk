@@ -1,6 +1,6 @@
 # The experiments
 
-Can teammates help each other by talking? In [2v2 Pong](#2v2-pong) they can. In 2v2 Doom, teams use the pings they get, but that has not made them clearly better than teams that never talk. Words don't help there yet. Everything here is about [2v2 Doom](rules.md#2v2-doom), except the part about [2v2 Pong](#2v2-pong). [Back to the front page](../README.md).
+Can teammates help each other by talking? In [2v2 Pong](#2v2-pong) they can. In 2v2 Doom, teams use the pings they get, but that has not made them clearly better than teams that never talk. There is no sign yet that words help there. Everything here is about [2v2 Doom](rules.md#2v2-doom), except the part about [2v2 Pong](#2v2-pong). [Back to the front page](../README.md).
 
 Unless it says otherwise, all teams train for 300,000 steps, which takes about 17 minutes each on a 4-core machine. That is short: with more training, much of this could change. Three teams of each kind were trained from nothing, and six with speaking lessons. For the last and largest test, there are six teams with pings and six without, all trained for a million steps. Each of them plays red in half of its matches and blue in the other half.
 
@@ -50,8 +50,8 @@ Each team played 64 matches against itself (the told teams 8), with one side mis
 
 If the side with the truth wins more often, the team relies on what it hears. That does not mean that it is better off than a team that never talks, because false words may hurt more than true ones help. That comparison is [further down](#against-teams-that-never-talk).
 
-- **Words** don't help in 2v2 Doom yet. The players react to them, as you can see below, but that does not win them matches. [Below](#why-words-say-so-little-in-doom) you can see why. After 300,000 steps, the side with the truth even lost more often than it won. By luck alone, that would come up about 1 time in 29, and almost all of it comes from two of the six teams. After a million steps, it won a little more often, but that can be luck.
-- **Pings** show the teammate which way the rival is from where *they* stand, so they can turn there right away. Without lessons, the truth won 107 to 84, but the whole lead came from one of the three teams. When the test pressed the ping button for both sides with every step, it was 123 to 68. So the pings were useful, but the teams did not send them when it mattered. That is why they get [lessons](rules.md#the-2v2-games) now, which teach them when to ping. With those, the truth won more often in every team: in all three after 300,000 steps, and in all six after a million. By luck alone, 229 to 149 would come up about 1 time in 22,000.
+- **Words:** no sign yet that they help in 2v2 Doom. The players react to them, as you can see below, but that does not win them matches. [This](#why-words-say-so-little-in-doom) is probably why. After 300,000 steps, the side with the truth even lost more often than it won. By luck alone, that would come up about 1 time in 29, and almost all of it comes from two of the six teams. After a million steps, it won a little more often, but that can be luck.
+- **Pings** show the teammate which way the rival is from where *they* stand, so they can turn there right away. Without lessons, the truth won 107 to 84, but the whole lead came from one of the three teams. When the test pressed the ping button for both sides with every step, it was 123 to 68. So the teams react to pings, but they did not send them when it mattered. That is why they get [lessons](rules.md#the-2v2-games) now, which teach them when to ping. With those, the truth won more often in every team: in all three after 300,000 steps, and in all six after a million. By luck alone, 229 to 149 would come up about 1 time in 22,000.
 - **Told:** in `doom-2v2-told`, the game itself always tells every player which way the nearest rival is. No teammate could know that much. These teams rely on it so much that they won every match. So this test does notice when a team uses what it hears.
 
 In [2v2 Pong](#2v2-pong), the misled side loses most of its matches, too.
@@ -92,7 +92,7 @@ A word tells what the speaker sees: a rival on the left, in the middle or on the
 
 The last column counts guesses that are off by less than 45 degrees, because a player sees 45 degrees to each side. Walls and crates can still be in the way.
 
-So a word tells that there is a rival, but it says nothing new about where. If teammates could also see which way the speaker is looking, a word could be worth almost as much as a ping.
+So a word tells that there is a rival, but it says nothing new about where. If teammates could also see which way the speaker is looking, a word would only have to tell them that there is a rival.
 
 ## Against teams that never talk
 
@@ -109,13 +109,26 @@ Does a team become better if it trains with pings or words? Each team also playe
 | Words, speaking lessons | 170, 6, 256 | 32, 44, 20, 30, 20, 24 |
 | The same, a million steps on both sides | 85, 1, 130 | 39, 31, 15 |
 
-- **Pings:** no clear difference in any version. After a million steps, five of the six teams won more often than they lost, but the sixth lost 102 of its 144 matches.
+- **Pings:** no clear difference in any version. After a million steps, five of the six teams won more matches than they lost, one of them only just (71 to 69). The sixth lost 102 of its 144.
 - **Words:** fewer wins than losses in every version, although in three of the four rows one team won more than it lost. More training has not changed that: after a million steps, the first three teams with speaking lessons won 85 of 216 matches, after 96 of 216 before. The bonus clearly made teams worse if it was large. Three times as much made the words clearer (61%, 61% and 56%), but those teams lost 189 of 216 matches. And the one team that trained with the normal bonus for a million steps lost 60 of 64.
-- **Told:** more wins than losses, but one of the three teams still lost more than it won. So even for players who always know where the nearest rival is, winning is not certain. In this small arena, players see a rival a third to half of the time anyway.
+- **Told:** more wins than losses, but one of the three teams still lost more than it won. So they depend on what they are told, as you can see [above](#do-they-use-what-they-hear), but that has not made them clearly better.
+
+### What a good player could do with it
+
+Our teams are still beginners, so we also wrote simple scripted players. They know the arena, walk around, and turn to any rival they see and shoot. A fifth of their moves are random. Then one team of them got to know more than the other:
+
+| What one team knows | Won | Drawn | Lost |
+|---|:-:|:-:|:-:|
+| Nothing more than the other | 15 | 2 | 15 |
+| When their teammate sees a rival | 22 | 0 | 10 |
+| And which way that rival is, like a ping | 23 | 0 | 9 |
+| Always which way the nearest rival is | 8 | 0 | 0 |
+
+So in this arena, players who make good use of what they hear can win a lot with it. But two silent teams with a million steps lost 8 of 8 matches each against scripted players. One of them won 6 of 8 when half of the scripted players' moves were random.
 
 ## How sure is this?
 
-The matches of a team against its misled self are the fairest test: both sides are the same team.
+The matches of a team against its misled self are the fairest test of whether it uses what it hears, because both sides are the same team. But they don't tell how good that team is.
 
 Matches between different teams tell much less, because the same training can turn out very differently each time. The pings show how much. After a million steps, the first three teams with pings won 122 matches against the first three without, and lost 91. That looked like a success. Then three more of each kind were trained in exactly the same way. This is how many of 24 matches each ping team won against each silent team:
 
@@ -135,9 +148,12 @@ Some teams are simply good and others bad, with or without pings. So every train
 | 2v2 Pong, words | 4 and 4 | 75% | 60% to 90% |
 | Pings, a million steps | 6 and 6 | 54% | 38% to 70% |
 | Pings, lessons | 3 and 3 | 42% | 9% to 74% |
+| Pings, no lessons | 3 and 3 | 52% | 28% to 76% |
 | Told by the game | 3 and 3 | 59% | 23% to 94% |
 | Words, speaking lessons | 6 and 3 | 40% | 24% to 56% |
 | The same, a million steps | 3 and 3 | 40% | 1% to 78% |
+| Words, no help | 3 and 3 | 32% | 6% to 59% |
+| Words, bonus | 3 and 3 | 37% | 3% to 72% |
 | Words, large bonus | 3 and 3 | 12% | 0% to 35% |
 
 If the range includes 50%, nobody can say yet whether that kind is better or worse than a silent team. With only three teams of a kind, it almost always does. (For those who want to check: a 95% interval from a model with random effects for both teams.)

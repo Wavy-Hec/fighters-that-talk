@@ -1,5 +1,7 @@
 """Film a game as a GIF. Uses your trained agent if there is one, otherwise random buttons.
 
+The film is saved next to the agent, and its name says how many steps the agent had.
+
     python record.py doom-basic
     python record.py pokemon --seconds 20
 """
@@ -24,7 +26,7 @@ def main():
     parser.add_argument("game", choices=ALL_GAMES, metavar="game", help=", ".join(ALL_GAMES))
     parser.add_argument("--seconds", type=float, default=8, help="how long the GIF is")
     parser.add_argument("--runs", type=Path, default=Path("runs"), help="where agents are saved")
-    parser.add_argument("--out", type=Path, help="default: gifs/<game>.gif")
+    parser.add_argument("--out", type=Path, help="default: runs/<game>/<steps>-steps.gif")
     args = parser.parse_args()
 
     games = open_games(args.game, copies=1, filming=True)
@@ -46,7 +48,7 @@ def main():
 
     size = (320, round(320 * frames[0].shape[0] / frames[0].shape[1]))
     film = [Image.fromarray(frame).resize(size, Image.Resampling.NEAREST) for frame in frames[skip::keep]]
-    out = args.out or Path("gifs") / f"{args.game}.gif"
+    out = args.out or args.runs / args.game / f"{agent.num_timesteps if agent else 0}-steps.gif"
     out.parent.mkdir(parents=True, exist_ok=True)
     film[0].save(out, save_all=True, append_images=film[1:], duration=pause, loop=0, optimize=True)
     who = f"trained agent ({agent.num_timesteps:,} steps)" if agent else "random buttons"

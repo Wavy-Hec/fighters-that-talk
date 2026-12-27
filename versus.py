@@ -3,7 +3,8 @@
     python versus.py pokemon
     python versus.py doom-2v2-talk
 
-In a solo game both play on their own and you get their average scores. In a 2v2 game they play each other.
+In a solo game both play on their own and you get their average scores. In a 2v2 game they play each other, and your
+team also plays the one that comes with the project, if there is one.
 A team that hears words, pings or directions also plays against itself, with the other side misled: those players
 hear what is meant for players in another match. Both sides hear equally much, so that shows if the team uses what it
 hears. If you have also trained the version where nobody hears anything, doom-2v2 or pong-2v2, the team plays that
@@ -16,6 +17,8 @@ import numpy as np
 from stable_baselines3 import PPO
 
 from games import ALL_GAMES, TEAM_GAMES, open_games
+
+INCLUDED = Path(__file__).parent / "agents"  # the teams that come with the project
 
 
 def play(games, choose):
@@ -88,6 +91,10 @@ def main():
     try:
         if args.game in TEAM_GAMES:
             rivals = {"random buttons": random_buttons}
+            included = INCLUDED / args.game / "agent.zip"
+            if included.exists() and included.resolve() != file.resolve():
+                team = PPO.load(included)
+                rivals["the included team"] = lambda pictures: team.predict(pictures)[0]
             silent_game, _, hears = args.game.rpartition("-")
             if hears in ("talk", "ping", "told"):
                 if args.games > 1:

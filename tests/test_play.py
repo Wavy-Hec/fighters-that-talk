@@ -11,6 +11,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
+import pygame
 import pytest
 import vizdoom as vzd
 from stable_baselines3 import PPO
@@ -125,52 +126,74 @@ def test_keyboard(match):
     assert not game.words.any(), "letting go of the key should mean staying quiet"
 
 
-class Changed:
-    """A Doom program that does some things differently."""
-
-    def __init__(self, doom, **changes):
-        self.doom = doom
-        self.__dict__.update(changes)
-
-    def __getattr__(self, name):
-        return getattr(self.doom, name)
+def test_a_new_match_starts_from_the_beginning(match):
+    game = match(seconds=1)
+    game.facts[1, 0] += 50  # as if you had hit somebody
+    while not game.step(STAND_STILL)[2].any():
+        pass
+    assert game.points_so_far(0) == (0, 0) and game.steps == 0
+    assert all(doom.get_game_variable(vzd.GameVariable.HEALTH) == 100 for doom in game.players)
 
 
-def test_no_jump_when_a_minute_is_over(match):
-    game, tics = match(), []
-    dead = iter([True] * 5 + [False] * 100)
-    game.players[0] = Changed(game.players[0], advance_action=lambda *_: tics.append(1))
-    game.players[1] = Changed(game.players[1], is_player_dead=lambda: next(dead))
-    game.reset()
-    assert not tics, "a person would see the game jump ahead until player 1 is back"
+@pytest.fixture
+def reads(match, monkeypatch):
+    """What a person reads in the window: the texts, and how far from the left each one is."""
+
+    def draw(game):
+        texts = {}
+        monkeypatch.setattr(WithPerson, "_write", lambda self, text, *_, **place: texts.update(
+            {text.strip(): next(iter(place.values()))[0]}))
+        game._draw()
+        return texts
+
+    return draw
 
 
-def test_what_a_person_reads(match):
-    game, read = match(hears="words"), []
-    game.players[0] = Changed(game.players[0], send_game_command=read.append)
+def test_where_the_teammate_is_and_what_they_say(match, reads):
+    game = match(hears="words")
+    game.facts[:, :2] = game.at_the_start[:, :2]
     game.facts[[0, 2], 2] = 100
     game.facts[0, 3:6] = 0, 0, 90  # looking north
-    around = {"ahead": (0, 500), "on your left": (-500, 0), "on your right": (500, 0), "behind you": (0, -500)}
-    for where, place in around.items():
+    game.words[:] = 0
+    for place, x in {(0, 500): 400, (-500, 0): 200, (500, 0): 600}.items():  # ahead, on the left, on the right
         game.facts[2, 3:5] = place
-        game.words[2] = 3
-        game.heard = [3] * 5 + [6] * 3
-        game._tell()
-        assert read[-1] == f'echo "Teammate {where}, says 3"'
-    game.words[2], game.heard = 0, [3, 0, 3, 0, 6, 0, 0, 0]
-    game._tell()
-    assert read[-1] == 'echo "Teammate behind you, says 3"', "quiet is not a word"
-    game.heard = [0] * 8
-    game._tell()
-    assert read[-1] == 'echo "Teammate behind you"'
-    game.hears, game.heard = "pings", [0, 0, 6, 2, 0, 0, 0, 0]
-    game._tell()
-    assert read[-1] == 'echo "Teammate behind you, sees a rival on your left"', "that was the last ping"
-    game.facts[2, 2], game.heard = 0, [0, 0, 6, 2, 0, 0, 0, 0]
-    game._tell()
-    assert read[-1] == 'echo "Teammate dead"', "whatever they pinged before"
-    assert max(map(len, read)) <= len('echo "') + 51, "a longer line does not fit on the screen"
-    assert len(read) == 8 and game.heard == [], "once a second is enough"
+        assert reads(game)["teammate"] == pytest.approx(x)
+    game.words[2] = 3
+    assert "says 3" in reads(game)
+    game.words[2] = 0
+    assert "says 3" in reads(game), "a word stays for a moment"
+    for _ in range(40):
+        texts = reads(game)
+    assert "says 3" not in texts, "but not for longer than a second"
+    game.facts[2, 2], game.words[2] = 0, 5
+    texts = reads(game)
+    assert "teammate" not in texts and "says 5" in texts, "the agents also hear the dead"
+
+
+def test_where_the_pinged_rival_is(match, reads):
+    game = match(hears="pings")
+    game._pinged = lambda p: None
+    assert "rival" not in reads(game)
+    game.facts[0, 3:6], game.facts[1, 3:5] = (0, 0, 90), (-500, 0)
+    game._pinged = lambda p: {2: 1}.get(p)  # the teammate points at player 1
+    assert reads(game)["rival"] == pytest.approx(200), "on the left"
+    game._pinged = lambda p: None
+    game.facts[0, 5] = 180  # you turn to the left, while nobody pings any more
+    assert reads(game)["rival"] == pytest.approx(400), "now they are straight ahead"
+    game.reset()
+    assert "rival" not in reads(game), "in the next match, everybody is somewhere else"
+
+
+def test_score_clock_and_result(match, reads):
+    game = match()
+    game.at_the_start = game.facts.copy()
+    game.facts[1, :2] += 40, 1  # your team shot a rival who was hurt already
+    game.facts[2, 0] += 30
+    texts = reads(game)
+    assert texts["1.40"] < 100 and texts["0.30"] > 700 and "1:00" in texts
+    game.tell("You won: +1.10")
+    shown = [("You won: +1.10" in reads(game)) for _ in range(80)]
+    assert shown == [True] * 70 + [False] * 10, "two seconds are enough"
 
 
 def test_ping_key(match):
@@ -182,6 +205,22 @@ def test_ping_key(match):
         game.step(QUIET)
     keyboard.hold("1", False)
     assert game.words[0] == 1
+
+
+def test_only_1_pings(match):
+    game, keyboard = match(hears="pings"), Keyboard()
+    keyboard.hold("2", True)
+    for _ in range(3):
+        game.step(QUIET)
+    keyboard.hold("2", False)
+    assert game.words[0] == 0
+
+
+def test_closing_the_window(match):
+    game = match()
+    pygame.event.post(pygame.event.Event(pygame.QUIT))
+    with pytest.raises(KeyboardInterrupt):
+        game.step(STAND_STILL)
 
 
 def test_other_keys_do_nothing(match):
@@ -221,7 +260,7 @@ def test_mouse_can_leave_the_window(match):
 def test_no_screen(monkeypatch):
     monkeypatch.delenv("DISPLAY")
     monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
-    with pytest.raises(RuntimeError, match="video"):  # the reason comes from Doom itself
+    with pytest.raises(RuntimeError, match="no screen"):
         WithPerson()
 
 
@@ -254,16 +293,15 @@ def playing(tmp_path, screen):
 
 
 @pytest.mark.parametrize("cause, goodbye", [
-    (vzd.ViZDoomUnexpectedExitException(), "Thanks for playing!"), (TimeoutError(), "Doom froze."),
+    (KeyboardInterrupt(), "Thanks for playing!"), (RuntimeError("A Doom match froze or crashed."), "Doom froze."),
 ])
 def test_result_and_goodbye(cause, goodbye, tmp_path, monkeypatch, capsys):
     read = []
 
     class OneDraw(TeamGame):
-        """A match that is a draw after one step, and then Doom is gone."""
+        """A match that is a draw after one step, and then it is over for good."""
 
-        players = [SimpleNamespace(send_game_command=read.append)]
-        steps = 0
+        steps, tell = 0, read.append
 
         def __init__(self, hears):
             super().__init__(matches=1, choices=[3])
@@ -274,7 +312,7 @@ def test_result_and_goodbye(cause, goodbye, tmp_path, monkeypatch, capsys):
         def step_wait(self):
             self.steps += 1
             if self.steps == 2:
-                raise RuntimeError("A Doom match froze or crashed.") from cause
+                raise cause
             almost_nothing = np.full(4, -1e-9, np.float32)  # what adding and subtracting the same damage can leave
             infos = [{"terminal_observation": np.zeros((84, 84, 1), np.uint8)} for _ in range(4)]
             return self.reset(), almost_nothing, np.ones(4, bool), infos
@@ -291,8 +329,8 @@ def test_result_and_goodbye(cause, goodbye, tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(sys, "argv", ["play.py", "doom-2v2", "--runs", str(tmp_path)])
     play.main()
     printed = capsys.readouterr().out
-    assert "You play with your own team.\n" in printed, "somebody who has a team does not need to train one"
-    assert "It is a draw: +0.0 points\n" in printed and read == ['echo "It is a draw: +0.0 points"']
+    assert f"You play with the team in {tmp_path / 'doom-2v2'}\n" in printed
+    assert "It is a draw: +0.00 points\n" in printed and read == ["It is a draw: +0.00"]
     assert goodbye in printed.splitlines()[-1]
 
 
@@ -301,13 +339,17 @@ def copies_of_doom(program):
     return len(found.split())
 
 
-@pytest.mark.parametrize("how", ["-TERM", "-KILL"], ids=["closed", "crashed"])
-def test_window_closed(how, playing):
-    # Closing the window ends the person's copy of Doom. It is the host, the one with "-host" in its command.
-    subprocess.run(["pkill", how, "-s", str(playing.pid), "-f", "vizdoom/vizdoom .*-host"], check=True)
+def test_escape(playing):
+    Keyboard().hold("Escape", True)
     said, _ = playing.communicate(timeout=20)
     assert playing.returncode == 0 and "Thanks for playing" in said
     assert "the team that comes with the project" in said
+
+
+def test_doom_crashed(playing):
+    subprocess.run(["pkill", "-KILL", "-s", str(playing.pid), "-f", "vizdoom/vizdoom .*-host"], check=True)
+    said, _ = playing.communicate(timeout=20)
+    assert playing.returncode == 0 and "Please start again" in said
 
 
 def test_stopped_while_starting(tmp_path):

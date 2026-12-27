@@ -16,7 +16,7 @@ The white dash at the top shows which way the teammate is. The middle is straigh
 
 ## Does talking help?
 
-In 2v2 Pong, yes. In 2v2 Doom, pings probably do, but words don't yet.
+In 2v2 Pong, yes. In 2v2 Doom, teammates do use each other's pings, but that has not made their team clearly better. Words don't help there yet.
 
 <p align="center">
 <img src="gifs/pong-2v2-talk.gif" width="300" alt="Pong with two paddles on each side, and a number next to each player"><br>
@@ -35,13 +35,13 @@ After a million steps of training, every kind of team had two tests:
 |---|:-:|:-:|
 | 2v2 Pong, words | 83% | 75% |
 | 2v2 Doom, words | 53% | 39% |
-| 2v2 Doom, pings | 60% | 56% |
+| 2v2 Doom, pings | 60% | 53% |
 
 **Words** have to get their meaning from the agents themselves. On their own, they never got that far, and their words stayed random. So now they get [speaking lessons](docs/rules.md#the-2v2-games) while they train. In a lesson, the code looks up where each player sees a rival, or the ball, and makes the words that tell this best more likely. Which word means what is still up to them, and every team ends up with other words.
 
-In Doom, such a word probably says too little: "there is a rival in front of me" does not help a teammate who can't see which way you are looking.
+In Doom, such a word says too little: "there is a rival in front of me" does not help a teammate who can't see which way you are looking. [A test](docs/results.md#why-words-say-so-little-in-doom) showed that even perfect words would only tell them that there is a rival, but not where.
 
-**Pings** say more: your teammate sees which way the rival is from where *they* stand. The agents only have to learn when to ping. On their own, they pressed the button about half of the time, whether they saw a rival or not. Now they get lessons for that too, and ping about 8 out of 10 times when they see a rival. After a million steps, that seems to help. But these are only three teams, so it is not certain yet.
+**Pings** say more: your teammate sees which way the rival is from where *they* stand. The agents only have to learn when to ping. On their own, they pressed the button about half of the time, whether they saw a rival or not. Now they get lessons for that too, and ping about 8 out of 10 times when they see a rival. All six teams that learned this won more often with the right pings than with wrong ones. But against six teams that never ping, they won only 462 of 864 matches. The best of them won 99 of its 144, and the worst only 41. So for now, the luck of the training matters more than the pings.
 
 [This page](docs/results.md) has all the experiments and numbers.
 

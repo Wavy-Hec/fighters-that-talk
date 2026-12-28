@@ -30,7 +30,9 @@ class CountingGame:
         return self.pictures()
 
     def pictures(self):
-        return np.full((8, 84, 84, 4), 255, np.uint8)  # there is a word in everybody's picture
+        pictures = np.full((8, 84, 84, 4), 255, np.uint8)  # there is a word in everybody's picture
+        pictures[:, 8:12, :20] = 128  # and the grey marker that only players with words see
+        return pictures
 
     def step(self, choices):
         self.steps += 1
@@ -109,7 +111,8 @@ def test_playing_the_silent_team(game, choice, run):
     ]
     assert all(pictures[:, :8].any() for pictures in agent.seen), "every other team hears something"
     assert not any(pictures[:, :8].any() for pictures in silent.seen), "the silent team heard a word"
-    assert all((pictures[:, 8:] == 255).all() for pictures in silent.seen), "but it has to see everything else"
+    assert not any(pictures[:, 8:12, :20].any() for pictures in silent.seen), "it never saw a grey marker in training"
+    assert all((pictures[:, 12:] == 255).all() for pictures in silent.seen), "but it has to see everything else"
     if game.endswith("-talk"):
         # The talking team has players 0 and 2 in the first match, and 1 and 3 in the second. Only they speak.
         assert (np.array(games.said)[:, :, 0] == [5, 0, 5, 0, 0, 5, 0, 5]).all()

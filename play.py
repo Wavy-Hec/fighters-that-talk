@@ -14,27 +14,28 @@ os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")  # no advertisement in 
 import numpy as np
 import pygame
 import vizdoom as vzd
+from gymnasium.spaces import MultiDiscrete
 from stable_baselines3 import PPO
 from stable_baselines3.common.vec_env import VecFrameStack, VecMonitor
 
 from games import INCLUDED
 from games.arena import WHITE, YELLOW
-from games.doom import BUTTONS, TICS
+from games.doom import BUTTONS, CHOICES, TICS
 from games.duel import DUELS, Duel, person_button
-from games.team_doom import BLUE, RED, TeamDoom, turn_to
+from games.team_doom import BLUE, HEARS, RED, TeamDoom, turn_to, turn_to_angle
 
 DOOM_HELP = """
 2v2 Doom
-  Walk and turn    arrow keys, or W A S D to walk and step sideways
+  Walk and turn    arrow keys, not the mouse. W A S D walk and step sideways
   Shoot            Ctrl or space
   Talk             in doom-2v2-talk, hold 1 to 7 to say that word
   Ping             in doom-2v2-ping, hold 1 to show your teammate the rival you see
   Stop             Escape, or close the window
 
 You are on the red team. Every 100 damage and every kill is a point, and after a minute the team with more points wins.
-Then the next match starts by itself. The strip at the top shows which way your teammate is, and the rival they ping
-or the word they say. The middle is straight ahead, and both ends are behind you. The agents made up the words 1 to 7.
-What they mean in the team that comes with the project is in agents/README.md.
+Then the next match starts by itself. The strip at the top shows which way your teammate is, and the rival they ping. A
+word they say stands where they are looking. The middle is straight ahead, and both ends are behind you. The agents made
+up the words 1 to 7. What they mean in the team that comes with the project is in agents/README.md.
 """
 DUEL_HELP = """
 One against one
@@ -58,6 +59,7 @@ KEYS = {
     pygame.K_SPACE: "ATTACK", pygame.K_LCTRL: "ATTACK", pygame.K_RCTRL: "ATTACK",
 }
 WORD_KEYS = {"nothing": [], "pings": [pygame.K_1], "words": range(pygame.K_1, pygame.K_8)}
+LEVELS = 5
 WIDTH, HEIGHT = 800, 600
 BLACK, GREY = (0, 0, 0), (110, 110, 110)
 
@@ -106,9 +108,10 @@ class Window:
             self.write(f" {self.result} ", self.large, WHITE, BLACK, center=(WIDTH / 2, HEIGHT / 3))
         pygame.display.flip()
 
-    def tell(self, lead):
-        """Say who won, in the terminal and for two seconds in the window."""
-        self.result = "You won" if lead > 0 else "You lost" if lead < 0 else "It is a draw"
+    def tell(self, lead, level):
+        """Say who won and what is next, in the terminal and for two seconds in the window."""
+        result = "You won" if lead > 0 else "You lost" if lead < 0 else "It is a draw"
+        self.result = f"{result}. Next: level {level.number}"
         self.result_until = time.time() + 2
         print(self.result)
 
@@ -165,7 +168,8 @@ class WithPerson(TeamDoom):
             self.news, self.fresh = self.words[2] if rival is None else self.facts[rival, 3:5], 35  # one second
         if self.fresh:
             if self.hears == "words":
-                self._point(f"says {self.news}", turn_to(me, teammate[3:5]), 22, YELLOW)
+                looking = turn_to_angle(me, teammate[5])  # a word is about what they see there
+                self._point(f"says {self.news}", looking, 22, YELLOW)
             else:
                 self._point("rival", turn_to(me, self.news), 22, YELLOW)
             self.fresh -= 1
@@ -178,32 +182,57 @@ class WithPerson(TeamDoom):
         window.show()
 
 
-def play_doom(game, agent, window):
+class Level:
+    """How good the rivals are."""
+
+    def __init__(self, number):
+        self.number, self.steps = number, 0
+
+    def slow(self, choices):
+        """What the rivals press. On the last level they choose with every step, on the one before with every second,
+        and so on. On level 1, they hold their buttons for five steps."""
+        if self.steps % (LEVELS + 1 - self.number) == 0:
+            self.choices = choices
+        self.steps += 1
+        return self.choices
+
+    def next(self, lead):
+        """When the person wins, the rivals get better, and when they lose, worse."""
+        self.number = min(max(self.number + (lead > 0) - (lead < 0), 1), LEVELS)
+        self.steps = 0  # the next match starts with a new choice
+
+
+def play_doom(game, agent, window, level):
     games = VecFrameStack(VecMonitor(WithPerson(window, hears=DOOM_GAMES[game])), 4)
     try:
         pictures = games.reset()
         while True:
-            pictures, _, over, infos = games.step(agent.predict(pictures)[0])
+            choices = agent.predict(pictures)[0]
+            choices[[1, 3]] = level.slow(choices[[1, 3]])
+            pictures, _, over, infos = games.step(choices)
             if over[0]:
-                window.tell(round(infos[0]["episode"]["r"], 2))  # without rounding, a draw can be 0.000000004
+                lead = round(infos[0]["episode"]["r"], 2)  # without rounding, a draw can be 0.000000004
+                level.next(lead)
+                window.tell(lead, level)
     finally:
         games.close()
 
 
-def play_duel(game, agent, window):
+def play_duel(game, agent, window, level):
     match = Duel(game)
     while True:
         match.reset()
         pictures = np.zeros((84, 84, 4), np.uint8)
         while not match.over:
             pictures = np.concatenate([pictures[:, :, 1:], match.picture(0)], axis=2)  # the agent is the first player
-            choice = agent.predict(pictures[None])[0].item()
+            choice = level.slow(agent.predict(pictures[None])[0]).item()
             for _ in range(4):  # it chooses 15 times a second, and holds its button for 4 frames
                 match.frame(match.rules.buttons[choice], person_button(game, window.keys()[0]))
                 window.wait(60)
                 window.draw(match.screen)
                 window.show()
-        window.tell(-match.lead)
+        level.next(-match.lead)
+        window.tell(-match.lead, level)
         while time.time() < window.result_until:
             window.keys()
             window.wait(60)
@@ -221,19 +250,30 @@ def find_agent(runs, game):
     return None, f"nobody, just random buttons. To train an agent, run: python train.py {game}"
 
 
+def buttons(game):
+    """What an agent for this game chooses from."""
+    return MultiDiscrete([len(DUELS[game].buttons)] if game in DUELS else CHOICES + HEARS[DOOM_GAMES[game]])
+
+
 def main():
     parser = argparse.ArgumentParser(
         description=__doc__ + DOOM_HELP + DUEL_HELP, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     parser.add_argument("game", choices=[*DOOM_GAMES, *DUELS])
+    parser.add_argument("--level", type=int, default=1, choices=range(1, LEVELS + 1), help="how good the rivals are at "
+                        "first. When you win, they get one level better, and when you lose, one worse")
     parser.add_argument("--runs", type=Path, default=Path("runs"), help="where agents are saved")
     args = parser.parse_args()
     file, whose = find_agent(args.runs, args.game)
+    agent = PPO.load(file)
+    if agent.action_space != buttons(args.game):
+        parser.error(f"{file} was trained with other buttons. To start over, rename the folder {file.parent}.")
 
     print(DUEL_HELP if args.game in DUELS else DOOM_HELP)
     print(f"This is {whose}")
+    print(f"The rivals start on level {args.level} of {LEVELS}. They get better when you win, and worse when you lose.")
     signal.signal(signal.SIGTERM, signal.default_int_handler)  # "kill" works like Ctrl+C, so it also closes the game
-    (play_duel if args.game in DUELS else play_doom)(args.game, PPO.load(file), Window())
+    (play_duel if args.game in DUELS else play_doom)(args.game, agent, Window(), Level(args.level))
 
 
 if __name__ == "__main__":

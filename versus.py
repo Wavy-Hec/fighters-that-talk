@@ -62,6 +62,8 @@ def silent_team(file, games):
     def choose(pictures):
         pictures = pictures.copy()
         pictures[:, :8] = 0  # the strip where words appear
+        markers = pictures[:, 8:12]
+        markers[markers == 128] = 0  # in 2v2 Doom, only teams with words see the grey marker
         buttons = agent.predict(pictures)[0]
         says_nothing = np.zeros((games.num_envs, games.action_space.shape[0] - buttons.shape[1]), int)
         return np.hstack([buttons, says_nothing])

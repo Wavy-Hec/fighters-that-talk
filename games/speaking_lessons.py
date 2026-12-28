@@ -93,8 +93,7 @@ class SpeakingLessons(BaseCallback):
 
 class PingLessons(SpeakingLessons):
     """Lessons for teams that ping. What a ping means is fixed: there is a rival, that way. So they only teach when to
-    ping. Most of the time nobody sees a rival, so it would look best to always stay quiet. That is why the two cases,
-    with a rival and without, count equally in total."""
+    ping. The two cases, with a rival and without, count equally in total, however many pictures there are of each."""
 
     options = 2  # quiet or ping
 

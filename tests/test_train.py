@@ -12,7 +12,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
-from PIL import Image
+from PIL import Image, ImageSequence
 from stable_baselines3 import PPO
 
 import train
@@ -46,7 +46,8 @@ def test_every_script(game, tmp_path):
     out = run("record.py", game, "--seconds", 2, "--runs", tmp_path, "--out", gif)
     assert "trained agent" in out
     with Image.open(gif) as clip:
-        assert clip.format == "GIF" and clip.n_frames > 10
+        length = sum(picture.info["duration"] for picture in ImageSequence.Iterator(clip))
+        assert clip.format == "GIF" and clip.n_frames > 5 and length == pytest.approx(2000, abs=90)
 
     result = run("versus.py", game, "--games", 2, "--runs", tmp_path)
     assert ("points per match" if game in TEAM_GAMES else "over 2 tries") in result

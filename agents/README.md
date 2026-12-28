@@ -1,33 +1,21 @@
 # Trained agents
 
-`play.py` and `watch.py` use these agents until you have trained your own. Each was trained for 1,000,000 steps.
+`play.py` and `watch.py` use these agents until you have trained your own. Each was trained for 1,000,000 steps. These are small copies, about 4 MB instead of 22, which can only play and not train further.
 
 To film or test them, add `--runs agents`, for example `python versus.py doom-2v2-ping --runs agents`. If you train an agent of your own, `versus.py` lets it play against the one here.
 
 ## What the words mean
 
-The players in `doom-2v2-talk` came up with these words themselves. They use only two of the seven, and are quiet most of the time. This is where they see a rival when they say them, counted over 43,000 moments:
+The players in `doom-2v2-talk` came up with these words themselves. This is where they see a rival when they say them, counted over 43,000 moments:
 
-| Word | Where they see a rival |
-|---|---|
-| `7` | in the middle (69%), sometimes on the left (14%) or nowhere (13%) |
-| `5` | on the right (59%), sometimes in the middle (22%) or nowhere (18%) |
-| quiet | nowhere (86%) |
+| Word | How often | Where they see a rival |
+|---|:-:|---|
+| `6` | 54% | in the middle (96%) |
+| `2` | 33% | nowhere (91%), sometimes in the middle (5%) |
+| `3` | 4% | on the left (83%), sometimes in the middle (14%) |
+| `4` | 4% | on the right (69%), sometimes in the middle (27%) |
+| `1` | 5% | nowhere (35%), on the left (30%) or on the right (30%) |
 
-When they say something, a rival is in view 87% of the time. And when they see a rival, they say something about three times out of four.
+`1` seems to mean "I'm back": players mostly say it in the first second after they appear. They never stay quiet, and never use `5` and `7`.
 
 [`listen.py`](../listen.py) prints such a dictionary for your own team.
-
-## Small copies
-
-These agents are small copies that can only play: about 4 MB instead of 22. This makes one from an agent you trained, and overwrites the team that is here:
-
-```python
-from stable_baselines3 import PPO
-
-agent = PPO.load("runs/doom-2v2-ping/agent.zip")
-agent.policy.optimizer.state.clear()  # only needed to train further
-agent.policy.half()  # half as many digits for every number in the network
-agent._last_obs = agent._last_original_obs = None  # the last pictures it saw
-agent.save("agents/doom-2v2-ping/agent.zip")
-```

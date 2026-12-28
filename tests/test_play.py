@@ -20,9 +20,7 @@ from stable_baselines3 import PPO
 
 import play
 from games.common import TeamGame, read_word
-from games.doom import CHOICES
 from games.duel import DUELS
-from games.team_doom import HEARS
 from play import DOOM_GAMES, Window, WithPerson
 
 ROOT = Path(__file__).parent.parent
@@ -34,10 +32,9 @@ X, Y, Z, ANGLE = (getattr(vzd.GameVariable, name) for name in ("POSITION_X", "PO
 
 @pytest.fixture(autouse=True)
 def screen(monkeypatch):
-    command = ["Xvfb", ":77", "-screen", "0", "800x600x24", "-nolisten", "tcp"]
-    server = subprocess.Popen(command, stderr=subprocess.DEVNULL)
-    time.sleep(1)
-    monkeypatch.setenv("DISPLAY", ":77")
+    command = ["Xvfb", "-displayfd", "1", "-screen", "0", "800x600x24", "-nolisten", "tcp"]
+    server = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    monkeypatch.setenv("DISPLAY", f":{server.stdout.readline().strip()}")  # once it is ready, it prints its number
     yield
     pygame.quit()
     server.terminate()
@@ -86,16 +83,27 @@ class Keyboard:
         self.x11, self.test = ctypes.CDLL("libX11.so.6"), ctypes.CDLL("libXtst.so.6")
         self.x11.XOpenDisplay.restype = ctypes.c_void_p
         self.x11.XDefaultRootWindow.restype = self.x11.XStringToKeysym.restype = ctypes.c_ulong
-        self.screen = ctypes.c_void_p(self.x11.XOpenDisplay(b":77"))
-        # Click into the game's window, or it does not get the keys.
-        root, parent, count = ctypes.c_ulong(), ctypes.c_ulong(), ctypes.c_uint()
-        windows = ctypes.POINTER(ctypes.c_ulong)()
+        # Without this, any mistake ends the whole program, for example if the window is not visible yet.
+        self.ignore = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p)(lambda screen, mistake: 0)
+        self.x11.XSetErrorHandler(self.ignore)
+        self.screen = ctypes.c_void_p(self.x11.XOpenDisplay(None))
         self.desktop = ctypes.c_ulong(self.x11.XDefaultRootWindow(self.screen))
         deadline = time.time() + 40
-        while not count.value and time.time() < deadline:  # until there is a window
-            self.x11.XQueryTree(self.screen, self.desktop, *map(ctypes.byref, (root, parent, windows, count)))
+        while not self.click_into_the_window():
+            assert time.time() < deadline, "there is no window that takes the keys"
             time.sleep(0.1)
-        self.x11.XSetInputFocus(self.screen, ctypes.c_ulong(windows[count.value - 1]), 2, 0)
+
+    def click_into_the_window(self):
+        """The game only gets the keys after that."""
+        root, parent, focused, count = ctypes.c_ulong(), ctypes.c_ulong(), ctypes.c_ulong(), ctypes.c_uint()
+        windows = ctypes.POINTER(ctypes.c_ulong)()
+        self.x11.XQueryTree(self.screen, self.desktop, *map(ctypes.byref, (root, parent, windows, count)))
+        if not count.value:
+            return False
+        window = windows[count.value - 1]
+        self.x11.XSetInputFocus(self.screen, ctypes.c_ulong(window), 2, 0)
+        self.x11.XGetInputFocus(self.screen, ctypes.byref(focused), ctypes.byref(ctypes.c_int()))
+        return focused.value == window
 
     def hold(self, key, down):
         code = self.x11.XKeysymToKeycode(self.screen, ctypes.c_ulong(self.x11.XStringToKeysym(key.encode())))
@@ -166,8 +174,8 @@ def test_where_the_teammate_is_and_what_they_say(match, reads):
     for place, x in {(0, 500): 400, (-500, 0): 200, (500, 0): 600}.items():  # ahead, on the left, on the right
         game.facts[2, 3:5] = place
         assert reads(game)["teammate"] == pytest.approx(x)
-    game.words[2] = 3
-    assert "says 3" in reads(game)
+    game.words[2], game.facts[2, 5] = 3, 180
+    assert reads(game)["says 3"] == pytest.approx(200), "the teammate looks to the left"
     game.words[2] = 0
     assert "says 3" in reads(game), "a word stays for a moment"
     for _ in range(40):
@@ -199,10 +207,10 @@ def test_score_clock_and_result(match, reads):
     game.facts[2, 0] += 30
     texts = reads(game)
     assert texts["1.40"] < 100 and texts["0.30"] > 700 and "1:00" in texts
-    game.window.tell(1.1)
-    assert "You won" in reads(game)
+    game.window.tell(1.1, play.Level(2))
+    assert "You won. Next: level 2" in reads(game)
     time.sleep(2)
-    assert "You won" not in reads(game), "two seconds are enough"
+    assert "You won. Next: level 2" not in reads(game), "two seconds are enough"
 
 
 def test_ping_key(match):
@@ -300,9 +308,17 @@ def test_no_screen(monkeypatch):
 @pytest.mark.parametrize("game", [*DOOM_GAMES, *DUELS])
 def test_included_agent_fits_the_game(game):
     agent = PPO.load(ROOT / "agents" / game / "agent.zip")
-    choices = [len(DUELS[game].buttons)] if game in DUELS else CHOICES + HEARS[DOOM_GAMES[game]]
-    assert agent.action_space.nvec.tolist() == choices
+    assert agent.action_space == play.buttons(game)
     assert agent.observation_space.shape == (4, 84, 84)
+
+
+def test_an_agent_with_other_buttons(tmp_path, monkeypatch, capsys):
+    (tmp_path / "pong-1v1").mkdir()
+    shutil.copy(ROOT / "agents" / "boxing-1v1" / "agent.zip", tmp_path / "pong-1v1")
+    monkeypatch.setattr(sys, "argv", ["play.py", "pong-1v1", "--runs", str(tmp_path)])
+    with pytest.raises(SystemExit):
+        play.main()
+    assert "trained with other buttons" in capsys.readouterr().err
 
 
 @contextmanager
@@ -332,38 +348,56 @@ def playing(tmp_path, screen):
         assert copies_of_doom(program) == 0, "Doom is still running"
 
 
-def test_a_draw(tmp_path, monkeypatch, capsys):
-    class OneDraw(TeamGame):
-        """A match that is a draw after one step, and then somebody closes the window."""
+def test_next_level():
+    for before, lead, after in ((1, 1.3, 2), (5, 1.3, 5), (5, -2, 4), (1, -2, 1), (3, 0, 3)):
+        level = play.Level(before)
+        level.next(lead)
+        assert level.number == after
 
-        steps = 0
 
-        def __init__(self, window, hears):
-            super().__init__(matches=1, choices=[3])
+@pytest.mark.parametrize("number, every", [(5, 1), (4, 2), (1, 5)])
+def test_rivals_react_more_slowly_on_lower_levels(number, every):
+    level = play.Level(number)
+    pressed = [level.slow(np.array([step])).item() for step in range(21)]
+    assert pressed == [step - step % every for step in range(21)]
+    level.next(lead=0)
+    assert level.slow(np.array([99])).item() == 99, "the next match starts with a new choice"
 
-        def reset(self):
-            return np.zeros((4, 84, 84, 1), np.uint8)
 
-        def step_wait(self):
-            self.steps += 1
-            if self.steps == 2:
-                raise KeyboardInterrupt
-            almost_nothing = np.full(4, -1e-9, np.float32)  # what adding and subtracting the same damage can leave
-            infos = [{"terminal_observation": np.zeros((84, 84, 1), np.uint8)} for _ in range(4)]
-            return self.reset(), almost_nothing, np.ones(4, bool), infos
+class PretendMatch(TeamGame):
+    """Remembers what everybody presses. It is a draw after 4 steps, and then somebody closes the window."""
 
+    def __init__(self, window, hears):
+        super().__init__(matches=1, choices=[3])
+        self.pressed = PretendMatch.pressed = []
+
+    def reset(self):
+        return np.zeros((4, 84, 84, 1), np.uint8)
+
+    def step_wait(self):
+        if len(self.pressed) == 4:
+            raise KeyboardInterrupt
+        self.pressed.append(self.actions[:, 0].tolist())
+        almost_nothing = np.full(4, -1e-9, np.float32)  # what adding and subtracting the same damage can leave
+        infos = [{"terminal_observation": np.zeros((84, 84, 1), np.uint8)} for _ in range(4)]
+        return self.reset(), almost_nothing, np.full(4, len(self.pressed) == 4), infos
+
+
+def test_a_draw_on_level_4(tmp_path, monkeypatch, capsys):
     (tmp_path / "doom-2v2").mkdir()
     (tmp_path / "doom-2v2" / "agent.zip").touch()
-    agent = SimpleNamespace(predict=lambda pictures: (np.zeros((4, 1), int), None))
-    monkeypatch.setattr(play, "WithPerson", OneDraw)
+    choices = (np.full((4, 1), step) for step in range(9))
+    agent = SimpleNamespace(predict=lambda pictures: (next(choices), None), action_space=play.buttons("doom-2v2"))
+    monkeypatch.setattr(play, "WithPerson", PretendMatch)
     monkeypatch.setattr(play.PPO, "load", lambda file: agent)
     monkeypatch.setattr(play.signal, "signal", lambda *_: None)
-    monkeypatch.setattr(sys, "argv", ["play.py", "doom-2v2", "--runs", str(tmp_path)])
+    monkeypatch.setattr(sys, "argv", ["play.py", "doom-2v2", "--runs", str(tmp_path), "--level", "4"])
     with pytest.raises(KeyboardInterrupt):
         play.main()
     printed = capsys.readouterr().out
     assert f"This is the agent in {tmp_path / 'doom-2v2'}\n" in printed
-    assert printed.endswith("\nIt is a draw\n")
+    assert printed.endswith("\nIt is a draw. Next: level 4\n")
+    assert PretendMatch.pressed == [[0, 0, 0, 0], [1, 0, 1, 0], [2, 2, 2, 2], [3, 2, 3, 2]], "only the rivals are slow"
 
 
 def copies_of_doom(program):
@@ -404,7 +438,7 @@ def test_duel(game, key, monkeypatch):
     monkeypatch.setattr(Window, "show", show)
     started = time.time()
     with pytest.raises(KeyboardInterrupt):
-        play.play_duel(game, still, window)
+        play.play_duel(game, still, window, play.Level(5))
     assert 1 < time.time() - started < 6, "90 pictures at 60 per second take 1.5 seconds"
     keyboard.hold(key, False)
     before, after = (pictures[n][:, 100:].astype(int) for n in (28, -1))  # below the scoreboard and the clock
@@ -425,7 +459,7 @@ def test_a_match_ends_and_the_next_one_starts(monkeypatch, capsys):
             self.over, self.lead = False, 0
 
         def frame(self, agent, person):
-            self.over, self.lead = True, 12
+            self.over, self.lead = True, [12, -12][self.matches - 1]  # you lose, and then you win
 
         def picture(self, player):
             return np.zeros((84, 84, 1), np.uint8)
@@ -433,8 +467,8 @@ def test_a_match_ends_and_the_next_one_starts(monkeypatch, capsys):
     monkeypatch.setattr(play, "Duel", ShortMatch)
     agent = SimpleNamespace(predict=lambda pictures: (np.zeros((len(pictures), 1), int), None))
     with pytest.raises(KeyboardInterrupt):
-        play.play_duel("boxing-1v1", agent, Window())
-    assert capsys.readouterr().out == "You lost\n" * 2
+        play.play_duel("boxing-1v1", agent, Window(), play.Level(3))
+    assert capsys.readouterr().out == "You lost. Next: level 2\nYou won. Next: level 3\n"
 
 
 @pytest.mark.parametrize("game, who", [

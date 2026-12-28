@@ -19,7 +19,7 @@ import vizdoom as vzd
 
 from games import team_doom
 from games.common import read_word
-from games.team_doom import BLUE, RED, WHITE, YELLOW, TeamDoom, direction, team_points, turn_to
+from games.team_doom import BLUE, RED, WHITE, YELLOW, TeamDoom, direction, own_points, team_points, turn_to
 
 ROOT = Path(__file__).parent.parent
 # One choice from every row: walk, step sideways, turn, shoot.
@@ -77,7 +77,7 @@ def hunt(game, hunter, targets):
 
 
 def test_team_points():
-    nothing = np.zeros((4, 6))
+    nothing = np.zeros((4, 7))
     hurt, dead = nothing.copy(), nothing.copy()
     hurt[1, 0] = 50  # player 1 (blue) lost 50 health
     dead[2, :2] = 30, 1  # player 2 (red) lost their last 30 health and died
@@ -85,8 +85,18 @@ def test_team_points():
     assert team_points(nothing, dead).tolist() == pytest.approx([-1.3, 1.3, -1.3, 1.3])
     assert team_points(hurt, hurt).tolist() == [0, 0, 0, 0]
     # Two matches side by side: what happens in one does not count in the other.
-    both = team_points(np.zeros((8, 6)), np.vstack([hurt, dead])).tolist()
+    both = team_points(np.zeros((8, 7)), np.vstack([hurt, dead])).tolist()
     assert both == pytest.approx([0.5, -0.5] * 2 + [-1.3, 1.3] * 2)
+
+
+def test_own_points():
+    before = np.arange(8 * 7, dtype=float).reshape(8, 7)
+    after = before.copy()
+    after[4, 6] += 120  # player 4 dealt 120 damage
+    after[5, :2] += 120, 1  # to player 5, who died
+    after[7, 6] += 10  # and player 7 dealt 10
+    after[4, 0] += 10  # to player 4
+    assert own_points(before, after).tolist() == pytest.approx([0, 0, 0, 0, 1.2, 0, 0, 0.1])
 
 
 def test_several_buttons_at_once(match):
@@ -119,13 +129,16 @@ def test_match_goes_on_after_a_kill(match):
 
 
 def test_shooting_earns_points(match):
-    game, lead = match(seconds=600), 0
+    game, lead, own = match(seconds=600), 0, np.zeros(4)
     for _ in range(1500):  # only the red team fights
         _, points, _, _ = game.step(np.array([hunt(game, 0, [1, 3]), NOTHING, hunt(game, 2, [1, 3]), NOTHING]))
         lead += points[0]
-        if abs(lead) > 3:
+        own += game.own_points
+        assert (game.own_points[[1, 3]] == 0).all(), "the blue team did nothing"
+        if abs(lead) > 3 and own[[0, 2]].all():
             break
     assert lead > 3
+    assert min(own[[0, 2]]) > 0, "both red players hit somebody, and learn from that"
 
 
 def test_teammates_cannot_hurt_each_other(match):
@@ -208,7 +221,7 @@ class PretendMatches(TeamDoom):
 
     def __init__(self, hears="nothing"):
         self.num_envs, self.hears, self.words = 8, hears, np.zeros(8, int)
-        self.facts = np.zeros((8, 6))
+        self.facts = np.zeros((8, 7))
         self.facts[:, 2] = 100
         self.facts[:, 3:5] = [[1000 * p, 0] for p in range(8)]
         self.facts[:, 5] = 90
@@ -303,9 +316,9 @@ def test_turn_to(facing, direction, turn):
     assert turn_to(player, place) == pytest.approx(turn)
 
 
-def marker_in(picture):
-    """The middle column of the marker for the teammate, or None if there is no marker."""
-    lit = np.flatnonzero(picture[10, :, 0])
+def marker_in(picture, brightness=255):
+    """The middle column of the marker with this brightness, or None if there is no such marker."""
+    lit = np.flatnonzero(picture[10, :, 0] == brightness)
     return lit.mean() if len(lit) else None
 
 
@@ -317,6 +330,22 @@ def test_marker_shows_the_teammate():
         assert marker_in(matches._picture(4)) == pytest.approx(column, abs=1)
     matches.facts[6, 2] = 0
     assert marker_in(matches._picture(4)) is None, "the teammate is dead"
+
+
+def test_grey_marker_shows_which_way_the_teammate_looks():
+    matches = PretendMatches(hears="words")
+    matches.facts[4, 3:5], matches.facts[6, 3:5] = (0, 0), (-300, 0)  # player 6, the teammate, is on the left
+    for facing, column in {90: 41.5, 0: 60.5, 180: None}.items():  # ahead, to the right, and left: white covers grey
+        matches.facts[6, 5] = facing
+        picture = matches._picture(4)
+        assert marker_in(picture) == pytest.approx(22.5, abs=1)
+        assert marker_in(picture, 128) == pytest.approx(column, abs=1)
+    matches.facts[6, 5] = 0
+    for hears in ("nothing", "pings", "rivals"):
+        matches.hears = hears
+        assert marker_in(matches._picture(4), 128) is None, "only words need it"
+    matches.hears, matches.facts[6, 2] = "words", 0
+    assert marker_in(matches._picture(4), 128) is None, "the teammate is dead"
 
 
 def test_marker_agrees_with_the_screen(match):
@@ -472,6 +501,8 @@ def test_film_shows_what_players_hear():
     assert dash(WHITE) == dash(YELLOW) == pytest.approx(80, abs=1), "one must not hide the other"
     matches.hears = "words"
     assert dash(YELLOW) is None and text(), "a word can mean anything"
+    matches.facts[6, 5] = 0
+    assert dash((128, 128, 128)) == pytest.approx(80 + 37, abs=1), "the teammate looks to the right"
 
 
 def doom_copies(*whose):

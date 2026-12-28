@@ -7,7 +7,8 @@ Each player only sees what is in front of them, plus a marker that shows which w
 depends on the version:
 
     nothing   doom-2v2
-    words     doom-2v2-talk: with every step, their teammate says one of 7 words or stays quiet
+    words     doom-2v2-talk: with every step, their teammate says one of 7 words or stays quiet. A second marker shows
+              which way the teammate is looking
     pings     doom-2v2-ping: with every step, their teammate can point at the rival they see
     rivals    doom-2v2-told: the code always points at the nearest rival, even if nobody sees them
 """
@@ -39,7 +40,8 @@ RULES = (
     "+sv_forcerespawn 1 "  # dead players come back by themselves, after about a second
     "+sv_spawnfarthest 1"  # as far from everybody else as possible
 )
-FACTS = ("DAMAGE_TAKEN", "DEATHCOUNT", "HEALTH", "POSITION_X", "POSITION_Y", "ANGLE")  # what we ask about each player
+# What we ask about each player. DAMAGECOUNT is the damage they did to others.
+FACTS = ("DAMAGE_TAKEN", "DEATHCOUNT", "HEALTH", "POSITION_X", "POSITION_Y", "ANGLE", "DAMAGECOUNT")
 KILLS = [getattr(vzd.GameVariable, f"PLAYER{number}_FRAGCOUNT") for number in (1, 2, 3, 4)]
 RED, BLUE = (200, 40, 40), (60, 90, 230)  # colours in films
 
@@ -79,10 +81,21 @@ def team_points(before, after):
     return np.stack([blue - red, red - blue, blue - red, red - blue], axis=1).reshape(-1).astype(np.float32)
 
 
+def own_points(before, after):
+    """What each player learns from: +1 per 100 damage they do themselves. The points of the team would teach much more
+    slowly, because most of them come from what the other three do. And if damage they take cost points, some teams
+    would learn to hide."""
+    return ((after - before)[:, 6] / 100).astype(np.float32)
+
+
+def turn_to_angle(player, angle):
+    """How far a player has to turn to look this way: 90 is a quarter to the left, -90 a quarter to the right."""
+    return (angle - player[5] + 180) % 360 - 180
+
+
 def turn_to(player, place):
-    """How far a player has to turn to look at a place: 90 is a quarter to the left, -90 a quarter to the right."""
-    x, y, facing = player[3:6]
-    return (math.degrees(math.atan2(place[1] - y, place[0] - x)) - facing + 180) % 360 - 180
+    """The same, to look at a place."""
+    return turn_to_angle(player, math.degrees(math.atan2(place[1] - player[4], place[0] - player[3])))
 
 
 def direction(player, place):
@@ -195,6 +208,7 @@ class TeamDoom(TeamGame):
             self.words = self.actions[:, -1].copy()
         self._play()
         pictures, points = self._look(), team_points(before, self.facts)
+        self.own_points = own_points(before, self.facts)
 
         self.steps += 1
         over = self.steps == self.length
@@ -230,7 +244,7 @@ class TeamDoom(TeamGame):
     def _in_view(self, p):
         """Every living player that p sees: who it is, and what Doom knows about their place on the screen."""
         first = p - p % 4  # the first of the four players in this match
-        _, _, health, x, y, _ = self.facts[first : first + 4].T
+        health, x, y = self.facts[first : first + 4, 2:5].T
         seen = []
         for label in self.states[p].labels:
             if label.object_category == "Player":  # not a dead body, and not this player's own gun
@@ -282,14 +296,22 @@ class TeamDoom(TeamGame):
         for other, label in self._in_view(p):
             view[self.states[p].labels_buffer == label.value] = 0 if other % 2 == p % 2 else 255
         picture = shrink(view)
-        draw_word(picture, self._heard(p))  # in doom-2v2 this strip stays empty, so all versions see the same screen
-        # Below it, a white marker shows which way the teammate is. The middle is straight ahead.
+        draw_word(picture, self._heard(p))  # empty in doom-2v2, so all versions see the same part of the screen
+        # Below it are the markers for the teammate. The middle is straight ahead.
         picture[8:12] = 0
-        teammate = self.facts[p - p % 4 + (p + 2) % 4]
-        if teammate[2] > 0:
-            middle = 42 - round(turn_to(self.facts[p], teammate[3:5]) / 180 * 38)
-            picture[8:12, middle - 2 : middle + 2] = 255
+        for turn, brightness in self._markers(p):
+            middle = 42 - round(turn / 180 * 38)
+            picture[8:12, middle - 2 : middle + 2] = brightness
         return picture
+
+    def _markers(self, p):
+        """What player p gets to know about their teammate while they live: which way they are, in white. A word is no
+        use without knowing where the speaker looks. So with words, a grey marker shows which way that is, too."""
+        me, teammate = self.facts[p], self.facts[p - p % 4 + (p + 2) % 4]
+        if teammate[2] <= 0:
+            return []
+        looking = [(turn_to_angle(me, teammate[5]), 128)] if self.hears == "words" else []
+        return [*looking, (turn_to(me, teammate[3:5]), 255)]
 
     def points_so_far(self, first):
         """What the red and the blue team have earned in the match that starts with this player."""
@@ -313,17 +335,17 @@ class TeamDoom(TeamGame):
 
     def get_images(self):
         """Each match for people watching: a map from above, then the red team's two views on the left and the blue
-        team's on the right. In each view, a white dash shows which way the teammate is, and a yellow one which way the
-        rival is that the player hears about."""
+        team's on the right. In each view, a white marker shows which way the teammate is, a grey one which way they
+        look if they can talk, and a yellow one which way the rival is that the player hears about."""
         matches = []
         for first in range(0, self.num_envs, 4):
             views = [self.states[p].screen_buffer.copy() for p in range(first, first + 4)]
             for player, view in enumerate(views):
                 view[:4] = BLUE if player % 2 else RED
                 me, teammate, heard = first + player, first + (player + 2) % 4, self._heard(first + player)
-                if self.facts[teammate, 2] > 0:
-                    middle = 80 - round(turn_to(self.facts[me], self.facts[teammate, 3:5]) / 180 * 74)
-                    view[5:8, middle - 5 : middle + 5] = WHITE
+                for turn, brightness in self._markers(me):
+                    middle, row = 80 - round(turn / 180 * 74), 5 if brightness == 255 else 9
+                    view[row : row + 3, middle - 5 : middle + 5] = brightness
                 if heard and self.hears != "words":
                     middle = 80 + round((heard - 4) / 3.5 * 74)
                     view[9:12, middle - 5 : middle + 5] = YELLOW

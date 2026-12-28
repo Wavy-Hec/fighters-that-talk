@@ -114,10 +114,12 @@ def dictionary(seen, said, words):
 
 
 def draw(tiles, labels):
-    """All tiles in rows of four, each with its label."""
-    large = [cv2.resize(tile, (252, 252), interpolation=cv2.INTER_CUBIC) for tile in tiles]
-    for label, tile in zip(labels, large):
-        cv2.putText(tile, label, (8, 66), cv2.FONT_HERSHEY_SIMPLEX, 0.9, 255, 2)
+    """All tiles in rows of four, each with its label above it."""
+    large = []
+    for label, tile in zip(labels, tiles):
+        strip = np.zeros((40, 252), np.uint8)
+        cv2.putText(strip, label, (8, 28), cv2.FONT_HERSHEY_SIMPLEX, 0.9, 255, 2)
+        large.append(np.vstack([strip, cv2.resize(tile, (252, 252), interpolation=cv2.INTER_CUBIC)]))
     return Image.fromarray(np.vstack([np.hstack(large[start : start + 4]) for start in range(0, len(large), 4)]))
 
 

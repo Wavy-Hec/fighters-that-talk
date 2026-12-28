@@ -10,7 +10,7 @@ from stable_baselines3.common.vec_env import VecFrameStack
 
 import listen
 from games.common import WORDS, TeamGame, draw_word, read_word
-from listen import Agent, dictionary, meaning, reaction, swap_words, told, watch
+from listen import Agent, dictionary, draw, meaning, reaction, swap_words, told, watch
 
 
 class FakeAgent:
@@ -98,6 +98,12 @@ def test_dictionary():
     assert (tiles[3:] == 128).all(), "nobody said these words"
 
 
+@pytest.mark.parametrize("brightness", [0, 128, 255])
+def test_labels_are_readable_on_every_tile(brightness):
+    picture = np.asarray(draw(np.full((4, 84, 84), brightness, np.uint8), ["1 (5%)"] * 4))
+    assert picture[:40].max() == 255 and picture[:40].min() == 0 and (picture[40:] == brightness).all()
+
+
 def test_words_that_are_hardly_ever_said_are_left_out(tmp_path, monkeypatch, capsys):
     file, agent = tmp_path / "doom-2v2-talk" / "agent.zip", FakeAgent(lambda word: word)
     file.parent.mkdir()
@@ -111,7 +117,8 @@ def test_words_that_are_hardly_ever_said_are_left_out(tmp_path, monkeypatch, cap
     printed = capsys.readouterr().out
     assert "  1 (50%): " in printed and "  5 (50%): " in printed and "  7 (0%)" not in printed
     tiles = np.asarray(Image.open(file.with_name("words.png")))
-    strips = tiles[:24], tiles[252 : 252 + 24]  # the only part of the picture that ever changes in this game
+    # Under each label, only the strip with the word ever changes in this game.
+    strips = tiles[40 : 40 + 24], tiles[292 + 40 : 292 + 40 + 24]
     assert (strips[0][:, 252 : 2 * 252] != 128).any() and (strips[1][:, 252 : 2 * 252] != 128).any(), "words 1 and 5"
     assert (strips[1][:, 3 * 252 :] == 128).all(), "the tile of word 7 stays empty"
 
@@ -142,7 +149,7 @@ def test_comparison_with_the_silent_team(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(listen, "open_games", lambda name, copies: FakeGame())
     monkeypatch.setattr(sys, "argv", ["listen.py", "doom-2v2-talk", "--runs", str(tmp_path)])
     listen.main()
-    assert Image.open(tmp_path / "doom-2v2-talk" / "words.png").size == (4 * 252, 2 * 252)
+    assert Image.open(tmp_path / "doom-2v2-talk" / "words.png").size == (4 * 252, 2 * 292)
     printed = capsys.readouterr().out.splitlines()
     assert "doom-2v2-talk: a different word" in printed[0] and "100.0%" in printed[0]
     assert "doom-2v2, which never" in printed[1] and 15 < float(printed[1].split()[-1].rstrip("%")) < 35
@@ -165,7 +172,7 @@ def test_pings(tmp_path, monkeypatch, capsys):
     assert printed[1].endswith("python train.py doom-2v2")
     quiet, ping = [re.match(rf"  {name} \((\d+)%\): ", line)[1] for name, line in zip(["quiet", "ping"], printed[3:])]
     assert 99 <= int(quiet) + int(ping) <= 101 and printed[5].startswith("a ping tells")
-    assert Image.open(file.with_name("words.png")).size == (2 * 252, 252)
+    assert Image.open(file.with_name("words.png")).size == (2 * 252, 292)
 
 
 class SeveralButtons(TeamGame):

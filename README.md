@@ -12,7 +12,7 @@ You can [play yourself](#play-it-yourself): join a match with a trained teammate
 <sub>trained for 1,000,000 steps</sub>
 </p>
 
-On top is the arena from above, where every player lights up what they can see. Below are the views of all four, with the red team on the left. Both teams are the same trained team. A number is the word this player says to their teammate, and the white dash at the top of a view shows which way that teammate is. Nobody told them what the words mean, but most of the time you can see it: they stay quiet until a rival comes into view. `7` then means that the rival is in front or on the left, and `5` that the rival is on the right.
+On top is the arena from above, where every player lights up what they can see. Below are the views of all four, with the red team on the left. One agent plays all four. A number is the word this player says to their teammate. The white marker at the top of a view shows which way that teammate is, and the grey one which way they are looking. Nobody told them what the words mean, but most of the time you can see it: `6` is a rival straight ahead, `3` one on the left, `4` one on the right, and `2` means that nobody is in view. `1` mostly comes from players who have just appeared.
 
 A step is one choice of what to press, and in Doom there are about 9 a second. The agents see neither the map nor the points.
 
@@ -31,11 +31,11 @@ Every game has its own agent. This is the one for [Pokémon Red](docs/rules.md#p
 </tr>
 </table>
 
-At first it presses random buttons, and in this clip it never leaves the bedroom. Later it finds the way out, meets Professor Oak and follows him to his laboratory. In the last clip it picks Charmander and wins its first fight, against its rival's Squirtle. That clip is a bit longer than the others, so you can see how the fight ends. The points are the average of 8 tries.
+At first it presses random buttons, and in this clip it never leaves the bedroom. Later it finds the way out, meets Professor Oak and follows him to his laboratory. In the last clip it picks Charmander and wins its first fight, against its rival's Squirtle. The points are the average of 8 tries.
 
 ## Does talking help?
 
-In 2v2 Pong, yes. In 2v2 Doom, teammates do use each other's pings, but that has not made their team clearly better. There is no sign yet that words help there.
+In 2v2 Pong, yes. In 2v2 Doom, not yet: teams with pings or words won less than half of their matches against teams that never say anything. That can still be luck.
 
 <p align="center">
 <img src="gifs/pong-2v2-talk.gif" width="300" alt="Pong with two paddles on each side, and a number next to each player"><br>
@@ -45,30 +45,27 @@ In 2v2 Pong, yes. In 2v2 Doom, teammates do use each other's pings, but that has
 
 In this game, one teammate only sees the top half of the court and the other only the bottom half, so each can tell the other where the ball is. The upper number comes from the player who sees the top half. In this team, `7` and `5` mean "not in my half", `3` "on the rivals' side" and `1` "in the middle". They stay quiet when the ball is close to their own side.
 
-After a million steps of training, every kind of team had two tests:
+To find out if talking helps, several teams of each kind played teams that never say anything and trained just as long:
 
-- **Against itself, but misled:** does the team use what it hears? The players on one side heard what was meant for players in another match. Both sides are the same team and hear equally much, but only one of them hears the truth. The table shows how often that side won. 50% would mean that what they hear makes no difference.
-- **Against teams that never talk:** is the team better off? The others trained just as long and see just as little.
+| | Matches won |
+|---|:-:|
+| 2v2 Pong, words | 75% |
+| 2v2 Doom, pings | 46% |
+| 2v2 Doom, words | 36% |
 
-| Matches won | Against itself, but misled | Against teams that never talk |
-|---|:-:|:-:|
-| 2v2 Pong, words | 83% | 75% |
-| 2v2 Doom, words | 53% | 39% |
-| 2v2 Doom, pings | 60% | 53% |
+A draw counts as half a win.
 
-**Words** have to get their meaning from the agents themselves. On their own, they never got that far, and their words stayed random. So now they get [speaking lessons](docs/rules.md#the-2v2-games) while they train. In a lesson, the code looks up where each player sees a rival, or the ball, and makes the words that tell this best more likely. Which word means what is still up to them, and every team ends up with other words.
+**Words** get their meaning during training. With points alone, they stayed random. So teams with words also get [speaking lessons](docs/rules.md#the-2v2-games): the code looks up where each player sees a rival, or the ball, and makes the words that tell this best more likely. Which word means what is still up to the players, so in every team the words mean something else.
 
-In Doom, such a word says too little: your teammate learns that there is a rival, but not where, because they can't see which way you are looking. [A test](docs/results.md#why-words-say-so-little-in-doom) showed that even perfect words would not tell them more.
+**Pings** always mean the same: your teammate sees which way the rival is from where *they* stand. In lessons, the players practise when to ping. What to do when they hear one, they learn from points.
 
-**Pings** say more: your teammate sees which way the rival is from where *they* stand. The agents only have to learn when to ping. On their own, they pressed the button about half of the time, whether they saw a rival or not. Now they get lessons for that too, and ping about 8 out of 10 times when they see a rival. All six teams that learned this won more often with the right pings than with wrong ones. But against six teams that never ping, they won only 462 of 864 matches. The best of them won 99 of its 144, and the worst only 41. So for now, the luck of the training matters more than the pings.
-
-[This page](docs/results.md) has all the experiments and numbers.
+[This page](docs/results.md) has the numbers, how sure they are, and what was changed and why.
 
 ## Set it up
 
-Tested on Linux with Python 3.12. Any version from 3.11 to 3.14 should work. One of the packages does not exist for Windows. There, first install [WSL](https://learn.microsoft.com/windows/wsl/install), which gives you an Ubuntu terminal, and do everything in that. This way is not tested yet.
+Tested on Linux with Python 3.12, but not on a Mac. Any version from 3.11 to 3.14 should work, and `python3 --version` shows yours. One of the packages does not exist for Windows. There, first install [WSL](https://learn.microsoft.com/windows/wsl/install), which gives you an Ubuntu terminal, and do everything in that. This way is not tested yet.
 
-On GitHub, press the green Code button, choose Download ZIP and unpack it. Open a terminal in its folder. On Ubuntu, first add two things it may not come with, one for Python and one for the sound in Doom:
+On GitHub, press the green Code button, choose Download ZIP and unpack it. Open a terminal in the folder that has `play.py` in it. On Windows, open that folder in the Explorer, type `wsl` in the address bar and press Enter. On Ubuntu, first add two things it may not come with, one for Python and one for the sound in Doom:
 
 ```bash
 sudo apt update && sudo apt install python3-venv libopenal1
@@ -85,15 +82,15 @@ pip install -r requirements.txt
 
 In every new terminal, go to this folder and run `source .venv/bin/activate` first. Without it, Ubuntu does not know the command `python`.
 
-To get a newer version later, download the ZIP again and unpack it somewhere else. Copy everything from its folder into this one, let it replace the old files, and run the last `pip install` line again. Your agents in `runs/` and your game in `roms/` stay, but changes you made to the project's own files are lost. If a new version changes the buttons of a game, your old agent for it no longer fits, and the program tells you so.
+To get a newer version later, download the ZIP again and unpack it somewhere else. Copy everything from its folder into this one, let it replace the old files, and run the last `pip install` line again. Your agents in `runs/` and your game in `roms/` stay, but changes you made to the project's own files are lost. If a new version changes the buttons of a game, your old agent for it no longer fits. The program then tells you to rename its folder, and you can train a new one.
 
 ## Play it yourself
 
-Trained agents come with the project, so this works straight away.
+Trained agents come with the project, so this works straight away. The rivals start on level 1 of 5. Each time you win, they get one level better, and when you lose, one worse. Add `--level 5` to any `play.py` command to meet them at their best right away.
 
 ### 2v2 Doom
 
-Join a match: you and a trained teammate against two trained rivals. But don't play [on public Wi-Fi](docs/rules.md#network-ports), because others there could reach the game.
+Join a match: you and a trained teammate against two trained rivals. But don't play, watch or train 2v2 Doom [on public Wi-Fi](docs/rules.md#network-ports), because others there could reach the game.
 
 ```bash
 python play.py doom-2v2-ping
@@ -103,11 +100,11 @@ python play.py doom-2v2-ping
 <img src="docs/play.png" width="560" alt="The window when you play: your pistol, a rival between the crates, both teams' points, the time left, and at the top a strip with the words teammate and rival">
 </p>
 
-- **Keys:** walk and turn with the arrow keys, or walk and step sideways with `W` `A` `S` `D`. Shoot with the space bar or `Ctrl`. Hold `1` to ping the rival you see. `Escape` stops the game.
+- **Keys:** walk and turn with the arrow keys, not the mouse. `W` `A` `S` `D` walk and step sideways. Shoot with the space bar or `Ctrl`. Hold `1` to ping the rival you see. `Escape` stops the game.
 - **Points:** your team gets one for every 100 damage and one for every kill. After a minute, the team with more points wins, and the next match starts by itself.
 - **The strip at the top** shows which way your teammate is, and the rival they ping. The middle is straight ahead, and both ends are behind you.
 
-In `doom-2v2-talk` you hold `1` to `7` to say a word instead, and the strip shows your teammate's word. The agents made the words up. [Here](agents/README.md#what-the-words-mean) is what they mean in the included team.
+In `doom-2v2-talk` you hold `1` to `7` to say a word instead. Your teammate's word stands in the strip where they are looking. The agents made the words up. [Here](agents/README.md#what-the-words-mean) is what they mean in the included team.
 
 ### Boxing and Pong
 
@@ -128,17 +125,15 @@ python play.py pong-1v1
 </tr>
 </table>
 
-In these clips, the same agent plays both sides. You are the black boxer, and in Pong you have the paddle on the left. Move with the arrow keys or `W` `A` `S` `D`, and tap the space bar or `Ctrl` to punch. These two need no network, so they are fine on public Wi-Fi.
+In these clips, the same agent plays both sides. You are the black boxer, and in Pong you have the paddle on the left. Move with the arrow keys or `W` `A` `S` `D`, and tap the space bar or `Ctrl` to punch.
 
 ### Just watch
 
-This shows an agent playing in a window, in 2v2 Doom with the map and all four views:
+This shows an agent playing in a window. In 2v2 Doom, you see the map and all four views:
 
 ```bash
 python watch.py doom-2v2-talk
 ```
-
-This opens [network ports](docs/rules.md#network-ports) as well, so don't do it on public Wi-Fi.
 
 `watch.py` works with every game on this page. Trained agents are included for 2v2 Doom and the 1v1 games. In the others you see random buttons until you have [trained one](#train-your-own), and Pokémon needs your own copy of the game.
 
@@ -172,14 +167,14 @@ python versus.py doom-basic
 
 For another game, use the name under its clip [further down](#the-other-games), or one of the other versions of [2v2 Doom](docs/rules.md#2v2-doom). Four Atari games have no trained agent yet: `kung-fu-master`, `donkey-kong`, `mario-bros` and `frogger`. They all work straight away. Pokémon Red is called `pokemon`, and that game is not included: save your own copy (the USA/Europe version) as `roms/PokemonRed.gb`. Git ignores everything in `roms/`, so it cannot be uploaded by accident.
 
-Don't run 2v2 Doom on public Wi-Fi, because it keeps [network ports](docs/rules.md#network-ports) open.
-
 You can add these to any `train.py` command:
 
+- `--copies 16` plays 16 copies of the game at once instead of 8. The 8 use about 2 GB of memory. More copies are faster as long as there is a free CPU core for each. In the 1v1 games and 2v2 Pong they are not, because there all matches run in one program.
 - `--steps 5_000_000` trains until the agent has that many steps, added up over all copies and players. The default is 1,000,000.
-- `--copies 16` plays more copies at once. The default of 8 uses about 2 GB of memory. More is faster until you run out of CPU cores, except in the 1v1 games and 2v2 Pong, where all matches run in one program.
 
-Agents are saved in `runs/` every 50,000 steps. You can stop with Ctrl+C at any time, and the same command carries on from the last save. To start over, rename the agent's folder. On a 4-core machine without a GPU, a million steps takes about half an hour for Atari, 45 minutes for solo Doom and 2v2 Pong, an hour for 2v2 Doom and 75 minutes for Pokémon. Hard games need many more steps than that.
+Agents are saved in `runs/` every 50,000 steps. You can stop with Ctrl+C at any time, and the same command carries on from the last save. To start over, rename the agent's folder. On a 4-core machine without a GPU, a million steps takes about half an hour for Atari and the 1v1 games, 45 minutes for solo Doom and 2v2 Pong, an hour for 2v2 Doom and 75 minutes for Pokémon. Hard games need many more steps than that.
+
+In the 1v1 and 2v2 games, the average score can fall while the agent gets better. It only counts matches against older versions of the agent, and they get better too.
 
 ## The other games
 
@@ -225,7 +220,7 @@ Some you might not expect: in Doom the agent never sees its own health. And ever
 2. A small neural network looks at them and picks a button.
 3. The agent plays 8 copies of the game at once. After every 128 steps in each copy, whatever earned more points than expected becomes a bit more likely.
 
-This method is called PPO. The code for it comes from [Stable-Baselines3](https://github.com/DLR-RM/stable-baselines3). In the 1v1 and 2v2 games one agent plays everybody, and learns by playing against itself and against older versions of itself. Points do not teach it what to say or when to ping: [lessons](docs/rules.md#the-2v2-games) do.
+This method is called PPO. The code for it comes from [Stable-Baselines3](https://github.com/DLR-RM/stable-baselines3). In the 1v1 and 2v2 games one agent plays everybody, and learns by playing against itself and against older versions of itself.
 
 Doom runs on [ViZDoom](https://vizdoom.farama.org), Atari on [ALE](https://github.com/Farama-Foundation/Arcade-Learning-Environment) and Pokémon on [PyBoy](https://github.com/Baekalfen/PyBoy).
 
@@ -253,9 +248,9 @@ games/
   speaking_lessons.py  for teams that talk or ping
 
 docs/rules.md          every rule
-docs/results.md        every experiment
+docs/results.md        the experiments
 agents/                agents to play with
-roms/                  your own games
+roms/                  your copy of Pokémon Red
 tests/                 the checks
 research/              the review
 ```
@@ -264,6 +259,6 @@ Every script lists its options with `--help`.
 
 `python -m pytest` runs the checks. The ones that need Pokémon Red or a pretend screen (`sudo apt install xvfb libxtst6`) are skipped without them.
 
-The project started from a [research review](research/README.md): what others have found about training agents to fight each other and to communicate. Three of its ideas are built in here. Some matches are played against older versions, teammates see different things, and there is a team that is always told where the nearest rival is, to find out whether talking could help at all.
+The project started from a [research review](research/README.md): what others have found about training agents to fight each other and to communicate.
 
 The code is under the [MIT License](LICENSE). The clips show other people's games, which keep their own licenses.

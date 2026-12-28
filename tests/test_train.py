@@ -16,7 +16,7 @@ from PIL import Image
 from stable_baselines3 import PPO
 
 import train
-from games import open_games
+from games import TEAM_GAMES, open_games
 from games.speaking_lessons import SpeakingLessons
 
 ROOT = Path(__file__).parent.parent
@@ -29,7 +29,7 @@ def run(*command):
 
 
 @pytest.mark.parametrize("game", [
-    "pong", "doom-basic", "pong-2v2", "pong-2v2-talk", "doom-2v2-talk", "doom-2v2-ping",
+    "pong", "doom-basic", "boxing-1v1", "pong-2v2", "pong-2v2-talk", "doom-2v2-talk", "doom-2v2-ping",
 ])
 def test_every_script(game, tmp_path):
     run("train.py", game, "--steps", 512, "--copies", 2, "--runs", tmp_path)
@@ -40,7 +40,7 @@ def test_every_script(game, tmp_path):
     run("train.py", game, "--steps", 2048, "--copies", 2, "--runs", tmp_path)
     assert agent.read_bytes() != first, "it did not learn any more"
     rivals_kept = len(list((tmp_path / game / "past").glob("*.zip")))
-    assert rivals_kept == (2 if "2v2" in game else 0)  # one older version from each run
+    assert rivals_kept == (2 if game in TEAM_GAMES else 0)  # one older version from each run
 
     gif = tmp_path / "clip.gif"
     out = run("record.py", game, "--seconds", 2, "--runs", tmp_path, "--out", gif)
@@ -49,7 +49,7 @@ def test_every_script(game, tmp_path):
         assert clip.format == "GIF" and clip.n_frames > 10
 
     result = run("versus.py", game, "--games", 2, "--runs", tmp_path)
-    assert ("points per match" if "2v2" in game else "over 2 tries") in result
+    assert ("points per match" if game in TEAM_GAMES else "over 2 tries") in result
     if game.endswith(("-talk", "-ping")):
         assert f"{game}: a different" in run("listen.py", game, "--steps", 20, "--runs", tmp_path)
         assert agent.with_name("words.png").exists()

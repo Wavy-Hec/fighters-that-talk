@@ -6,6 +6,7 @@ from functools import partial
 from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv, VecFrameStack, VecMonitor
 
 from . import atari, doom, pokemon
+from .duel import DUELS, Duels
 from .team_doom import TeamDoom
 from .team_pong import TeamPong
 
@@ -15,6 +16,7 @@ SOLO_GAMES = {
     "pokemon": pokemon.make,
 }
 TEAM_GAMES = {
+    **{name: partial(Duels, game=name) for name in DUELS},
     "pong-2v2": TeamPong,
     "pong-2v2-talk": partial(TeamPong, talk=True),
     "doom-2v2": TeamDoom,

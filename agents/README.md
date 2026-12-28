@@ -1,6 +1,8 @@
-# Trained teams
+# Trained agents
 
-`play.py` uses these 2v2 Doom teams until you have trained your own. Each was trained for 1,000,000 steps. To film or test them, add `--runs agents`, for example `python versus.py doom-2v2-ping --runs agents`. If you train a team of your own, `versus.py` lets it play against the one here.
+`play.py` uses these agents until you have trained your own. Each was trained for 1,000,000 steps.
+
+To film or test them, add `--runs agents`, for example `python versus.py doom-2v2-ping --runs agents`. If you train an agent of your own, `versus.py` lets it play against the one here.
 
 ## What the words mean
 

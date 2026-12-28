@@ -29,7 +29,7 @@ def read_word(picture):
 
 
 class TeamGame(VecEnv):
-    """Matches of two against two, where one agent plays all four players.
+    """Matches of two against two or one against one, where one agent plays all players.
 
     These are the methods stable-baselines3 asks for. It splits a step in two: step_async takes the choices, and
     step_wait plays them and tells what happened.
@@ -37,9 +37,10 @@ class TeamGame(VecEnv):
 
     render_mode = "rgb_array"
 
-    def __init__(self, matches, choices):
+    def __init__(self, matches, choices, players=4):
         """The choices are how many options a player has in each row of buttons. A word is one more row."""
-        super().__init__(matches * 4, PICTURE, gym.spaces.MultiDiscrete(choices))
+        super().__init__(matches * players, PICTURE, gym.spaces.MultiDiscrete(choices))
+        self.players_per_match = players
 
     def step_async(self, actions):
         self.actions = np.asarray(actions)
@@ -55,3 +56,6 @@ class TeamGame(VecEnv):
 
     def env_is_wrapped(self, wrapper, indices=None):
         return [False] * self.num_envs
+
+    def close(self):
+        pass

@@ -1,4 +1,4 @@
-"""2v2 training against older versions of the agent.
+"""Training against older versions of the agent.
 
 An agent that only ever plays itself can forget how to beat old tricks. So in one of every four matches, the
 rivals are an older version of it. All of these matches use the same version, and each time one of them ends,
@@ -32,9 +32,9 @@ class PastSelves(VecEnvWrapper):
         super().__init__(games)
         self.folder = folder
         self.old = None  # the older version that is playing now
-        matches = np.arange(games.num_envs).reshape(-1, 4)  # the numbers of the four players in every match
+        matches = np.arange(games.num_envs).reshape(-1, games.players_per_match)  # the players' numbers, by match
         against_themselves, against_old = np.split(matches, [len(matches) - len(matches) // 4])
-        # The older version takes turns: the red team (players 0 and 2) in one match, the blue team in the next.
+        # The older version takes turns: in 2v2, it plays players 0 and 2 in one match, 1 and 3 in the next.
         self.theirs = np.array([match[n % 2 :: 2] for n, match in enumerate(against_old)], int).reshape(-1)
         self.ours = np.setdiff1d(np.arange(games.num_envs), self.theirs)
         self.against_themselves = against_themselves.reshape(-1)
@@ -59,6 +59,7 @@ class PastSelves(VecEnvWrapper):
 
     def step_wait(self):
         self.pictures, points, over, infos = self.venv.step_wait()
+        points = getattr(self.venv, "own_points", points)  # in some games, players learn from their own hits
         if over[self.theirs].any():
             self._pick_rival()
         for player in self.against_themselves:  # these scores are always 0 on average, so leave them out

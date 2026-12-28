@@ -20,7 +20,7 @@ class OnlyZero:
 class CountingGame:
     """Two matches, of 5 and 7 steps. Pressing 1 earns your team a point and costs the other team one."""
 
-    num_envs = 8
+    num_envs, players_per_match = 8, 4
 
     def __init__(self, rows=1):
         self.action_space = OnlyZero(rows)
@@ -117,7 +117,7 @@ def test_playing_the_included_team(run):
     lines = run(CountingGame(), {"doom-2v2": Agent(1), "included/doom-2v2": Agent(1)})
     assert lines == [
         "doom-2v2 against random buttons: 2 won, 0 drawn, 0 lost, +12.0 points per match",
-        "doom-2v2 against the included team: 0 won, 2 drawn, 0 lost, +0.0 points per match",
+        "doom-2v2 against the included agent: 0 won, 2 drawn, 0 lost, +0.0 points per match",
     ]
 
 

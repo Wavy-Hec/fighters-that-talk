@@ -1,10 +1,14 @@
 """Atari classics. The game files come with the ale-py package, so there is nothing to download."""
+from pathlib import Path
+
 import ale_py
 import gymnasium as gym
+import multi_agent_ale_py
 from stable_baselines3.common.atari_wrappers import AtariWrapper
 from stable_baselines3.common.monitor import Monitor
 
 ale_py.ALEInterface.setLoggerMode(ale_py.LoggerMode.Error)
+multi_agent_ale_py.ALEInterface.setLoggerMode("error")
 gym.register_envs(ale_py)
 
 TITLES = {
@@ -24,3 +28,13 @@ def make(title):
     # each button for 4 frames, lay the last two frames over each other, shrink the picture, and treat losing a life
     # as the end of a try. Only one part is left out: turning every score into +1 or -1.
     return AtariWrapper(Monitor(game), clip_reward=False)
+
+
+def for_several(file, mode):
+    """A game for two or four players. The mode is Atari's number for that version of it."""
+    game = multi_agent_ale_py.ALEInterface()
+    game.setFloat("repeat_action_probability", 0.0)
+    game.loadROM(str(Path(ale_py.__file__).parent / "roms" / file))
+    game.setMode(mode)
+    game.reset_game()
+    return game

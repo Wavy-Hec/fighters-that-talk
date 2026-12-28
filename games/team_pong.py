@@ -4,17 +4,12 @@ One player of each team only sees the top half of the court and the other only t
 paddles. With talk=True they can also say one of 7 words with every step, or stay quiet. Only their teammate hears it,
 so talking is the only way to know what is happening on the other half.
 """
-from pathlib import Path
-
-import ale_py
 import cv2
-import multi_agent_ale_py
 import numpy as np
 
+from .atari import for_several
 from .common import WORDS, TeamGame, draw_word, shrink
 
-multi_agent_ale_py.ALEInterface.setLoggerMode("error")
-PONG = str(Path(ale_py.__file__).parent / "roms" / "pong.bin")
 FOUR_PLAYERS = 6  # Pong's built-in 2v2 mode
 # Stay, up and down. These are Atari's numbers for fire, right + fire and left + fire. Fire is the serve button. It is
 # always held, because someone has to serve, and the game takes a point from a team that waits more than 2 seconds.
@@ -31,17 +26,8 @@ class TeamPong(TeamGame):
     def __init__(self, matches, talk=False):
         super().__init__(matches, [len(BUTTONS), WORDS] if talk else [len(BUTTONS)])
         self.talk = talk
-        self.matches = [self._start() for _ in range(matches)]
+        self.matches = [for_several("pong.bin", FOUR_PLAYERS) for _ in range(matches)]
         self.words = np.zeros((matches, 4), int)  # what every player said last
-
-    @staticmethod
-    def _start():
-        match = multi_agent_ale_py.ALEInterface()
-        match.setFloat("repeat_action_probability", 0.0)
-        match.loadROM(PONG)
-        match.setMode(FOUR_PLAYERS)
-        match.reset_game()
-        return match
 
     def _pictures(self, m):
         """What each of the four players in match m sees."""
@@ -109,6 +95,3 @@ class TeamPong(TeamGame):
                     spot = (3 if player in (1, 3) else 147, 75 if player < 2 else 160)
                     cv2.putText(screen, str(word), spot, cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255))
         return screens
-
-    def close(self):
-        pass

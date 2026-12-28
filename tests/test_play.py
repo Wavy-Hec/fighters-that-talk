@@ -1,4 +1,4 @@
-"""play.py: a person plays 2v2 Doom with trained agents. The screen and the keyboard only exist in memory."""
+"""play.py: a person plays with and against trained agents. The screen and the keyboard only exist in memory."""
 import ctypes
 import math
 import os
@@ -18,8 +18,9 @@ from stable_baselines3 import PPO
 
 import play
 from games.common import WORDS, TeamGame, read_word
+from games.duel import DUELS
 from games.team_doom import CONTROLS
-from play import GAMES, WithPerson
+from play import DOOM_GAMES, Window, WithPerson
 
 ROOT = Path(__file__).parent.parent
 pytestmark = pytest.mark.skipif(not shutil.which("Xvfb"), reason="needs Xvfb, a screen that only exists in memory")
@@ -35,6 +36,7 @@ def screen(monkeypatch):
     time.sleep(1)
     monkeypatch.setenv("DISPLAY", ":77")
     yield
+    pygame.quit()
     server.terminate()
     server.wait()
 
@@ -44,7 +46,7 @@ def match(screen):
     games = []
 
     def start(**options):
-        games.append(WithPerson(**options))
+        games.append(WithPerson(Window(), **options))
         games[-1].reset()
         return games[-1]
 
@@ -141,7 +143,7 @@ def reads(match, monkeypatch):
 
     def draw(game):
         texts = {}
-        monkeypatch.setattr(WithPerson, "_write", lambda self, text, *_, **place: texts.update(
+        monkeypatch.setattr(Window, "write", lambda self, text, *_, **place: texts.update(
             {text.strip(): next(iter(place.values()))[0]}))
         game._draw()
         return texts
@@ -191,9 +193,10 @@ def test_score_clock_and_result(match, reads):
     game.facts[2, 0] += 30
     texts = reads(game)
     assert texts["1.40"] < 100 and texts["0.30"] > 700 and "1:00" in texts
-    game.tell("You won: +1.10")
-    shown = [("You won: +1.10" in reads(game)) for _ in range(80)]
-    assert shown == [True] * 70 + [False] * 10, "two seconds are enough"
+    game.window.tell(1.1)
+    assert "You won" in reads(game)
+    time.sleep(2)
+    assert "You won" not in reads(game), "two seconds are enough"
 
 
 def test_ping_key(match):
@@ -261,14 +264,17 @@ def test_no_screen(monkeypatch):
     monkeypatch.delenv("DISPLAY")
     monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
     with pytest.raises(RuntimeError, match="no screen"):
-        WithPerson()
+        Window()
 
 
-@pytest.mark.parametrize("game", GAMES)
-def test_included_team_fits_the_game(game):
+@pytest.mark.parametrize("game", [*DOOM_GAMES, *DUELS])
+def test_included_agent_fits_the_game(game):
     agent = PPO.load(ROOT / "agents" / game / "agent.zip")
-    says = {"doom-2v2": [], "doom-2v2-talk": [WORDS], "doom-2v2-ping": [2]}[game]
-    assert agent.action_space.nvec.tolist() == [len(row) + 1 for row in CONTROLS] + says
+    if game in DUELS:
+        choices = [len(DUELS[game].buttons)]
+    else:
+        choices = [len(row) + 1 for row in CONTROLS] + {"nothing": [], "words": [WORDS], "pings": [2]}[DOOM_GAMES[game]]
+    assert agent.action_space.nvec.tolist() == choices
     assert agent.observation_space.shape == (4, 84, 84)
 
 
@@ -292,18 +298,13 @@ def playing(tmp_path, screen):
         subprocess.run(["pkill", "-KILL", "-s", str(program.pid)])
 
 
-@pytest.mark.parametrize("cause, goodbye", [
-    (KeyboardInterrupt(), "Thanks for playing!"), (RuntimeError("A Doom match froze or crashed."), "Doom froze."),
-])
-def test_result_and_goodbye(cause, goodbye, tmp_path, monkeypatch, capsys):
-    read = []
-
+def test_a_draw(tmp_path, monkeypatch, capsys):
     class OneDraw(TeamGame):
-        """A match that is a draw after one step, and then it is over for good."""
+        """A match that is a draw after one step, and then somebody closes the window."""
 
-        steps, tell = 0, read.append
+        steps = 0
 
-        def __init__(self, hears):
+        def __init__(self, window, hears):
             super().__init__(matches=1, choices=[3])
 
         def reset(self):
@@ -312,13 +313,10 @@ def test_result_and_goodbye(cause, goodbye, tmp_path, monkeypatch, capsys):
         def step_wait(self):
             self.steps += 1
             if self.steps == 2:
-                raise cause
+                raise KeyboardInterrupt
             almost_nothing = np.full(4, -1e-9, np.float32)  # what adding and subtracting the same damage can leave
             infos = [{"terminal_observation": np.zeros((84, 84, 1), np.uint8)} for _ in range(4)]
             return self.reset(), almost_nothing, np.ones(4, bool), infos
-
-        def close(self):
-            pass
 
     (tmp_path / "doom-2v2").mkdir()
     (tmp_path / "doom-2v2" / "agent.zip").touch()
@@ -327,11 +325,11 @@ def test_result_and_goodbye(cause, goodbye, tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(play.PPO, "load", lambda file: agent)
     monkeypatch.setattr(play.signal, "signal", lambda *_: None)
     monkeypatch.setattr(sys, "argv", ["play.py", "doom-2v2", "--runs", str(tmp_path)])
-    play.main()
+    with pytest.raises(KeyboardInterrupt):
+        play.main()
     printed = capsys.readouterr().out
-    assert f"You play with the team in {tmp_path / 'doom-2v2'}\n" in printed
-    assert "It is a draw: +0.00 points\n" in printed and read == ["It is a draw: +0.00"]
-    assert goodbye in printed.splitlines()[-1]
+    assert f"This is the agent in {tmp_path / 'doom-2v2'}\n" in printed
+    assert printed.endswith("\nIt is a draw\n")
 
 
 def copies_of_doom(program):
@@ -343,13 +341,66 @@ def test_escape(playing):
     Keyboard().hold("Escape", True)
     said, _ = playing.communicate(timeout=20)
     assert playing.returncode == 0 and "Thanks for playing" in said
-    assert "the team that comes with the project" in said
+    assert "the agent that comes with the project" in said
 
 
 def test_doom_crashed(playing):
     subprocess.run(["pkill", "-KILL", "-s", str(playing.pid), "-f", "vizdoom/vizdoom .*-host"], check=True)
-    said, _ = playing.communicate(timeout=20)
-    assert playing.returncode == 0 and "Please start again" in said
+    _, problem = playing.communicate(timeout=20)
+    assert playing.returncode != 0 and "froze or crashed" in problem and "Traceback" not in problem
+
+
+@pytest.mark.parametrize("game, key", [("boxing-1v1", "Left"), ("pong-1v1", "Up")])
+def test_duel(game, key, monkeypatch):
+    """A person holds a key for a second and then closes the window."""
+    keyboard, pictures = None, []
+
+    def show(self):
+        nonlocal keyboard
+        pictures.append(pygame.surfarray.array3d(self.picture))
+        pygame.display.flip()
+        if len(pictures) == 30:
+            keyboard = Keyboard()
+            keyboard.hold(key, True)
+        if len(pictures) == 90:
+            pygame.event.post(pygame.event.Event(pygame.QUIT))
+
+    window = Window()
+    still = SimpleNamespace(predict=lambda pictures: (np.zeros((len(pictures), 1), int), None))
+    monkeypatch.setattr(Window, "show", show)
+    started = time.time()
+    with pytest.raises(KeyboardInterrupt):
+        play.play_duel(game, still, window)
+    assert 1 < time.time() - started < 6, "90 pictures at 60 per second take 1.5 seconds"
+    before, after = pictures[28].astype(int), pictures[-1].astype(int)
+    keyboard.hold(key, False)
+    assert (abs(before - after).sum(axis=2) > 60).mean() > 0.002, "nothing moved"
+
+
+def test_a_round_ends_and_the_next_one_starts(monkeypatch, capsys):
+    class ShortRound:
+        rounds, screen, rules = 0, np.zeros((210, 160, 3), np.uint8), DUELS["boxing-1v1"]
+
+        def __init__(self, game):
+            pass
+
+        def reset(self):
+            ShortRound.rounds += 1
+            if self.rounds == 3:
+                raise KeyboardInterrupt
+            self.over, self.lead = False, 0
+
+        def frame(self, agent, person):
+            self.over, self.lead = True, 12
+
+        def picture(self, player):
+            return np.zeros((84, 84, 1), np.uint8)
+
+    monkeypatch.setattr(play, "Duel", ShortRound)
+    agent = SimpleNamespace(predict=lambda pictures: (np.zeros((len(pictures), 1), int), None))
+    with pytest.raises(KeyboardInterrupt):
+        play.play_duel("boxing-1v1", agent, Window())
+    assert capsys.readouterr().out == "You lost\n" * 2
 
 
 def test_stopped_while_starting(tmp_path):
@@ -363,7 +414,7 @@ def test_stopped_while_starting(tmp_path):
             time.sleep(0.1)
         os.killpg(program.pid, signal.SIGINT)  # Ctrl+C reaches the script and everything it started
         said, problems = program.communicate(timeout=20)
-        assert said.endswith("Stopped.\n") and "Traceback" not in problems
+        assert said.endswith("Thanks for playing!\n") and "Traceback" not in problems
         assert copies_of_doom(program) == 0, "Doom is still running"
     finally:
         subprocess.run(["pkill", "-KILL", "-s", str(program.pid)])

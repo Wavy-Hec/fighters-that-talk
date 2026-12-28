@@ -3,8 +3,8 @@
     python versus.py pokemon
     python versus.py doom-2v2-talk
 
-In a solo game both play on their own and you get their average scores. In a 2v2 game they play each other, and your
-team also plays the one that comes with the project, if there is one.
+In a solo game both play on their own and you get their average scores. In a 1v1 or 2v2 game they play each other, and
+your agent also plays the one that comes with the project, if there is one.
 A team that hears words, pings or directions also plays against itself, with the other side misled: those players
 hear what is meant for players in another match. Both sides hear equally much, so that shows if the team uses what it
 hears. If you have also trained the version where nobody hears anything, doom-2v2 or pong-2v2, the team plays that
@@ -18,7 +18,7 @@ from stable_baselines3 import PPO
 
 from games import ALL_GAMES, TEAM_GAMES, open_games
 
-INCLUDED = Path(__file__).parent / "agents"  # the teams that come with the project
+INCLUDED = Path(__file__).parent / "agents"  # the agents that come with the project
 
 
 def play(games, choose):
@@ -34,8 +34,8 @@ def play(games, choose):
 
 def play_against(games, agent, rivals):
     """The agent plays one team in every match and the rivals play the other. Returns the agent's score per match."""
-    # The agent takes turns: players 0 and 2 in the first match, 1 and 3 in the next, and so on.
-    matches = np.arange(games.num_envs).reshape(-1, 4)
+    # The agent takes turns: in 2v2, it plays players 0 and 2 in the first match, 1 and 3 in the next, and so on.
+    matches = np.arange(games.num_envs).reshape(-1, games.players_per_match)
     ours = np.array([match[n % 2 :: 2] for n, match in enumerate(matches)])
 
     def choose(pictures):
@@ -93,8 +93,8 @@ def main():
             rivals = {"random buttons": random_buttons}
             included = INCLUDED / args.game / "agent.zip"
             if included.exists() and included.resolve() != file.resolve():
-                team = PPO.load(included)
-                rivals["the included team"] = lambda pictures: team.predict(pictures)[0]
+                rival = PPO.load(included)
+                rivals["the included agent"] = lambda pictures: rival.predict(pictures)[0]
             silent_game, _, hears = args.game.rpartition("-")
             if hears in ("talk", "ping", "told"):
                 if args.games > 1:

@@ -1,6 +1,8 @@
-"""Play 2v2 Doom yourself: you and a trained teammate (red) against two trained rivals (blue).
+"""Play against the agents yourself.
 
-    python play.py doom-2v2-ping
+    python play.py doom-2v2-ping    you and a trained teammate against two trained rivals
+    python play.py boxing-1v1       you against a trained boxer
+    python play.py pong-1v1         you against a trained Pong player
 """
 import argparse
 import os
@@ -10,6 +12,7 @@ import time
 from pathlib import Path
 
 os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")  # no advertisement in the terminal
+import numpy as np
 import pygame
 import vizdoom as vzd
 from stable_baselines3 import PPO
@@ -17,9 +20,11 @@ from stable_baselines3.common.vec_env import VecFrameStack, VecMonitor
 
 from games.arena import WHITE, YELLOW
 from games.doom import TICS
+from games.duel import DUELS, Duel, person_button
 from games.team_doom import BLUE, BUTTONS, RED, TeamDoom, turn_to
 
-HOW_TO_PLAY = """
+DOOM_HELP = """
+2v2 Doom
   Walk and turn    arrow keys, or W A S D to walk and step sideways
   Shoot            Ctrl or space
   Talk             in doom-2v2-talk, hold 1 to 7 to say that word
@@ -31,7 +36,17 @@ Then the next match starts by itself. The strip at the top shows which way your 
 or the word they say. The middle is straight ahead, and both ends are behind you. The agents made up the words 1 to 7.
 What they mean in the team that comes with the project is in agents/README.md.
 """
-GAMES = {"doom-2v2": "nothing", "doom-2v2-talk": "words", "doom-2v2-ping": "pings"}  # and what you hear in it
+DUEL_HELP = """
+Boxing and Pong
+  Move             arrow keys, or W A S D
+  Punch            tap Ctrl or space, once for every punch
+  Stop             Escape, or close the window
+
+In Boxing you are the black boxer. A round ends after two minutes, or as soon as somebody has 100 points. In Pong you
+have the paddle on the left, and the first with 21 points wins. With each of the first three hits the ball gets faster.
+The next round starts by itself.
+"""
+DOOM_GAMES = {"doom-2v2": "nothing", "doom-2v2-talk": "words", "doom-2v2-ping": "pings"}  # and what you hear in each
 KEYS = {
     pygame.K_UP: "MOVE_FORWARD", pygame.K_w: "MOVE_FORWARD",
     pygame.K_DOWN: "MOVE_BACKWARD", pygame.K_s: "MOVE_BACKWARD",
@@ -42,26 +57,68 @@ KEYS = {
 WORD_KEYS = {"nothing": [], "pings": [pygame.K_1], "words": range(pygame.K_1, pygame.K_8)}
 SIZE = WIDTH, HEIGHT = 800, 600
 BLACK, GREY = (0, 0, 0), (110, 110, 110)
-STAY = 35  # tics that a ping or a word stays in the window after the last one, so one second
 
 
-class WithPerson(TeamDoom):
-    """One match in real time. A person plays player 0, in a window with a larger picture than the agents get."""
+class Window:
+    """What a person sees and presses."""
 
-    def __init__(self, **options):
+    def __init__(self):
         pygame.display.init()
         pygame.font.init()
         pygame.display.set_caption("Fighters That Talk")
-        self.window = pygame.display.set_mode(SIZE, pygame.SCALED | pygame.RESIZABLE)
+        self.picture = pygame.display.set_mode(SIZE, pygame.SCALED | pygame.RESIZABLE)
         if pygame.display.get_driver() in ("dummy", "offscreen"):  # what pygame falls back to
             raise RuntimeError("There is no screen to open the window on.")
         self.small, self.large = pygame.font.Font(None, 26), pygame.font.Font(None, 64)
-        self._write("Doom is starting", self.large, WHITE, center=(WIDTH / 2, HEIGHT / 2))
+        self.next_picture = 0  # when it is due
+        self.result, self.result_until = "", 0
+        self.write("One moment", self.large, WHITE, center=(WIDTH / 2, HEIGHT / 2))
+        self.show()
+
+    def keys(self):
+        """The buttons that the person holds down, and all their keys."""
+        for event in pygame.event.get():
+            if event.type == pygame.QUIT:
+                raise KeyboardInterrupt
+        held = pygame.key.get_pressed()
+        if held[pygame.K_ESCAPE]:
+            raise KeyboardInterrupt
+        return {button for key, button in KEYS.items() if held[key]}, held
+
+    def wait(self, per_second):
+        """Until the next picture is due."""
+        time.sleep(max(0, self.next_picture - time.time()))
+        self.next_picture = max(time.time(), self.next_picture) + 1 / per_second
+
+    def draw(self, screen):
+        """The screen of the game, stretched over the whole window."""
+        height, width, _ = screen.shape
+        picture = pygame.image.frombuffer(screen.tobytes(), (width, height), "RGB")
+        self.picture.blit(pygame.transform.scale(picture, SIZE), (0, 0))
+
+    def write(self, text, font, colour, ground=None, **place):
+        words = font.render(text, True, colour, ground)
+        self.picture.blit(words, words.get_rect(**place).clamp(self.picture.get_rect()))
+
+    def show(self):
+        if time.time() < self.result_until:
+            self.write(f" {self.result} ", self.large, WHITE, BLACK, center=(WIDTH / 2, HEIGHT / 3))
         pygame.display.flip()
+
+    def tell(self, lead):
+        """Say who won, in the terminal and for two seconds in the window."""
+        self.result = "You won" if lead > 0 else "You lost" if lead < 0 else "It is a draw"
+        self.result_until = time.time() + 2
+        print(self.result)
+
+
+class WithPerson(TeamDoom):
+    """One match of 2v2 Doom in real time. A person plays player 0, and gets a larger picture than the agents."""
+
+    def __init__(self, window, **options):
         super().__init__(matches=1, **options)
-        self.next_tic = 0  # when to go on
+        self.window = window
         self.news, self.fresh = None, 0  # the last ping or word of the teammate, and for how many more tics to show it
-        self.result, self.shown = "", 0  # how the last match ended, and for how many more tics to show it
 
     def _settings(self, p):
         doom = super()._settings(p)
@@ -79,45 +136,32 @@ class WithPerson(TeamDoom):
         self.fresh = 0  # everybody is somewhere else now
         return super().reset()
 
-    def _read_keys(self):
-        for event in pygame.event.get():
-            if event.type == pygame.QUIT:
-                raise KeyboardInterrupt
-        held = pygame.key.get_pressed()
-        if held[pygame.K_ESCAPE]:
-            raise KeyboardInterrupt
-        down = {button for key, button in KEYS.items() if held[key]}
-        self.players[0].set_action([button in down for button in BUTTONS])
-        self.words[0] = max([key - pygame.K_0 for key in WORD_KEYS[self.hears] if held[key]], default=0)
-
     def _play(self):
         """Play 4 of Doom's 35 tics per second."""
         for _ in range(TICS):
-            self._read_keys()
-            time.sleep(max(0, self.next_tic - time.time()))
-            self.next_tic = max(time.time(), self.next_tic) + 1 / 35
+            down, held = self.window.keys()
+            self.players[0].set_action([button in down for button in BUTTONS])
+            self.words[0] = max([key - pygame.K_0 for key in WORD_KEYS[self.hears] if held[key]], default=0)
+            self.window.wait(35)
             self._everyone(lambda p: self.players[p].advance_action(1, True))
             self._read()
             self._draw()
 
-    def _write(self, text, font, colour, ground=None, **place):
-        words = font.render(text, True, colour, ground)
-        self.window.blit(words, words.get_rect(**place).clamp(self.window.get_rect()))
-
     def _point(self, text, degrees, y, colour):
         """Write in the strip at the top. The middle is straight ahead, and both ends are behind you."""
-        self._write(f" {text} ", self.small, BLACK, colour, midtop=(WIDTH / 2 * (1 - degrees / 180), y))
+        place = WIDTH / 2 * (1 - degrees / 180), y
+        self.window.write(f" {text} ", self.window.small, BLACK, colour, midtop=place)
 
     def _draw(self):
-        screen = self.states[0].screen_buffer
-        self.window.blit(pygame.image.frombuffer(screen.tobytes(), SIZE, "RGB"), (0, 0))
-        pygame.draw.rect(self.window, BLACK, (0, 0, WIDTH, 42))
-        pygame.draw.line(self.window, GREY, (WIDTH / 2, 0), (WIDTH / 2, 42))
+        window = self.window
+        window.draw(self.states[0].screen_buffer)
+        pygame.draw.rect(window.picture, BLACK, (0, 0, WIDTH, 42))
+        pygame.draw.line(window.picture, GREY, (WIDTH / 2, 0), (WIDTH / 2, 42))
         me, teammate, rival = self.facts[0], self.facts[2], self._pinged(2)
         if teammate[2] > 0:
             self._point("teammate", turn_to(me, teammate[3:5]), 2, WHITE)
         if rival is not None or (self.hears == "words" and self.words[2]):
-            self.news, self.fresh = self.words[2] if rival is None else self.facts[rival, 3:5], STAY
+            self.news, self.fresh = self.words[2] if rival is None else self.facts[rival, 3:5], 35  # one second
         if self.fresh:
             if self.hears == "words":
                 self._point(f"says {self.news}", turn_to(me, teammate[3:5]), 22, YELLOW)
@@ -127,60 +171,72 @@ class WithPerson(TeamDoom):
 
         red, blue = self.points_so_far(0)
         seconds = (self.length - self.steps) * TICS // 35
-        self._write(f" {red:.2f} ", self.large, WHITE, RED, topleft=(0, 42))
-        self._write(f" {blue:.2f} ", self.large, WHITE, BLUE, topright=(WIDTH, 42))
-        self._write(f"{seconds // 60}:{seconds % 60:02}", self.large, WHITE, midtop=(WIDTH / 2, 46))
-        if self.shown:
-            self._write(self.result, self.large, WHITE, center=(WIDTH / 2, HEIGHT / 3))
-            self.shown -= 1
-        pygame.display.flip()
-
-    def tell(self, result):
-        """Show how the last match ended, for two seconds."""
-        self.result, self.shown = result, 70
-
-    def close(self):
-        super().close()
-        pygame.quit()
+        window.write(f" {red:.2f} ", window.large, WHITE, RED, topleft=(0, 42))
+        window.write(f" {blue:.2f} ", window.large, WHITE, BLUE, topright=(WIDTH, 42))
+        window.write(f"{seconds // 60}:{seconds % 60:02}", window.large, WHITE, midtop=(WIDTH / 2, 46))
+        window.show()
 
 
-def main():
-    parser = argparse.ArgumentParser(
-        description=__doc__ + HOW_TO_PLAY, formatter_class=argparse.RawDescriptionHelpFormatter
-    )
-    parser.add_argument("game", choices=GAMES)
-    parser.add_argument("--runs", type=Path, default=Path("runs"), help="where agents are saved")
-    args = parser.parse_args()
-    file, team = args.runs / args.game / "agent.zip", f"the team in {args.runs / args.game}"
-    if not file.exists():
-        file = Path(__file__).parent / "agents" / args.game / "agent.zip"
-        team = f"the team that comes with the project. To train your own, run: python train.py {args.game}"
-
-    print(HOW_TO_PLAY)
-    print(f"You play with {team}")
-    signal.signal(signal.SIGTERM, signal.default_int_handler)  # "kill" works like Ctrl+C, so it also closes the game
-    agent = PPO.load(file)
-    match = WithPerson(hears=GAMES[args.game])
-    games = VecFrameStack(VecMonitor(match), 4)
+def play_doom(game, agent, window):
+    games = VecFrameStack(VecMonitor(WithPerson(window, hears=DOOM_GAMES[game])), 4)
     try:
         pictures = games.reset()
         while True:
             pictures, _, over, infos = games.step(agent.predict(pictures)[0])
             if over[0]:
-                score = round(infos[0]["episode"]["r"], 2) + 0.0  # or a draw could show up as -0.0
-                result = "You won" if score > 0 else "You lost" if score < 0 else "It is a draw"
-                print(f"{result}: {score:+.2f} points")
-                match.tell(f"{result}: {score:+.2f}")
-    except (RuntimeError, KeyboardInterrupt) as end:  # Escape, Ctrl+C, the window was closed, or Doom froze
-        print("Doom froze. Please start again." if isinstance(end, RuntimeError) else "Thanks for playing!")
+                window.tell(round(infos[0]["episode"]["r"], 2))  # without rounding, a draw can be 0.000000004
     finally:
         games.close()
+
+
+def play_duel(game, agent, window):
+    match = Duel(game)
+    while True:
+        match.reset()
+        pictures = np.zeros((84, 84, 4), np.uint8)
+        while not match.over:
+            pictures = np.concatenate([pictures[:, :, 1:], match.picture(0)], axis=2)  # the agent is the first player
+            choice = agent.predict(pictures[None])[0].item()
+            for _ in range(4):  # it chooses 15 times a second, and holds its button for 4 frames
+                match.frame(match.rules.buttons[choice], person_button(game, window.keys()[0]))
+                window.wait(60)
+                window.draw(match.screen)
+                window.show()
+        window.tell(-match.lead)
+        while time.time() < window.result_until:
+            window.keys()
+            window.wait(60)
+            window.draw(match.screen)
+            window.show()
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description=__doc__ + DOOM_HELP + DUEL_HELP, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    parser.add_argument("game", choices=[*DOOM_GAMES, *DUELS])
+    parser.add_argument("--runs", type=Path, default=Path("runs"), help="where agents are saved")
+    args = parser.parse_args()
+    file, whose = args.runs / args.game / "agent.zip", f"the agent in {args.runs / args.game}"
+    if not file.exists():
+        file = Path(__file__).parent / "agents" / args.game / "agent.zip"
+        whose = f"the agent that comes with the project. To train your own, run: python train.py {args.game}"
+
+    print(DUEL_HELP if args.game in DUELS else DOOM_HELP)
+    print(f"This is {whose}")
+    signal.signal(signal.SIGTERM, signal.default_int_handler)  # "kill" works like Ctrl+C, so it also closes the game
+    agent = PPO.load(file)
+    window = Window()
+    try:
+        (play_duel if args.game in DUELS else play_doom)(args.game, agent, window)
+    finally:
+        pygame.quit()
 
 
 if __name__ == "__main__":
     try:
         main()
-    except KeyboardInterrupt:  # Ctrl+C while the game was still starting
-        print("Stopped.")
-    except RuntimeError as problem:
+    except KeyboardInterrupt:  # Escape, Ctrl+C, or the window was closed
+        print("Thanks for playing!")
+    except RuntimeError as problem:  # there is no screen, or Doom froze
         sys.exit(str(problem))

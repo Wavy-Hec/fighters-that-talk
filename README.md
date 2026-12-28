@@ -4,7 +4,7 @@ This program learns to play Doom, Pong, Pokémon Red and other games by trial an
 
 In some of the games, teammates can also talk. Either they say one of seven words, and settle during training which word stands for what they see. Or they ping a rival, and their teammate sees which way that rival is.
 
-You can [join a match](#play-it-yourself), with a trained teammate and against two trained rivals. Or [train your own player](#train-your-own), called an agent: the easiest game takes 5 minutes.
+You can [play yourself](#play-it-yourself): join a match with a trained teammate, or box against a trained rival. Or [train your own player](#train-your-own), called an agent: the easiest game takes 5 minutes.
 
 <p align="center">
 <img src="gifs/doom-2v2-talk.gif" width="400" alt="A Doom match: a map from above with all four players and the words they say, and below it what each of them sees"><br>
@@ -66,7 +66,7 @@ In Doom, such a word says too little: your teammate learns that there is a rival
 
 ## Set it up
 
-Tested on Linux with Python 3.12. Any version from 3.11 to 3.14 should work.
+Tested on Linux with Python 3.12. Any version from 3.11 to 3.14 should work. One of the packages does not exist for Windows. There, first install [WSL](https://learn.microsoft.com/windows/wsl/install), which gives you an Ubuntu terminal, and do everything in that. This way is not tested yet.
 
 On GitHub, press the green Code button, choose Download ZIP and unpack it. Open a terminal in its folder. On Ubuntu, first add two things it may not come with, one for Python and one for the sound in Doom:
 
@@ -89,7 +89,11 @@ To get a newer version later, download the ZIP again and unpack it somewhere els
 
 ## Play it yourself
 
-Join a match of 2v2 Doom: you and a trained teammate against two trained rivals. Three trained teams come with the project, so this works straight away. But don't play [on public Wi-Fi](docs/rules.md#network-ports), because others there could reach the game.
+Trained agents come with the project, so this works straight away.
+
+### 2v2 Doom
+
+Join a match: you and a trained teammate against two trained rivals. But don't play [on public Wi-Fi](docs/rules.md#network-ports), because others there could reach the game.
 
 ```bash
 python play.py doom-2v2-ping
@@ -105,7 +109,30 @@ python play.py doom-2v2-ping
 
 In `doom-2v2-talk` you hold `1` to `7` to say a word instead, and the strip shows your teammate's word. The agents made the words up. [Here](agents/README.md#what-the-words-mean) is what they mean in the included team.
 
-If you train a team of your own with `python train.py doom-2v2-ping`, you play with that one from its first save on. Add `--runs agents` to play with the included team again. [Here](docs/rules.md#playing-it-yourself) are the rest of the rules for playing.
+### Boxing and Pong
+
+Box against a trained agent, or play Pong against one:
+
+```bash
+python play.py boxing-1v1
+```
+
+```bash
+python play.py pong-1v1
+```
+
+<table align="center">
+<tr valign="top">
+<td align="center" width="50%"><img src="gifs/boxing-1v1.gif" width="238" alt="A white and a black boxer, seen from above"><br><a href="docs/rules.md#boxing-and-pong-one-against-one"><b>boxing-1v1</b></a><br><sub>1,000,000 steps</sub></td>
+<td align="center" width="50%"><img src="gifs/pong-1v1.gif" width="238" alt="Pong with one paddle on each side"><br><a href="docs/rules.md#boxing-and-pong-one-against-one"><b>pong-1v1</b></a><br><sub>1,000,000 steps</sub></td>
+</tr>
+</table>
+
+In these clips, the same agent plays both sides. You are the black boxer, and in Pong you have the paddle on the left. Move with the arrow keys or `W` `A` `S` `D`, and tap the space bar or `Ctrl` to punch. These two need no network, so they are fine on public Wi-Fi.
+
+### Your own agents
+
+If you train an agent of your own, for example with `python train.py boxing-1v1`, you play with that one from its first save on. Add `--runs agents` to get the included one back. [Here](docs/rules.md#playing-it-yourself) are the rest of the rules for playing.
 
 ## Train your own
 
@@ -138,7 +165,7 @@ Don't run 2v2 Doom on public Wi-Fi, because it keeps [network ports](docs/rules.
 You can add these to any `train.py` command:
 
 - `--steps 5_000_000` trains until the agent has that many steps, added up over all copies and players. The default is 1,000,000.
-- `--copies 16` plays more copies at once. The default of 8 uses about 2 GB of memory. More is faster until you run out of CPU cores, except in 2v2 Pong, where all matches run in one program.
+- `--copies 16` plays more copies at once. The default of 8 uses about 2 GB of memory. More is faster until you run out of CPU cores, except in the 1v1 games and 2v2 Pong, where all matches run in one program.
 
 Agents are saved in `runs/` every 50,000 steps. You can stop with Ctrl+C at any time, and the same command carries on from the last save. To start over, rename the agent's folder. On a 4-core machine without a GPU, a million steps takes about half an hour for Atari, 45 minutes for solo Doom and 2v2 Pong, an hour for 2v2 Doom and 75 minutes for Pokémon. Hard games need many more steps than that.
 
@@ -186,7 +213,7 @@ Some you might not expect: in Doom the agent never sees its own health. And ever
 2. A small neural network looks at them and picks a button.
 3. The agent plays 8 copies of the game at once. After every 128 steps in each copy, whatever earned more points than expected becomes a bit more likely.
 
-This method is called PPO. The code for it comes from [Stable-Baselines3](https://github.com/DLR-RM/stable-baselines3). In the 2v2 games one agent plays all four players, and learns by playing against itself and against older versions of itself. Points do not teach it what to say or when to ping: [lessons](docs/rules.md#the-2v2-games) do.
+This method is called PPO. The code for it comes from [Stable-Baselines3](https://github.com/DLR-RM/stable-baselines3). In the 1v1 and 2v2 games one agent plays everybody, and learns by playing against itself and against older versions of itself. Points do not teach it what to say or when to ping: [lessons](docs/rules.md#the-2v2-games) do.
 
 Doom runs on [ViZDoom](https://vizdoom.farama.org), Atari on [ALE](https://github.com/Farama-Foundation/Arcade-Learning-Environment) and Pokémon on [PyBoy](https://github.com/Baekalfen/PyBoy).
 
@@ -205,6 +232,7 @@ games/
   atari.py             five Atari games
   doom.py              five Doom levels
   pokemon.py           Pokémon Red
+  duel.py              Boxing and Pong for two
   team_pong.py         2v2 Pong
   team_doom.py         2v2 Doom
   arena.py             the Doom arena

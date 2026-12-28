@@ -4,7 +4,9 @@ What the agents see, what they can press, what earns them points and how they le
 
 - Every game: [seeing and pressing](#seeing-and-pressing), [learning](#learning)
 - Solo games: [Atari](#atari), [Doom](#solo-doom), [Pokémon Red](#pokémon-red)
-- Two against two: [both games](#the-2v2-games), [2v2 Pong](#2v2-pong), [2v2 Doom](#2v2-doom), [network ports](#network-ports), [playing it yourself](#playing-it-yourself)
+- One against one: [Boxing and Pong](#boxing-and-pong-one-against-one)
+- Two against two: [both games](#the-2v2-games), [2v2 Pong](#2v2-pong), [2v2 Doom](#2v2-doom), [network ports](#network-ports)
+- Against the agents: [playing it yourself](#playing-it-yourself)
 - Testing: [an agent](#testing-an-agent), [the words](#testing-the-words)
 
 ## Seeing and pressing
@@ -92,6 +94,17 @@ Fight six kinds of monsters in an arena.
 - There is no Start or Select button, which keeps the agent out of the main menu. It also means it can never use moves like Cut, so the second badge is as far as it can get. To go further, add `"start"` to `BUTTONS` in the same file, rename the folder `runs/pokemon` if you have one, and train a new agent.
 - The code checks that your copy of the game is the USA/Europe version.
 
+## Boxing and Pong, one against one
+
+`boxing-1v1` `pong-1v1` ([`games/duel.py`](../games/duel.py)): one agent plays both players and learns by playing itself, and older versions of itself like in [the 2v2 games](#the-2v2-games). The agents for the solo games `boxing` and `pong` only ever met the computer. They know how to beat it, but not anybody else.
+
+- Points: the game's own score. In Boxing, every punch that lands is worth 1 or 2 points. The score of a match is your own points minus the rival's.
+- In training, a point in Pong counts +1 for one player and -1 for the other. Boxers learn only from the punches they land themselves. When punches they took counted too, they learned to stay away from each other.
+- Buttons: in Boxing, every direction of the joystick, with or without a punch. In Pong, up and down. The fire button is always held down there, because somebody has to serve. It also makes players hit harder: with each of the first three hits, the ball gets faster, until it flies four times as fast as at first. A step lasts 4 frames, so there are 15 a second.
+- Start: always the same, without the random wait of the solo games. In Pong, the first ball comes after a second and flies to the left.
+- Time: in Boxing, a round takes two minutes, or ends as soon as somebody has 100 points. In Pong, the first with 21 points wins.
+- Picture: the last two frames laid over each other, as in the solo games. The second player sees the screen mirrored and with both players' colours swapped. So all players see themselves as the white boxer, or as the green paddle on the right, and there is only one thing to learn.
+
 ## The 2v2 games
 
 - One agent plays all four players, and learns by playing against itself.
@@ -111,6 +124,7 @@ Fight six kinds of monsters in an arena.
 
 - Points: +1 for your team's points, -1 for theirs.
 - Buttons: up and down. The serve button is always held down, because the game takes a point from a team that waits too long. A step lasts 4 frames, so there are 15 a second.
+- Every match starts in the same way.
 - Time: until a team has 21 points.
 - Picture: the scoreboard is blacked out and the left team sees the court mirrored. The second player of each team sees a white bar at the top, so it knows which of the two it is.
 - One player of each team sees only the top half of the court and the other only the bottom half. Both always see their own team's paddles, and the ball when it is next to them.
@@ -177,9 +191,13 @@ Doom runs a match as a small network game between four copies of itself. While i
 
 If a match ever freezes or crashes, training stops with an error instead of hanging, and the same command carries on from the last save.
 
-#### Playing it yourself
+## Playing it yourself
 
-You play with your own team if you have trained one, and otherwise with a team that comes with the project ([`agents/`](../agents)). You are on the red team, and your teammate and both rivals are the same trained team. Apart from the keys on the [front page](../README.md#play-it-yourself) no other key does anything, and neither does the mouse. So you have the same buttons as the agents. But you see and press 35 times a second, and they only about 9 times. You also know more: you get a large picture in colour, your health, both teams' points, the time left and Doom's sounds.
+You play with your own agent if you have trained one, and otherwise with one that comes with the project ([`agents/`](../agents)).
+
+**Boxing and Pong:** you are the second player: the black boxer, or the paddle on the left. You can press 60 times a second, and the agent only 15 times. Tap the punch key: if you hold it, the arm just stays out. When a round is over, the window shows for two seconds who won, and the next one starts by itself. In Pong, the winner's last point is missing on the scoreboard, because the game stops as soon as it is made.
+
+**2v2 Doom:** you are on the red team, and your teammate and both rivals are the same trained team. Apart from the keys on the [front page](../README.md#play-it-yourself) no other key does anything, and neither does the mouse. So you have the same buttons as the agents. But you see and press 35 times a second, and they only about 9 times. You also know more: you get a large picture in colour, your health, both teams' points, the time left and Doom's sounds.
 
 When the minute is over, the window shows for two seconds who won. The next match starts by itself, and everybody appears at a new place with full health.
 
@@ -187,9 +205,9 @@ The strip at the top of the window shows what the agents get at the top of their
 
 ## Testing an agent
 
-- `versus.py` plays 8 tries, or 8 matches in a 2v2 game. That is a small sample, so luck plays a part. Add up a few runs before you believe a difference.
-- In a 2v2 game your team plays against random buttons, half of the matches on each side. It also plays the team that comes with the project, if there is one for this game. A team that hears words, pings or directions also plays against itself, with the other side misled: those players hear what the same players in the next match hear. If you have also trained the version where nobody hears anything (`doom-2v2` or `pong-2v2`), it plays that silent team as well.
-- While a 2v2 team trains, the average score only counts the matches against its older versions. Above 0 means that it beats them.
+- `versus.py` plays 8 tries, or 8 matches in a 1v1 or 2v2 game. That is a small sample, so luck plays a part. Add up a few runs before you believe a difference.
+- In a match, your agent plays against random buttons, half of the time on each side. It also plays the one that comes with the project, if there is one for this game. A team that hears words, pings or directions also plays against itself, with the other side misled: those players hear what the same players in the next match hear. If you have also trained the version where nobody hears anything (`doom-2v2` or `pong-2v2`), it plays that silent team as well.
+- While an agent trains by playing itself, the average score only counts the matches against its older versions. Above 0 means that it beats them.
 - Training also saves all its numbers, for `doom-basic` in `runs/doom-basic/log-from-0/progress.csv`.
 - `record.py` saves a clip next to the agent, in `runs/`. A new clip of the same agent replaces the last one, unless you add for example `--out best.gif`. Add `--seconds 20` for a longer one. In 2v2 Doom it leaves out the first 2 seconds, when everybody arrives in a bright flash. Without a trained agent it presses random buttons.
 - The clips on these pages are picked: they show the liveliest seconds of a few tries or matches. Most of the time, less happens.

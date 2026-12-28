@@ -24,7 +24,7 @@ This is how many points they get per try, compared with random buttons. Both are
 
 How long they trained is below the clips on the [front page](../README.md#the-other-games).
 
-In the 1v1 and 2v2 games, they won all 144 matches against random buttons. They trained for 1,000,000 steps, the one for Surround for 2,000,000 and the one for `doom-2v2-told` for 300,000.
+In the 1v1 and 2v2 games, they won all 160 matches against random buttons. They trained for 1,000,000 steps, and the one for Surround for 2,000,000.
 
 [`versus.py`](../docs/rules.md#testing-an-agent) measures this, 8 tries or matches at a time, and compares your own agent with the one here.
 

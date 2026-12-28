@@ -17,9 +17,9 @@ LEVELS = {
 }
 TICS = 4  # each button is held for 4 of Doom's 35 tics per second
 
-# In 2v2 Doom and in these two levels, a player makes one choice from each row with every step, or none. So it can
-# walk, turn and shoot at the same time. In the other levels it presses one button at a time.
-FULL_CONTROLS = (LEVELS["doom-corridor"], LEVELS["doom-deathmatch"])
+# In 2v2 Doom and in these levels, a player makes one choice from each row with every step, or none. So it can walk,
+# turn and shoot at the same time. In the other two levels it presses one button at a time.
+FULL_CONTROLS = (LEVELS["doom-corridor"], LEVELS["doom-deathmatch"], LEVELS["doom-health"])
 CONTROLS = (
     ("MOVE_FORWARD", "MOVE_BACKWARD"),
     ("MOVE_LEFT", "MOVE_RIGHT"),

@@ -27,7 +27,7 @@ TEAM_GAMES = {
     "doom-2v2-told": partial(TeamDoom, hears="rivals"),
 }
 ALL_GAMES = {**SOLO_GAMES, **TEAM_GAMES}
-INCLUDED = Path(__file__).parent.parent / "agents"  # the agents that come with the project
+INCLUDED = Path(__file__).parent.parent / "agents"  # a trained agent for every game
 
 
 class Copies(SubprocVecEnv):
@@ -62,18 +62,29 @@ def open_games(name, copies, filming=False):
     return VecFrameStack(games, 4)
 
 
+def find_agent(runs, game):
+    """Your own agent if you have trained one, or else the one that comes with the project. And what to call it."""
+    own, included = runs / game / "agent.zip", INCLUDED / game / "agent.zip"
+    if own.exists():
+        return own, f"the agent in {own.parent}"
+    if not included.exists():
+        sys.exit(f"There is no agent for {game}. Train one first: python train.py {game}")
+    return included, (f"the agent that comes with the project, because there is none in {own.parent}. "
+                      f"To train your own, run: python train.py {game}")
+
+
 def check_buttons(agent, games, file):
     """Stop with a clear message if there is an agent, and it was trained with other buttons than the game has now."""
     if agent and agent.action_space != games.action_space:
         games.close()
-        sys.exit(f"{file} was trained with other buttons. To start over, rename the folder {file.parent}.")
+        sys.exit(f"{file} was trained with other buttons. If it is your own, rename its folder. "
+                 f"Then train a new one: python train.py {file.parent.name}")
 
 
 def screens(games, agent):
-    """Let the agent play for ever, or press random buttons if there is none. Hands over every screen for people."""
+    """Let the agent play for ever. Hands over every screen for people."""
     pictures = games.reset()
     while True:
-        buttons = agent.predict(pictures)[0] if agent else [games.action_space.sample() for _ in range(games.num_envs)]
-        pictures, *_ = games.step(buttons)
+        pictures, *_ = games.step(agent.predict(pictures)[0])
         # Doom hands over every frame it drew; the other games just show their current screen.
         yield from games.get_attr("frames")[0] if games.has_attr("frames") else [games.render("rgb_array")]

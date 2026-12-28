@@ -43,8 +43,8 @@ def test_every_script(game, tmp_path):
     assert rivals_kept == (2 if game in TEAM_GAMES else 0)  # one older version from each run
 
     gif = tmp_path / "clip.gif"
-    out = run("record.py", game, "--seconds", 2, "--runs", tmp_path, "--out", gif)
-    assert "trained agent" in out
+    out = run("record.py", game, "--seconds", 2, "--runs", tmp_path, "--out", tmp_path / "clip")  # .gif is added
+    assert out.startswith(f"This is the agent in {tmp_path / game}") and "2,048 steps" in out
     with Image.open(gif) as clip:
         length = sum(picture.info["duration"] for picture in ImageSequence.Iterator(clip))
         assert clip.format == "GIF" and clip.n_frames > 5 and length == pytest.approx(2000, abs=90)
@@ -89,10 +89,14 @@ def test_an_agent_that_cannot_carry_on(missing, advice, tmp_path):
         assert result.returncode != 0 and advice in result.stderr and "Traceback" not in result.stderr
 
 
-def test_recording_random_buttons(tmp_path):
-    out = run("record.py", "pong", "--seconds", 1, "--runs", tmp_path)
-    assert "random buttons" in out
-    assert (tmp_path / "pong" / "0-steps.gif").exists(), "films belong next to the agent"
+def test_without_an_agent_of_your_own(tmp_path):
+    """Then the scripts use the ones that come with the project. But what they save still belongs in runs/."""
+    for script, *options in (["record.py", "--seconds", 1], ["listen.py", "--steps", 20], ["versus.py", "--games", 1]):
+        printed = run(script, "pong-2v2-talk", *options, "--runs", tmp_path)
+        assert printed.startswith("This is the agent that comes with the project"), script
+    assert "against the silent team" in printed, "both teams come with the project, so they can be compared"
+    clip, words = sorted(file.name for file in (tmp_path / "pong-2v2-talk").iterdir())
+    assert clip.startswith("included-") and words == "words.png", "the clip must not replace one of your own agent"
 
 
 @pytest.mark.parametrize("game, stop, reaches", [
@@ -130,7 +134,7 @@ def test_stopping_recording_closes_doom(seconds, tmp_path):
     clip = tmp_path / "clip.gif"
     filming = subprocess.Popen(
         [sys.executable, "record.py", "doom-2v2", "--seconds", "600", "--runs", tmp_path, "--out", clip],
-        cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,
+        cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, start_new_session=True,
     )
     try:
         deadline = time.time() + 40
@@ -139,7 +143,7 @@ def test_stopping_recording_closes_doom(seconds, tmp_path):
         assert copies(), "no match ever started"
         time.sleep(seconds)
         filming.terminate()
-        filming.wait(timeout=40)
+        assert "Traceback" not in filming.communicate(timeout=40)[1]
         time.sleep(1)
         assert not copies()
     finally:
@@ -238,15 +242,6 @@ def test_stopping_mid_save(tmp_path):
     with pytest.raises(KeyboardInterrupt):
         train.save(StoppedHalfway(), None, tmp_path)
     assert (tmp_path / "agent.zip").read_bytes() == b"old agent"
-
-
-@pytest.mark.parametrize("script, game", [
-    ("versus.py", "pong"), ("listen.py", "pong-2v2-talk"),
-])
-def test_no_trained_agent(script, game, tmp_path):
-    command = [sys.executable, script, game, "--runs", tmp_path]
-    result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True)
-    assert result.returncode != 0 and result.stderr.strip().endswith(f"Train one first: python train.py {game}")
 
 
 def test_unknown_game():

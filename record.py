@@ -1,11 +1,12 @@
-"""Film a game as a GIF. Uses your trained agent if there is one, otherwise random buttons.
+"""Film an agent as a GIF: your own if you have trained one, or else the one that comes with the project.
 
-The film is saved next to the agent, and its name says how many steps the agent had.
+The film is saved in runs/, and its name says how many steps the agent had.
 
     python record.py doom-basic
     python record.py pokemon --seconds 20
 """
 import argparse
+import sys
 from itertools import islice
 from math import ceil
 from pathlib import Path
@@ -13,7 +14,7 @@ from pathlib import Path
 from PIL import Image
 from stable_baselines3 import PPO
 
-from games import ALL_GAMES, check_buttons, open_games, screens
+from games import ALL_GAMES, check_buttons, find_agent, open_games, screens
 
 # Keep every n-th frame, and show it for this many milliseconds. A GIF can only count in steps of 10.
 TEMPO = {
@@ -32,9 +33,10 @@ def main():
     parser.add_argument("--out", type=Path, help="default: runs/<game>/<steps>-steps.gif")
     args = parser.parse_args()
 
+    file, whose = find_agent(args.runs, args.game)
+    print(f"This is {whose}")
     games = open_games(args.game, copies=1, filming=True)
-    file = args.runs / args.game / "agent.zip"
-    agent = PPO.load(file) if file.exists() else None
+    agent = PPO.load(file)
     check_buttons(agent, games, file)
 
     keep, pause = TEMPO.get(args.game.split("-")[0], TEMPO["atari"])
@@ -45,12 +47,15 @@ def main():
 
     size = (320, round(320 * frames[0].shape[0] / frames[0].shape[1]))
     film = [Image.fromarray(frame).resize(size, Image.Resampling.NEAREST) for frame in frames]
-    out = args.out or args.runs / args.game / f"{agent.num_timesteps if agent else 0}-steps.gif"
+    included = "" if file.parent == args.runs / args.game else "included-"
+    out = (args.out or args.runs / args.game / f"{included}{agent.num_timesteps}-steps").with_suffix(".gif")
     out.parent.mkdir(parents=True, exist_ok=True)
     film[0].save(out, save_all=True, append_images=film[1:], duration=pause, loop=0, optimize=True)
-    who = f"trained agent ({agent.num_timesteps:,} steps)" if agent else "random buttons"
-    print(f"saved {out}: {who}, {out.stat().st_size / 1e6:.1f} MB")
+    print(f"saved {out}: {agent.num_timesteps:,} steps, {out.stat().st_size / 1e3:,.0f} kB")
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except KeyboardInterrupt:
+        sys.exit("stopped")

@@ -65,7 +65,7 @@ A draw counts as half a win.
 
 Tested on Linux with Python 3.12, but not on a Mac. Any version from 3.11 to 3.14 should work, and `python3 --version` shows yours. One of the packages does not exist for Windows. There, first install [WSL](https://learn.microsoft.com/windows/wsl/install), which gives you an Ubuntu terminal, and do everything in that. This way is not tested yet.
 
-On GitHub, press the green Code button, choose Download ZIP and unpack it. Open a terminal in the folder that has `play.py` in it. On Windows, open that folder in the Explorer, type `wsl` in the address bar and press Enter. On Ubuntu, first add two things it may not come with, one for Python and one for the sound in Doom:
+On GitHub, press the green Code button, choose Download ZIP (about 110 MB) and unpack it. Open a terminal in the folder that has `play.py` in it. On Windows, open that folder in the Explorer, type `wsl` in the address bar and press Enter. On Ubuntu, first add two things it may not come with, one for Python and one for the sound in Doom:
 
 ```bash
 sudo apt update && sudo apt install python3-venv libopenal1
@@ -142,11 +142,11 @@ This shows an agent playing in a window. In 2v2 Doom, you see the map and all fo
 python watch.py doom-2v2-talk
 ```
 
-`watch.py` works with every game on this page. Trained agents are included for 2v2 Doom and the 1v1 games. In the others you see random buttons until you have [trained one](#train-your-own), and Pokémon needs your own copy of the game.
+This works with every game on this page, because each one comes with a trained agent. Only Pokémon also needs [your own copy of the game](#other-games-and-longer-training).
 
 ### Your own agents
 
-If you train an agent of your own, for example with `python train.py boxing-1v1`, `play.py` and `watch.py` use that one from its first save on. Add `--runs agents` to get the included one back. [Here](docs/rules.md#playing-it-yourself) are the rest of the rules for playing.
+If you train an agent of your own, for example with `python train.py boxing-1v1`, all scripts use that one from its first save on. Add `--runs agents` to get the included one back. [Here](docs/rules.md#playing-it-yourself) are the rest of the rules for playing.
 
 ## Train your own
 
@@ -164,7 +164,7 @@ Film what it learned. This saves 8 seconds as a GIF in `runs/doom-basic/`:
 python record.py doom-basic
 ```
 
-And see [how good it is](docs/rules.md#testing-an-agent), compared with pressing random buttons:
+And see [how good it is](docs/rules.md#testing-an-agent), compared with random buttons and with the included agent:
 
 ```bash
 python versus.py doom-basic
@@ -185,14 +185,14 @@ In the 1v1 and 2v2 games, the average score can fall while the agent gets better
 
 ## The other games
 
-These agents have been trained too, for as many steps as it says below each clip.
+Below each clip is how long the agent trained. All of them are included, so you can also [watch them play](#just-watch). [This table](agents/README.md) shows how many points they get.
 
 ### Doom
 
 <table align="center">
 <tr valign="top">
 <td align="center" width="50%"><img src="gifs/doom-defend.gif" width="347" alt="The agent turns around and shoots monsters that come closer"><br><a href="docs/rules.md#doom-defend"><b>doom-defend</b></a><br><sub>400,000 steps</sub></td>
-<td align="center" width="50%"><img src="gifs/doom-health.gif" width="347" alt="The agent walks from medkit to medkit on a green floor"><br><a href="docs/rules.md#doom-health"><b>doom-health</b></a><br><sub>300,000 steps</sub></td>
+<td align="center" width="50%"><img src="gifs/doom-health.gif" width="347" alt="The agent walks from medkit to medkit on a green floor"><br><a href="docs/rules.md#doom-health"><b>doom-health</b></a><br><sub>350,000 steps</sub></td>
 </tr>
 <tr valign="top">
 <td align="center"><img src="gifs/doom-corridor.gif" width="347" alt="The agent shoots its way through a corridor and reaches the green armour"><br><a href="docs/rules.md#doom-corridor"><b>doom-corridor</b></a><br><sub>1,000,000 steps</sub></td>
@@ -204,9 +204,9 @@ These agents have been trained too, for as many steps as it says below each clip
 </table>
 
 - `doom-defend`: it has to hold the middle of a round room.
-- `doom-health`: the floor is poisonous, so it has to find medkits.
+- `doom-health`: the floor is poisonous, so it has to find medkits. In a test, it survived the whole minute in all 32 tries.
 - `doom-corridor`: it has to get past the guards and reach the armour at the end. It manages that in about 4 of 10 tries.
-- `doom-deathmatch`: it has to shoot six kinds of monsters, and gets about 12 points per try, against 3 with random buttons. In this clip it has picked up a shotgun.
+- `doom-deathmatch`: it has to shoot six kinds of monsters. In this clip it has picked up a shotgun.
 - `doom-basic`: it has to shoot the monster.
 
 ### Atari
@@ -226,20 +226,19 @@ These agents have been trained too, for as many steps as it says below each clip
 </tr>
 <tr valign="top">
 <td align="center"><img src="gifs/donkey-kong.gif" width="238" alt="At the bottom of the ladders, a small man jumps over one barrel after another"><br><a href="docs/rules.md#atari"><b>donkey-kong</b></a><br><sub>1,000,000 steps</sub></td>
-<td align="center"><img src="gifs/mario-bros.gif" width="238" alt="A man with a purple cap jumps from floor to floor, and creatures walk around on them"><br><a href="docs/rules.md#atari"><b>mario-bros</b></a><br><sub>1,000,000 steps</sub></td>
+<td align="center"><img src="gifs/mario-bros.gif" width="238" alt="A man with a purple cap jumps from floor to floor, and creatures walk around on them"><br><a href="docs/rules.md#atari"><b>mario-bros</b></a><br><sub>3,000,000 steps</sub></td>
 </tr>
 <tr valign="top">
-<td align="center"><img src="gifs/frogger.gif" width="238" alt="A frog hops across a road between the cars, and then onto the turtles in a river"><br><a href="docs/rules.md#atari"><b>frogger</b></a><br><sub>1,000,000 steps</sub></td>
+<td align="center"><img src="gifs/frogger.gif" width="238" alt="A frog hops across a road between the cars, and then over turtles and logs in a river"><br><a href="docs/rules.md#atari"><b>frogger</b></a><br><sub>3,000,000 steps</sub></td>
 <td align="center"><img src="gifs/pong-2v2.gif" width="238" alt="Pong with two paddles on each side"><br><a href="docs/rules.md#2v2-pong"><b>pong-2v2</b></a><br><sub>1,000,000 steps</sub></td>
 </tr>
 </table>
 
 - `pong`: it is the green one on the right.
 - `boxing`: it is the white one.
-- `kung-fu-master`: it gets about 17,000 points per try, against 300 with random buttons.
 - `donkey-kong`: it found a trick. Instead of climbing up, it stays at the bottom and jumps over one barrel after another, for 100 points each.
-- `mario-bros`: this one is hard. Now and then it knocks a creature over and kicks it away, and gets about 700 points per try, against 250 with random buttons.
-- `frogger`: it gets across the road, but not yet across the river.
+- `mario-bros`: this one is hard. Now and then it knocks a creature over and kicks it away, but so far that earns only a few more points than random buttons.
+- `frogger`: it gets across the road and most of the way across the river, but hardly ever to the other side.
 - `pong-2v2`: the same game as `pong-2v2-talk`, but nobody says anything.
 
 ## The rules
@@ -283,7 +282,7 @@ games/
 
 docs/rules.md          every rule
 docs/results.md        the experiments
-agents/                agents to play with
+agents/                a trained agent for every game
 roms/                  your copy of Pokémon Red
 tests/                 the checks
 research/              the review

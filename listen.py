@@ -3,14 +3,17 @@
     python listen.py doom-2v2-talk
 
 To see if they listen, it swaps the word a player hears for one from another moment, and counts how often that changes
-the next choice of buttons. Every trained agent reacts a little to any change in its picture. So if you also trained
-the version where nobody hears anything, that silent team is shown the same pictures. Only a clearly higher number
-than that means that teammates listen. In doom-2v2-ping it does the same with pings.
+the next choice of buttons. Every trained agent reacts a little to any change in its picture, and more the longer it has
+trained. So the silent team from doom-2v2 or pong-2v2, which never hears anything, is shown the same pictures. Only a
+clearly higher number than that means that teammates listen. In doom-2v2-ping it does the same with pings.
 
 To see what a word means, it counts where players see a rival when they say it, or the ball in Pong. It also saves
-words.png next to the agent: what is different on the screen when a player says each word.
+words.png in runs/: what is different on the screen when a player says each word.
+
+These are your own teams if you have trained them, or else the ones that come with the project.
 """
 import argparse
+import sys
 from pathlib import Path
 
 import cv2
@@ -19,7 +22,7 @@ import torch
 from PIL import Image
 from stable_baselines3 import PPO
 
-from games import TEAM_GAMES, open_games
+from games import TEAM_GAMES, find_agent, open_games
 from games.common import SIGHTS, WORDS, draw_word, read_word
 
 SAYS = {"talk": ["quiet", *"1234567"], "ping": ["quiet", "ping"]}  # what a player can say in each kind of game
@@ -130,10 +133,8 @@ def main():
     parser.add_argument("--runs", type=Path, default=Path("runs"), help="where agents are saved")
     args = parser.parse_args()
 
-    file = args.runs / args.game / "agent.zip"
-    if not file.exists():
-        parser.error(f"there is no trained agent yet. Train one first: python train.py {args.game}")
-
+    file, whose = find_agent(args.runs, args.game)
+    print(f"This is {whose}")
     agent = Agent(file)
     games = open_games(args.game, copies=4)
     try:
@@ -144,22 +145,27 @@ def main():
     silent_game, _, kind = args.game.rpartition("-")
     word = "ping" if kind == "ping" else "word"
     print(f"{args.game}: a different {word} changes the next choice {reaction(agent, before, after):.1%} of the time")
-    silent_team = args.runs / silent_game / "agent.zip"
-    if silent_team.exists():
-        print(f"{silent_game}, which never hears anything: {reaction(Agent(silent_team), before, after):.1%}")
+    silent = file.parent.parent / silent_game / "agent.zip"
+    if silent.exists():
+        print(f"{silent_game}, which never hears anything: {reaction(Agent(silent), before, after):.1%}")
     else:
-        print(f"To know if that is a lot, also train the team that hears nothing: python train.py {silent_game}")
+        print(f"To know if that is a lot, also train the silent team for as many steps: python train.py {silent_game}")
 
     shares = np.bincount(said, minlength=len(SAYS[kind])) / len(said)
     labels = [f"{name} ({share:.0%})" for name, share in zip(SAYS[kind], shares)]
-    thing = "the ball" if args.game.startswith("pong") else "a rival"
-    print(f"what they say, and where they see {thing} then:")
+    thing = "the ball then (their own side is on the right)" if args.game.startswith("pong") else "a rival then"
+    print(f"what they say, and where they see {thing}:")
     for number in np.flatnonzero(shares >= RARE):
         print(f"  {labels[number]}: {meaning(sights, said, number)}")
     print(f"a {word} tells {told(sights, said):.0%} of that (0% is nothing, and 100% is everything)")
-    draw(dictionary(seen, said, len(labels)), labels).save(file.with_name("words.png"))
-    print(f"saved {file.with_name('words.png')}: what is different on the screen when they say it")
+    out = args.runs / args.game / "words.png"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    draw(dictionary(seen, said, len(labels)), labels).save(out)
+    print(f"saved {out}: what is different on the screen when they say it")
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except KeyboardInterrupt:
+        sys.exit("stopped")

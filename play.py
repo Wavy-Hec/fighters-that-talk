@@ -18,7 +18,7 @@ from gymnasium.spaces import MultiDiscrete
 from stable_baselines3 import PPO
 from stable_baselines3.common.vec_env import VecFrameStack, VecMonitor
 
-from games import INCLUDED
+from games import find_agent
 from games.arena import WHITE, YELLOW
 from games.doom import BUTTONS, CHOICES, TICS
 from games.duel import DUELS, Duel, person_button
@@ -259,16 +259,6 @@ def play_duel(game, agent, window, level):
             window.show()
 
 
-def find_agent(runs, game):
-    """Your own agent, or else the one that comes with the project, or None. And what to say about it."""
-    own, included = runs / game / "agent.zip", INCLUDED / game / "agent.zip"
-    if own.exists():
-        return own, f"the agent in {runs / game}"
-    if included.exists():
-        return included, f"the agent that comes with the project. To train your own, run: python train.py {game}"
-    return None, f"nobody, just random buttons. To train an agent, run: python train.py {game}"
-
-
 def buttons(game):
     """What an agent for this game chooses from."""
     return MultiDiscrete([len(DUELS[game].buttons)] if game in DUELS else CHOICES + HEARS[DOOM_GAMES[game]])
@@ -286,7 +276,8 @@ def main():
     file, whose = find_agent(args.runs, args.game)
     agent = PPO.load(file)
     if agent.action_space != buttons(args.game):
-        parser.error(f"{file} was trained with other buttons. To start over, rename the folder {file.parent}.")
+        parser.error(f"{file} was trained with other buttons. If it is your own, rename its folder. "
+                     f"Then train a new one: python train.py {args.game}")
 
     print(DUEL_HELP if args.game in DUELS else DOOM_HELP)
     print(f"This is {whose}")

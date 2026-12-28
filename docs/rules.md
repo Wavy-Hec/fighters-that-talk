@@ -12,8 +12,8 @@ What the agents see, what they can press, what earns them points and how they le
 ## Seeing and pressing
 
 - The agent sees the last four pictures of the screen, in grey and only 84 by 84 pixels each ([`games/common.py`](../games/common.py)). They are not exactly the screen. What is left out or changed is listed with each game.
-- With every step it chooses what to press, and holds it for a moment. It can also press nothing, except in Pokémon. In 2v2 Doom, `doom-corridor` and `doom-deathmatch` it can walk, step sideways, turn and shoot at the same time. In the other Doom levels and in Pokémon it presses one button at a time.
-- It plays a little randomly. It does not always make its favourite choice. It draws one by chance, favourites more often. It trains, plays and is scored that way. The agent for `boxing` scores about 7 points like this, and about twice as many when it only presses its favourites. Only against you in Surround is it [more careful](#playing-it-yourself).
+- With every step it chooses what to press, and holds it for a moment. It can also press nothing, except in Pokémon. In 2v2 Doom, `doom-corridor`, `doom-deathmatch` and `doom-health` it can walk, step sideways, turn and shoot at the same time. In the other Doom levels and in Pokémon it presses one button at a time.
+- It plays a little randomly. It does not always make its favourite choice. It draws one by chance, favourites more often. It trains, plays and is scored that way. The agent for `boxing` scores about twice as many points when it only presses its favourites. Only against you in Surround is it [more careful](#playing-it-yourself).
 
 ## Learning
 
@@ -72,7 +72,7 @@ Reach the armour at the end of a guarded corridor.
 Stay alive on a poisonous floor by finding medkits. The agent cannot see that it is losing health.
 
 - Points: +1 per tic alive, +1 for every bit of health it picks up, -100 for dying. The level itself pays nothing for health. This project added that, because without it the agent never found out what medkits are for.
-- Buttons: turn left, turn right, walk forward.
+- Buttons: walk forward or back, step sideways, turn and shoot, all at the same time if it likes. Shooting does nothing here.
 - Time: one minute.
 
 ### doom-deathmatch
@@ -91,7 +91,7 @@ Fight six kinds of monsters in an arena.
 - Buttons: up, down, left, right, A and B. A step lasts 24 frames (0.4 seconds).
 - Every try starts in the bedroom of a new game.
 - Time: 2,048 steps, about 14 minutes in the game. That is enough to get the first Pokémon. To aim for gym badges, raise `STEPS_PER_TRY` in `games/pokemon.py` and train on with a larger `--steps`.
-- There is no Start or Select button, which keeps the agent out of the main menu. It also means it can never use moves like Cut, so the second badge is as far as it can get. To go further, add `"start"` to `BUTTONS` in the same file, rename the folder `runs/pokemon` if you have one, and train a new agent.
+- There is no Start or Select button, which keeps the agent out of the main menu. It also means it can never use moves like Cut, so the second badge is as far as it can get. To go further, add `"start"` at the end of `BUTTONS` in the same file, rename the folder `runs/pokemon` if you have one, and train a new agent.
 - The code checks that your copy of the game is the USA/Europe version.
 
 ## One against one
@@ -198,7 +198,7 @@ If a match ever freezes or crashes, training stops with an error instead of hang
 
 ## Playing it yourself
 
-You play with your own agent if you have trained one, and otherwise with one that comes with the project ([`agents/`](../agents)).
+You play with your own agent if you have trained one, and otherwise with the one that comes with the project ([`agents/`](../agents)). The same goes for `watch.py`, `record.py`, `versus.py` and `listen.py`.
 
 **Levels:** the rivals start on level 1 of 5. Each time you win, they get one level better, and each time you lose, one worse. After a draw, they stay the same. On level 5 they choose what to press with every step, like in training. On level 4 they only choose with every second step, on level 3 with every third, and on level 1 with every fifth. Until then they hold their buttons, so they react more slowly. A slow snake would crash right away, so in Surround the rival is careless instead: on level 4, one of ten choices is a random button, on level 3 two of ten, and on level 1 four of ten. In 2v2 Doom, your teammate always plays as well as they can. You can start on another level, for example with `--level 3`.
 
@@ -212,11 +212,12 @@ The strip at the top of the window shows what the agents get at the top of their
 
 ## Testing an agent
 
-- `versus.py` plays 8 tries, or 8 matches in a 1v1 or 2v2 game. That is a small sample, so luck plays a part. Add up a few runs before you believe a difference.
-- In a match, your agent plays against random buttons, half of the time on each side. It also plays the one that comes with the project, if there is one for this game. A team that hears words, pings or directions also plays against itself, with the other side misled: those players hear what the same players in the next match hear. If you have also trained the version where nobody hears anything (`doom-2v2` or `pong-2v2`), it plays that silent team as well. The silent team hears nothing there and does not see the grey marker, just as in its training.
+- `versus.py` compares your agent with random buttons and with the agent that comes with the project. In a solo game each of them plays on their own, and you get the average scores. In a match, your agent plays against them, half of the time on each side.
+- It plays 8 tries, or 8 matches in a 1v1 or 2v2 game. That is a small sample, so luck plays a part. Add up a few runs before you believe a difference.
+- A team that hears words, pings or directions also plays against itself, with the other side misled: those players hear what the same players in the next match hear. It also plays the silent team from `doom-2v2` or `pong-2v2`: the included team plays the included one, and your team plays yours, if you have trained both. They are never mixed, because one of them may have trained for much longer. The silent team hears nothing there and does not see the grey marker, just as in its training.
 - While an agent trains by playing itself, the average score only counts the matches against its older versions. Above 0 means that it beats them. They get better too, so this score can fall while the agent gets better.
 - Training also saves all its numbers, for `doom-basic` in `runs/doom-basic/log-from-0/progress.csv`.
-- `record.py` saves a clip next to the agent, in `runs/`. A new clip of the same agent replaces the last one, unless you add for example `--out best.gif`. Add `--seconds 20` for a longer one. In 2v2 Doom it leaves out the first 2 seconds, when everybody arrives in a bright flash. Without a trained agent it presses random buttons.
+- `record.py` saves a clip in `runs/`, named after the number of steps. A new one with the same number replaces it, unless you add for example `--out best.gif`. Add `--seconds 20` for a longer one. In 2v2 Doom it leaves out the first 2 seconds, when everybody arrives in a bright flash.
 - `watch.py` shows any game in a window, as fast as a person would play it. Only Pokémon runs ten times as fast, because the agent just presses a button every 0.4 seconds there. And in Surround you always see 6 moves a second. The clips do the same.
 - The clips on these pages are picked: they show the liveliest seconds of a few tries or matches. Most of the time, less happens.
 
@@ -225,16 +226,17 @@ The strip at the top of the window shows what the agents get at the top of their
 Do teammates use what they hear? Let a team play against itself, with the other side misled. Both sides are equally good and hear equally much, but only one of them hears the truth:
 
 ```bash
-python train.py doom-2v2-talk --steps 300_000
 python versus.py doom-2v2-talk
 python listen.py doom-2v2-talk
 ```
 
+This tests your own team if you have trained one, and otherwise the one that comes with the project.
+
 `versus.py` plays 8 matches at a time, so run it a few times and add them up. It also does this for `doom-2v2-ping` and `doom-2v2-told`. `listen.py` only takes games that end in `-talk` or `-ping`. Muting the other side would be simpler, but [shows less](results.md#why-one-side-is-misled-not-muted).
 
-Does a team that can talk also become better than one that cannot? For that, train `doom-2v2` for equally long before you run `versus.py`, and the two teams play each other as well. But even two trainings of the same game can turn out very differently. So repeat this several times, each time in a new folder: add for example `--runs runs-2` to every command. In 2v2 Doom, a talking team also sees which way the teammate looks. So there, this compares the words and that marker together.
+Does a team that can talk also become better than one that cannot? For that, train `doom-2v2-talk` and `doom-2v2` for equally long. Then `versus.py` also lets your two teams play each other. But even two trainings of the same game can turn out very differently. So repeat this several times, each time in a new folder: add for example `--runs runs-2` to every command. In 2v2 Doom, a talking team also sees which way the teammate looks. So there, this compares the words and that marker together.
 
 `listen.py` answers two questions.
 
-- **Do they listen?** Agents that can talk often learn to ignore each other. So it watches 4 matches, swaps the word a player hears for one from another moment, and counts how often they would now choose different buttons. If you have also trained the version where nobody hears anything, it shows that silent team the same pictures. They react a little too, because any change in the picture matters a bit to a trained agent. Only a clearly higher number than theirs means that teammates listen.
-- **What do the words mean?** It counts where players see a rival, or in Pong the ball, when they say each word. Then it prints this as a small dictionary, without words that are said less than 0.5% of the time. It also prints how much a word tells: 0% is nothing, like random words, and 100% is everything. It also saves `words.png` next to the agent, with one tile for every word, and above it how often players say it. A tile is light where the screen is lighter than usual when a player says that word, and dark where it is darker. The differences are drawn six times stronger than they are. But the same agent picks the words and the buttons. So a word can go together with what a player does without telling the teammate anything.
+- **Do they listen?** Agents that can talk often learn to ignore each other. So it watches 4 matches, swaps the word a player hears for one from another moment, and counts how often they would now choose different buttons. It shows the same pictures to the silent team from `doom-2v2` or `pong-2v2`, by the same rule: yours is compared with yours, and the included one with the included one. The silent team reacts a little too, because any change in the picture matters a bit to a trained agent, and more the longer it has trained. Only a clearly higher number than that means that teammates listen.
+- **What do the words mean?** It counts where players see a rival, or in Pong the ball, when they say each word. Then it prints this as a small dictionary, without words that are said less than 0.5% of the time. It also prints how much a word tells: 0% is nothing, like random words, and 100% is everything. It also saves `words.png` in `runs/`, with one tile for every word, and above it how often players say it. A tile is light where the screen is lighter than usual when a player says that word, and dark where it is darker. The differences are drawn six times stronger than they are. But the same agent picks the words and the buttons. So a word can go together with what a player does without telling the teammate anything.

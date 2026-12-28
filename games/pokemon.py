@@ -1,6 +1,7 @@
 """Pokemon Red. The game is NOT included: put your own copy at roms/PokemonRed.gb."""
 import hashlib
 import io
+import sys
 import warnings
 from pathlib import Path
 
@@ -30,10 +31,10 @@ STEPS_PER_TRY = 2048
 
 def read_game(rom):
     if not rom.exists():
-        raise FileNotFoundError(f"Pokemon Red is not included. Put your own copy of the game at {rom}")
+        sys.exit(f"Pokemon Red is not included. Put your own copy of the game at {rom}")
     data = rom.read_bytes()
     if hashlib.sha1(data).hexdigest() != SHA1:
-        raise ValueError(f"{rom} is not the Pokemon Red version this code was written for (USA/Europe)")
+        sys.exit(f"{rom} is not the Pokemon Red version this code was written for (USA/Europe)")
     return data
 
 

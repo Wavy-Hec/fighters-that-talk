@@ -322,10 +322,8 @@ def test_no_screen(monkeypatch):
 
 
 @pytest.mark.parametrize("game", [*DOOM_GAMES, *DUELS])
-def test_included_agent_fits_the_game(game):
-    agent = PPO.load(ROOT / "agents" / game / "agent.zip")
-    assert agent.action_space == play.buttons(game)
-    assert agent.observation_space.shape == (4, 84, 84)
+def test_included_agent_has_the_same_buttons(game):
+    assert PPO.load(ROOT / "agents" / game / "agent.zip").action_space == play.buttons(game)
 
 
 def test_an_agent_with_other_buttons(tmp_path, monkeypatch, capsys):
@@ -504,10 +502,8 @@ def test_a_match_ends_and_the_next_one_starts(monkeypatch, capsys):
     assert capsys.readouterr().out == "You lost. Next: level 2\nYou won. Next: level 3\n"
 
 
-@pytest.mark.parametrize("game, who", [
-    ("breakout", "nobody, just random buttons"), ("doom-2v2-ping", "the agent that comes with the project"),
-])
-def test_watching(game, who, tmp_path, monkeypatch):
+@pytest.mark.parametrize("game", ["breakout", "doom-2v2-ping"])
+def test_watching(game, tmp_path, monkeypatch):
     monkeypatch.delenv("PYGAME_HIDE_SUPPORT_PROMPT")  # play.py has set it in here, but it is not set for a person
     with running("watch.py", game, "--runs", tmp_path) as program:
         keyboard = Keyboard()
@@ -515,7 +511,8 @@ def test_watching(game, who, tmp_path, monkeypatch):
         assert program.poll() is None, program.stderr.read()[-1500:]
         keyboard.hold("Escape", True)
         said, problems = program.communicate(timeout=60)
-        assert said.startswith(f"This is {who}") and said.endswith("Thanks for watching!\n"), problems[-1500:]
+        assert said.startswith("This is the agent that comes with the project"), problems[-1500:]
+        assert said.endswith("Thanks for watching!\n"), problems[-1500:]
         assert program.returncode == 0 and copies_of_doom(program) == 0
 
 

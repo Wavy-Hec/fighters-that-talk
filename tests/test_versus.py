@@ -66,19 +66,22 @@ class Agent:
 def run(tmp_path, monkeypatch, capsys):
     """Run versus.py with pretend agents and games. The first agent is the one to score."""
 
-    def main(games, agents, matches=2, included=tmp_path / "included"):
+    def main(games, agents, matches=2, included=tmp_path):
         for name in agents:
             (tmp_path / name).mkdir(parents=True)
             (tmp_path / name / "agent.zip").touch()
         for agent in agents.values():
             agent.action_space = getattr(agent, "action_space", games.action_space)
-        monkeypatch.setattr(versus, "INCLUDED", included)
-        monkeypatch.setattr(versus.PPO, "load", lambda file: agents[str(file.parent.relative_to(tmp_path))])
+        monkeypatch.setattr("games.INCLUDED", included)
+        monkeypatch.setattr("versus.INCLUDED", included)
+        monkeypatch.setattr(versus.PPO, "load", lambda file: agents[str(file.parent.resolve().relative_to(tmp_path))])
         monkeypatch.setattr(versus, "open_games", lambda name, copies: games)
-        options = ["--games", str(matches), "--runs", str(tmp_path)]
-        monkeypatch.setattr(sys, "argv", ["versus.py", next(iter(agents)), *options])
+        monkeypatch.chdir(tmp_path)
+        monkeypatch.setattr(sys, "argv", ["versus.py", next(iter(agents)), "--games", str(matches), "--runs", "."])
         versus.main()
-        return capsys.readouterr().out.splitlines()
+        whose, *lines = capsys.readouterr().out.splitlines()
+        assert whose.startswith("This is the agent")
+        return lines
 
     return main
 
@@ -118,8 +121,9 @@ def test_playing_the_silent_team(game, choice, run):
         assert (np.array(games.said)[:, :, 0] == [5, 0, 5, 0, 0, 5, 0, 5]).all()
 
 
-def test_playing_the_included_team(run):
-    lines = run(CountingGame(), {"doom-2v2": Agent(1), "included/doom-2v2": Agent(1)})
+def test_playing_the_included_team(run, tmp_path):
+    agents = {"doom-2v2": Agent(1), "included/doom-2v2": Agent(1)}
+    lines = run(CountingGame(), agents, included=tmp_path / "included")
     assert lines == [
         "doom-2v2 against random buttons: 2 won, 0 drawn, 0 lost, +12.0 points per match",
         "doom-2v2 against the included agent: 0 won, 2 drawn, 0 lost, +0.0 points per match",
@@ -133,8 +137,25 @@ def test_an_agent_with_other_buttons(run):
         run(CountingGame(), {"doom-corridor": old})
 
 
-def test_the_included_team_does_not_play_itself(run, tmp_path):
-    lines = run(CountingGame(), {"doom-2v2": Agent(1)}, included=tmp_path)
+def test_your_team_does_not_play_the_included_silent_team(run, tmp_path):
+    """One of the two may have trained for much longer, so that would show nothing about talking."""
+    team, silent = Agent(1, 5), Agent(1)
+    agents = {"doom-2v2-talk": team, "included/doom-2v2-talk": team, "included/doom-2v2": silent}
+    lines = run(CountingGame(rows=2), agents, included=tmp_path / "included")
+    assert [line.split(": ")[0] for line in lines] == [
+        "doom-2v2-talk against random buttons", "doom-2v2-talk against the included agent",
+        "doom-2v2-talk against itself, but misled",
+    ]
+    assert not silent.seen
+
+
+def test_a_new_game_has_no_included_agent(run, tmp_path):
+    lines = run(CountingGame(), {"doom-2v2": Agent(1)}, included=tmp_path / "included")
+    assert len(lines) == 1 and "random buttons" in lines[0]
+
+
+def test_the_included_team_does_not_play_itself(run):
+    lines = run(CountingGame(), {"doom-2v2": Agent(1)})
     assert len(lines) == 1 and "random buttons" in lines[0]
 
 
@@ -173,25 +194,29 @@ def test_one_try_per_copy():
     assert versus.play(TwoTries(), lambda pictures: pictures[:, 0] + 1).tolist() == [1, 1 + 2 + 3]
 
 
-def test_random_buttons_start_from_zero(run):
+def test_everybody_starts_from_zero(run, tmp_path):
     class LikeAtari:
         """Atari games only start over after a real game over, so reset() can leave the old score standing."""
 
         num_envs, action_space, score, closed = 2, OnlyZero(), 0, False
 
         def reset(self):
-            self.score = 0 if self.closed else self.score
+            self.score, self.closed = 0 if self.closed else self.score, False
             return np.zeros((2, 1))
 
         def step(self, buttons):
-            self.score += buttons[0][0]
+            self.score += 1 + buttons[0][0]  # so random buttons get a point too
             return np.zeros((2, 1)), None, None, [{"episode": {"r": self.score}}] * 2
 
         def close(self):
             self.closed = True
 
     assert run(LikeAtari(), {"breakout": Agent(1)}) == [
-        "breakout: 1.0 points on average over 2 tries, against 0.0 for random buttons"
+        "breakout: 2.0 points on average over 2 tries, against 1.0 for random buttons"
+    ]
+    agents = {"pong": Agent(1), "included/pong": Agent(2)}
+    assert run(LikeAtari(), agents, included=tmp_path / "included") == [
+        "pong: 2.0 points on average over 2 tries, against 1.0 for random buttons and 3.0 for the included agent"
     ]
 
 

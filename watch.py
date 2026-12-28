@@ -3,8 +3,7 @@
     python watch.py doom-2v2-talk
     python watch.py pokemon
 
-It is your own agent if you have trained one, or else the one that comes with the project. If there is none, you see
-random buttons. Escape stops it.
+It is your own agent if you have trained one, or else the one that comes with the project. Escape stops it.
 """
 import argparse
 import sys
@@ -12,8 +11,8 @@ from pathlib import Path
 
 from stable_baselines3 import PPO
 
-from games import ALL_GAMES, check_buttons, open_games, screens
-from play import Window, find_agent
+from games import ALL_GAMES, check_buttons, find_agent, open_games, screens
+from play import Window
 
 # How many screens to show. Pokemon runs at 10x speed, and in Surround this is always the same number of moves.
 PER_SECOND = {"doom": 35, "pokemon": 25, "surround": 6, "atari": 15}
@@ -39,7 +38,7 @@ def main():
     window = Window(*window_size(args.game))
     games = open_games(args.game, copies=1, filming=True)
     try:
-        agent = PPO.load(file) if file else None
+        agent = PPO.load(file)
         check_buttons(agent, games, file)
         for screen in screens(games, agent):
             window.keys()  # stops the program after Escape

@@ -9,9 +9,10 @@ import numpy as np
 import pytest
 import vizdoom as vzd
 from gymnasium.wrappers import TimeLimit
+from stable_baselines3 import PPO
 
 import watch
-from games import SOLO_GAMES, open_games, pokemon, screens
+from games import ALL_GAMES, SOLO_GAMES, find_agent, open_games, pokemon, screens
 from games.common import shrink
 from games.pokemon import ROM, PokemonRed
 
@@ -36,6 +37,36 @@ def test_solo_game(name):
     game.close()
 
 
+@pytest.mark.parametrize("name", sorted(ALL_GAMES))
+def test_every_game_comes_with_an_agent(name, tmp_path):
+    file, whose = find_agent(tmp_path, name)
+    assert whose.startswith("the agent that comes with the project")
+    agent = PPO.load(file)
+    assert agent._last_obs is agent._last_original_obs is None, "these would be pictures from the game"
+    if name == "pokemon" and not ROM.exists():
+        pytest.skip("needs your own copy of Pokemon Red")
+    games = open_games(name, copies=1)
+    try:
+        assert agent.action_space == games.action_space
+        pictures = games.reset()
+        for _ in range(3):
+            pictures, *_ = games.step(agent.predict(pictures)[0])
+    finally:
+        games.close()
+
+
+def test_a_new_game_without_an_agent(tmp_path, monkeypatch):
+    monkeypatch.setattr("games.INCLUDED", tmp_path)
+    with pytest.raises(SystemExit, match="Train one first: python train.py pong"):
+        find_agent(tmp_path / "runs", "pong")
+
+
+def test_your_own_agent_comes_first(tmp_path):
+    (tmp_path / "pong").mkdir()
+    (tmp_path / "pong" / "agent.zip").touch()
+    assert find_agent(tmp_path, "pong") == (tmp_path / "pong" / "agent.zip", f"the agent in {tmp_path / 'pong'}")
+
+
 @pytest.mark.parametrize("name", ["frogger", "mario-bros", "ms-pacman"])
 def test_people_see_everything_that_agents_see(name):
     """These games draw some things only in every other frame, like the frog and the cars in its lane."""
@@ -54,7 +85,8 @@ def test_the_window_has_the_shape_of_the_screen(name):
     if name == "pokemon" and not ROM.exists():
         pytest.skip("needs your own copy of Pokemon Red")
     games = open_games(name, copies=1, filming=True)
-    height, width, _ = next(screens(games, agent=None)).shape
+    agent = SimpleNamespace(predict=lambda pictures: ([games.action_space.sample()] * len(pictures), None))
+    height, width, _ = next(screens(games, agent)).shape
     games.close()
     window_width, window_height = watch.window_size(name)
     assert window_width / window_height == pytest.approx(width / height)
@@ -66,7 +98,7 @@ def test_doom_basic_has_one_button_at_a_time():
     game.close()
 
 
-@pytest.mark.parametrize("name", ["doom-corridor", "doom-deathmatch"])
+@pytest.mark.parametrize("name", ["doom-corridor", "doom-deathmatch", "doom-health"])
 def test_walk_turn_and_shoot_at_the_same_time(name):
     game = SOLO_GAMES[name]()
     game.reset(seed=0)
@@ -98,7 +130,7 @@ def test_medkits_earn_points():
     player, extra = game.unwrapped.game, 0
     for step in range(500):
         before = player.get_game_variable(vzd.GameVariable.HEALTH)
-        _, points, died, out_of_time, _ = game.step((3, 3, 3, 1)[step % 4])  # walk forward and turn a little
+        _, points, died, out_of_time, _ = game.step(np.array([1, 0, step % 4 == 0, 0]))  # walk and turn a little
         if died or out_of_time:
             game.reset()
             continue
@@ -110,21 +142,21 @@ def test_medkits_earn_points():
 
 
 def test_pokemon_file_missing(tmp_path):
-    with pytest.raises(FileNotFoundError, match="your own copy.*PokemonRed.gb"):
+    with pytest.raises(SystemExit, match="your own copy.*PokemonRed.gb"):
         PokemonRed(rom=tmp_path / "PokemonRed.gb")
 
 
 def test_pokemon_file_missing_in_training(tmp_path, monkeypatch):
     # An error inside a copy would only say "connection reset".
     monkeypatch.setattr(pokemon, "ROM", tmp_path / "PokemonRed.gb")
-    with pytest.raises(FileNotFoundError, match="your own copy.*PokemonRed.gb"):
+    with pytest.raises(SystemExit, match="your own copy.*PokemonRed.gb"):
         open_games("pokemon", copies=2).close()
 
 
 def test_pokemon_wrong_file(tmp_path):
     wrong = tmp_path / "PokemonRed.gb"
     wrong.write_bytes(b"not the game")
-    with pytest.raises(ValueError, match="not the Pokemon Red version"):
+    with pytest.raises(SystemExit, match="not the Pokemon Red version"):
         PokemonRed(rom=wrong)
 
 
@@ -190,7 +222,7 @@ def test_git_never_tracks_game_files():
     tracked = git(["git", "ls-files"]).stdout.splitlines()
     assert {Path(file).suffix for file in tracked} == {"", ".py", ".md", ".txt", ".gif", ".png", ".zip"}
     agents = [file for file in tracked if file.endswith(".zip")]
-    included = ("boxing-1v1", "doom-2v2-ping", "doom-2v2-talk", "doom-2v2", "pong-1v1", "surround-1v1")
-    assert agents == [f"agents/{game}/agent.zip" for game in included]
-    never = ["roms/anything.txt", "copy.gb", "COPY.GB", "Game (USA).zip", "DOOM2.WAD", "vizdoom-crash.log"]
+    assert agents == sorted(f"agents/{game}/agent.zip" for game in ALL_GAMES)
+    never = ["roms/anything.txt", "copy.gb", "COPY.GB", "Game (USA).zip", "DOOM2.WAD", "vizdoom-crash.log",
+             "runs/pong/scale.pkl", "agents/pong/1000-steps.gif", "agents/doom-2v2-talk/words.png"]
     assert git(["git", "check-ignore", *never]).stdout.splitlines() == never

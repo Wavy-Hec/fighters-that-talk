@@ -150,7 +150,7 @@ def test_comparison_with_the_silent_team(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(sys, "argv", ["listen.py", "doom-2v2-talk", "--runs", str(tmp_path)])
     listen.main()
     assert Image.open(tmp_path / "doom-2v2-talk" / "words.png").size == (4 * 252, 2 * 292)
-    printed = capsys.readouterr().out.splitlines()
+    printed = capsys.readouterr().out.splitlines()[1:]  # the first line says which agent this is
     assert "doom-2v2-talk: a different word" in printed[0] and "100.0%" in printed[0]
     assert "doom-2v2, which never" in printed[1] and 15 < float(printed[1].split()[-1].rstrip("%")) < 35
     assert printed[2] == "what they say, and where they see a rival then:"
@@ -167,9 +167,9 @@ def test_pings(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(listen, "open_games", lambda name, copies: FakeGame())
     monkeypatch.setattr(sys, "argv", ["listen.py", "doom-2v2-ping", "--runs", str(tmp_path)])
     listen.main()
-    printed = capsys.readouterr().out.splitlines()
+    printed = capsys.readouterr().out.splitlines()[1:]
     assert "doom-2v2-ping: a different ping" in printed[0] and "100.0%" in printed[0]
-    assert printed[1].endswith("python train.py doom-2v2")
+    assert printed[1].endswith("python train.py doom-2v2"), "a team only compares with a silent one from its own folder"
     quiet, ping = [re.match(rf"  {name} \((\d+)%\): ", line)[1] for name, line in zip(["quiet", "ping"], printed[3:])]
     assert 99 <= int(quiet) + int(ping) <= 101 and printed[5].startswith("a ping tells")
     assert Image.open(file.with_name("words.png")).size == (2 * 252, 292)

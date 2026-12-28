@@ -1,8 +1,7 @@
 """Play against the agents yourself.
 
     python play.py doom-2v2-ping    you and a trained teammate against two trained rivals
-    python play.py boxing-1v1       you against a trained boxer
-    python play.py pong-1v1         you against a trained Pong player
+    python play.py boxing-1v1       you against a trained boxer, and the same with pong-1v1
 """
 import argparse
 import os
@@ -18,10 +17,11 @@ import vizdoom as vzd
 from stable_baselines3 import PPO
 from stable_baselines3.common.vec_env import VecFrameStack, VecMonitor
 
+from games import INCLUDED
 from games.arena import WHITE, YELLOW
-from games.doom import TICS
+from games.doom import BUTTONS, TICS
 from games.duel import DUELS, Duel, person_button
-from games.team_doom import BLUE, BUTTONS, RED, TeamDoom, turn_to
+from games.team_doom import BLUE, RED, TeamDoom, turn_to
 
 DOOM_HELP = """
 2v2 Doom
@@ -37,14 +37,17 @@ or the word they say. The middle is straight ahead, and both ends are behind you
 What they mean in the team that comes with the project is in agents/README.md.
 """
 DUEL_HELP = """
-Boxing and Pong
+One against one
   Move             arrow keys, or W A S D
-  Punch            tap Ctrl or space, once for every punch
+  Punch            Ctrl or space
   Stop             Escape, or close the window
 
-In Boxing you are the black boxer. A round ends after two minutes, or as soon as somebody has 100 points. In Pong you
-have the paddle on the left, and the first with 21 points wins. With each of the first three hits the ball gets faster.
-The next round starts by itself.
+  boxing-1v1       You are the black boxer. Tap the key once for every punch. A match ends after two minutes, or as soon
+                   as somebody has 100 points.
+  pong-1v1         You have the paddle on the left, and the first with 21 points wins. With each of the first three hits
+                   the ball gets faster.
+
+When a match is over, the next one starts by itself.
 """
 DOOM_GAMES = {"doom-2v2": "nothing", "doom-2v2-talk": "words", "doom-2v2-ping": "pings"}  # and what you hear in each
 KEYS = {
@@ -55,46 +58,44 @@ KEYS = {
     pygame.K_SPACE: "ATTACK", pygame.K_LCTRL: "ATTACK", pygame.K_RCTRL: "ATTACK",
 }
 WORD_KEYS = {"nothing": [], "pings": [pygame.K_1], "words": range(pygame.K_1, pygame.K_8)}
-SIZE = WIDTH, HEIGHT = 800, 600
+WIDTH, HEIGHT = 800, 600
 BLACK, GREY = (0, 0, 0), (110, 110, 110)
 
 
 class Window:
     """What a person sees and presses."""
 
-    def __init__(self):
+    def __init__(self, width=WIDTH, height=HEIGHT):
         pygame.display.init()
         pygame.font.init()
         pygame.display.set_caption("Fighters That Talk")
-        self.picture = pygame.display.set_mode(SIZE, pygame.SCALED | pygame.RESIZABLE)
+        self.picture = pygame.display.set_mode((width, height), pygame.SCALED | pygame.RESIZABLE)
         if pygame.display.get_driver() in ("dummy", "offscreen"):  # what pygame falls back to
             raise RuntimeError("There is no screen to open the window on.")
         self.small, self.large = pygame.font.Font(None, 26), pygame.font.Font(None, 64)
         self.next_picture = 0  # when it is due
         self.result, self.result_until = "", 0
-        self.write("One moment", self.large, WHITE, center=(WIDTH / 2, HEIGHT / 2))
+        self.write("One moment", self.large, WHITE, center=(width / 2, height / 2))
         self.show()
 
     def keys(self):
         """The buttons that the person holds down, and all their keys."""
         for event in pygame.event.get():
-            if event.type == pygame.QUIT:
+            if event.type == pygame.QUIT or event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
                 raise KeyboardInterrupt
         held = pygame.key.get_pressed()
-        if held[pygame.K_ESCAPE]:
-            raise KeyboardInterrupt
         return {button for key, button in KEYS.items() if held[key]}, held
 
     def wait(self, per_second):
-        """Until the next picture is due."""
+        """Until the next picture is due. If the game was slow, it can catch up with 4 pictures, but not with more."""
         time.sleep(max(0, self.next_picture - time.time()))
-        self.next_picture = max(time.time(), self.next_picture) + 1 / per_second
+        self.next_picture = max(time.time() - 4 / per_second, self.next_picture) + 1 / per_second
 
     def draw(self, screen):
         """The screen of the game, stretched over the whole window."""
         height, width, _ = screen.shape
         picture = pygame.image.frombuffer(screen.tobytes(), (width, height), "RGB")
-        self.picture.blit(pygame.transform.scale(picture, SIZE), (0, 0))
+        self.picture.blit(pygame.transform.scale(picture, self.picture.get_size()), (0, 0))
 
     def write(self, text, font, colour, ground=None, **place):
         words = font.render(text, True, colour, ground)
@@ -210,6 +211,16 @@ def play_duel(game, agent, window):
             window.show()
 
 
+def find_agent(runs, game):
+    """Your own agent, or else the one that comes with the project, or None. And what to say about it."""
+    own, included = runs / game / "agent.zip", INCLUDED / game / "agent.zip"
+    if own.exists():
+        return own, f"the agent in {runs / game}"
+    if included.exists():
+        return included, f"the agent that comes with the project. To train your own, run: python train.py {game}"
+    return None, f"nobody, just random buttons. To train an agent, run: python train.py {game}"
+
+
 def main():
     parser = argparse.ArgumentParser(
         description=__doc__ + DOOM_HELP + DUEL_HELP, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -217,20 +228,12 @@ def main():
     parser.add_argument("game", choices=[*DOOM_GAMES, *DUELS])
     parser.add_argument("--runs", type=Path, default=Path("runs"), help="where agents are saved")
     args = parser.parse_args()
-    file, whose = args.runs / args.game / "agent.zip", f"the agent in {args.runs / args.game}"
-    if not file.exists():
-        file = Path(__file__).parent / "agents" / args.game / "agent.zip"
-        whose = f"the agent that comes with the project. To train your own, run: python train.py {args.game}"
+    file, whose = find_agent(args.runs, args.game)
 
     print(DUEL_HELP if args.game in DUELS else DOOM_HELP)
     print(f"This is {whose}")
     signal.signal(signal.SIGTERM, signal.default_int_handler)  # "kill" works like Ctrl+C, so it also closes the game
-    agent = PPO.load(file)
-    window = Window()
-    try:
-        (play_duel if args.game in DUELS else play_doom)(args.game, agent, window)
-    finally:
-        pygame.quit()
+    (play_duel if args.game in DUELS else play_doom)(args.game, PPO.load(file), Window())
 
 
 if __name__ == "__main__":

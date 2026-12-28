@@ -1,14 +1,18 @@
 """The solo games: what the agent sees, what earns points, and when a try ends."""
 import subprocess
 from functools import partial
+from itertools import islice
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
 import vizdoom as vzd
 from gymnasium.wrappers import TimeLimit
 
-from games import SOLO_GAMES, open_games, pokemon
+import watch
+from games import SOLO_GAMES, open_games, pokemon, screens
+from games.common import shrink
 from games.pokemon import ROM, PokemonRed
 
 ROOT = Path(__file__).parent.parent
@@ -21,7 +25,9 @@ def test_solo_game(name):
         pytest.skip("needs your own copy of Pokemon Red")
     game = SOLO_GAMES[name]()
     picture, _ = game.reset(seed=0)
-    for button in (0, game.action_space.n - 1, 0):
+    rows = getattr(game.action_space, "nvec", None)  # some Doom levels let the agent press several buttons at once
+    first, last = (0, game.action_space.n - 1) if rows is None else (0 * rows, rows - 1)
+    for button in (first, last, first):
         assert picture.shape == (84, 84, 1)
         assert picture.dtype == np.uint8
         picture, points, _, _, _ = game.step(button)
@@ -30,12 +36,45 @@ def test_solo_game(name):
     game.close()
 
 
-def test_doom_levels():
-    calm, crowded = SOLO_GAMES["doom-basic"](), SOLO_GAMES["doom-deathmatch"]()
-    assert calm.action_space.n == 4  # nothing, left, right, shoot
-    assert crowded.action_space.n > 10
-    calm.close()
-    crowded.close()
+@pytest.mark.parametrize("name", ["frogger", "mario-bros", "ms-pacman"])
+def test_people_see_everything_that_agents_see(name):
+    """These games draw some things only in every other frame, like the frog and the cars in its lane."""
+    games = open_games(name, copies=1, filming=True)
+    seen = []
+    agent = SimpleNamespace(predict=lambda pictures: seen.append(pictures[0, :, :, -1:]) or (np.array([1]), None))
+    for shown in islice(screens(games, agent), 200):  # 1 is up, or a jump in Mario Bros.
+        seen.append(shrink(shown))
+    games.close()
+    missing = [(before.astype(int) - shown > 60).any() for shown, before in zip(seen[1::2], seen[2::2])]
+    assert np.mean(missing) < 0.05
+
+
+@pytest.mark.parametrize("name", ["doom-basic", "doom-2v2", "pokemon"])
+def test_the_window_has_the_shape_of_the_screen(name):
+    if name == "pokemon" and not ROM.exists():
+        pytest.skip("needs your own copy of Pokemon Red")
+    games = open_games(name, copies=1, filming=True)
+    height, width, _ = next(screens(games, agent=None)).shape
+    games.close()
+    window_width, window_height = watch.window_size(name)
+    assert window_width / window_height == pytest.approx(width / height)
+
+
+def test_doom_basic_has_one_button_at_a_time():
+    game = SOLO_GAMES["doom-basic"]()
+    assert game.action_space.n == 4  # nothing, left, right, shoot
+    game.close()
+
+
+@pytest.mark.parametrize("name", ["doom-corridor", "doom-deathmatch"])
+def test_walk_turn_and_shoot_at_the_same_time(name):
+    game = SOLO_GAMES[name]()
+    game.reset(seed=0)
+    game.step(np.array([1, 2, 1, 1]))
+    player = game.unwrapped.game
+    pressed = zip(player.get_available_buttons(), player.get_last_action())
+    assert {button.name for button, down in pressed if down} == {"MOVE_FORWARD", "MOVE_RIGHT", "TURN_LEFT", "ATTACK"}
+    game.close()
 
 
 def test_doom_time_limit_is_not_death():

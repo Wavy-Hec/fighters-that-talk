@@ -1,7 +1,9 @@
 """Every game in the project: the name you type, and what starts it."""
 import signal
+import sys
 from contextlib import suppress
 from functools import partial
+from pathlib import Path
 
 from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv, VecFrameStack, VecMonitor
 
@@ -25,6 +27,7 @@ TEAM_GAMES = {
     "doom-2v2-told": partial(TeamDoom, hears="rivals"),
 }
 ALL_GAMES = {**SOLO_GAMES, **TEAM_GAMES}
+INCLUDED = Path(__file__).parent.parent / "agents"  # the agents that come with the project
 
 
 class Copies(SubprocVecEnv):
@@ -53,7 +56,24 @@ def open_games(name, copies, filming=False):
     if name in TEAM_GAMES:
         games = VecMonitor(start(matches=copies))
     elif filming:
-        games = DummyVecEnv([start] * copies)  # in this same process, so it stops together with record.py
+        games = DummyVecEnv([start] * copies)  # in this same process, so it stops together with the script
     else:
         games = Copies([start] * copies)
     return VecFrameStack(games, 4)
+
+
+def check_buttons(agent, games, file):
+    """Stop with a clear message if there is an agent, and it was trained with other buttons than the game has now."""
+    if agent and agent.action_space != games.action_space:
+        games.close()
+        sys.exit(f"{file} was trained with other buttons. To start over, rename the folder {file.parent}.")
+
+
+def screens(games, agent):
+    """Let the agent play for ever, or press random buttons if there is none. Hands over every screen for people."""
+    pictures = games.reset()
+    while True:
+        buttons = agent.predict(pictures)[0] if agent else [games.action_space.sample() for _ in range(games.num_envs)]
+        pictures, *_ = games.step(buttons)
+        # Doom hands over every frame it drew; the other games just show their current screen.
+        yield from games.get_attr("frames")[0] if games.has_attr("frames") else [games.render("rgb_array")]

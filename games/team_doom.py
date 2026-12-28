@@ -27,16 +27,8 @@ import vizdoom as vzd
 
 from .arena import ARENA, WHITE, YELLOW, build_arena, seen_from_above
 from .common import WORDS, TeamGame, draw_word, shrink
-from .doom import TICS
+from .doom import BUTTONS, CHOICES, TICS, pressed
 
-# With every step a player makes one choice from each row, or none. So it can walk, turn and shoot at the same time.
-CONTROLS = (
-    ("MOVE_FORWARD", "MOVE_BACKWARD"),
-    ("MOVE_LEFT", "MOVE_RIGHT"),
-    ("TURN_LEFT", "TURN_RIGHT"),
-    ("ATTACK",),
-)
-BUTTONS = [button for row in CONTROLS for button in row]
 HEARS = {"nothing": [], "words": [WORDS], "pings": [2], "rivals": []}  # and how many options that adds to a step
 RULES = (
     "-deathmatch +teamplay 1 "  # two teams
@@ -105,7 +97,7 @@ class TeamDoom(TeamGame):
     patience = 60  # a match that gives no answer for this many seconds is frozen
 
     def __init__(self, matches, hears="nothing", seconds=60, smooth=False):
-        super().__init__(matches, [len(row) + 1 for row in CONTROLS] + HEARS[hears])
+        super().__init__(matches, CHOICES + HEARS[hears])
         self.hears = hears
         self.length = int(seconds * 35 / TICS)  # in steps
         self.smooth = smooth  # draw every tic, for films
@@ -214,8 +206,7 @@ class TeamDoom(TeamGame):
         return pictures, points, np.full(self.num_envs, over), infos
 
     def _press(self, p, choices):
-        pressed = [choice == n for choice, row in zip(choices, CONTROLS) for n in range(1, len(row) + 1)]
-        self.players[p].set_action(pressed)
+        self.players[p].set_action(pressed(choices))
 
     def _play(self):
         """Hold the buttons for 4 tics. Doom freezes if players do several at a time, so go one by one, together."""

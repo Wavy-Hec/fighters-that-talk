@@ -12,7 +12,7 @@ What the agents see, what they can press, what earns them points and how they le
 ## Seeing and pressing
 
 - The agent sees the last four pictures of the screen, in grey and only 84 by 84 pixels each ([`games/common.py`](../games/common.py)). They are not exactly the screen. What is left out or changed is listed with each game.
-- With every step it chooses what to press, and holds it for a moment. It can also press nothing, except in Pokémon. In solo Doom and Pokémon it presses one button at a time, so in solo Doom it cannot turn or shoot while it walks.
+- With every step it chooses what to press, and holds it for a moment. It can also press nothing, except in Pokémon. In 2v2 Doom, `doom-corridor` and `doom-deathmatch` it can walk, step sideways, turn and shoot at the same time. In the other Doom levels and in Pokémon it presses one button at a time.
 - It plays a little randomly. It does not always make its favourite choice. It draws one by chance, favourites more often. It trains, plays and is scored that way. The Boxing agent scores about 7 points like this, and about twice as many when it only presses its favourites.
 
 ## Learning
@@ -22,17 +22,17 @@ What the agents see, what they can press, what earns them points and how they le
 - Points soon beat points later. A future point counts 1% less for every step it is away. After 100 steps (11 seconds in Doom, 40 in Pokémon) about a third is left.
 - Points are divided by their usual size, and one step never counts for more than ten times that. The scores you see are always the real points.
 - There is a tiny bonus for not being too predictable, so the agent keeps trying things.
-- Running out of time does not count as dying, or staying alive would look as bad as being killed.
+- Running out of time does not count as dying, or staying alive would look as bad as being killed. Only in Boxing, where nobody can die, does the end of the match count as a real end.
 
 ## Atari
 
-`pong` `boxing` `breakout` `space-invaders` `ms-pacman` ([`games/atari.py`](../games/atari.py))
+`pong` `boxing` `breakout` `space-invaders` `ms-pacman` `kung-fu-master` `donkey-kong` `mario-bros` `frogger` ([`games/atari.py`](../games/atari.py))
 
 - Points: the game's own score.
 - Buttons: the joystick and its fire button. One press can be a direction and fire together. A step lasts 4 frames, so there are 15 a second.
 - Time: one whole game, but 30 minutes at most. In training, losing a life ends a try. The scores you see count whole games.
 - Picture: the last two frames laid over each other, because some things are only drawn every other frame.
-- A game starts after a random wait of up to half a second. The code presses fire and then right (up in Boxing) at the start of every life, which serves the ball in Breakout. Ms. Pac-Man has no fire button, so there it presses nothing.
+- A game starts after a random wait of up to half a second. The code presses fire at the start of every life, which serves the ball in Breakout, and then right (in Boxing, Donkey Kong and Mario Bros. up). Ms. Pac-Man and Frogger have no fire button, and Kung-Fu Master only has it together with a direction, so there it presses nothing.
 - A button never sticks. In many papers it does 25% of the time, so don't compare these scores with published ones.
 
 ## Solo Doom
@@ -64,7 +64,7 @@ Hold the middle of a round room.
 Reach the armour at the end of a guarded corridor.
 
 - Points: some for getting closer, the same off for stepping back, +1000 for reaching it, -100 for dying.
-- Buttons: walk forward or back, step sideways, turn, shoot.
+- Buttons: walk forward or back, step sideways, turn and shoot, all at the same time if it likes.
 - Time: one minute.
 
 ### doom-health
@@ -80,7 +80,7 @@ Stay alive on a poisonous floor by finding medkits. The agent cannot see that it
 Fight six kinds of monsters in an arena.
 
 - Points: +1 to +10 per kill, more for tougher monsters.
-- Buttons: walk forward or back, step sideways, turn, shoot, change weapon. The mouse is not used.
+- Buttons: walk forward or back, step sideways, turn and shoot, all at the same time if it likes. The mouse is not used. It has no buttons for changing weapons, but Doom switches to a new weapon when the player picks it up.
 - Time: two minutes.
 
 ## Pokémon Red
@@ -102,7 +102,7 @@ Fight six kinds of monsters in an arena.
 - In training, a point in Pong counts +1 for one player and -1 for the other. Boxers learn only from the punches they land themselves. When punches they took counted too, they learned to stay away from each other.
 - Buttons: in Boxing, every direction of the joystick, with or without a punch. In Pong, up and down. The fire button is always held down there, because somebody has to serve. It also makes players hit harder: with each of the first three hits, the ball gets faster, until it flies four times as fast as at first. A step lasts 4 frames, so there are 15 a second.
 - Start: always the same, without the random wait of the solo games. In Pong, the first ball comes after a second and flies to the left.
-- Time: in Boxing, a round takes two minutes, or ends as soon as somebody has 100 points. In Pong, the first with 21 points wins.
+- Time: in Boxing, a match takes two minutes, or ends as soon as somebody has 100 points. In Pong, the first with 21 points wins.
 - Picture: the last two frames laid over each other, as in the solo games. The second player sees the screen mirrored and with both players' colours swapped. So all players see themselves as the white boxer, or as the green paddle on the right, and there is only one thing to learn.
 
 ## The 2v2 games
@@ -195,7 +195,7 @@ If a match ever freezes or crashes, training stops with an error instead of hang
 
 You play with your own agent if you have trained one, and otherwise with one that comes with the project ([`agents/`](../agents)).
 
-**Boxing and Pong:** you are the second player: the black boxer, or the paddle on the left. You can press 60 times a second, and the agent only 15 times. Tap the punch key: if you hold it, the arm just stays out. When a round is over, the window shows for two seconds who won, and the next one starts by itself. In Pong, the winner's last point is missing on the scoreboard, because the game stops as soon as it is made.
+**Boxing and Pong:** you are the second player: the black boxer, or the paddle on the left. You can press 60 times a second, and the agent only 15 times. Tap the punch key: if you hold it, the arm just stays out. When a match is over, the window shows for two seconds who won, and the next one starts by itself. In Pong, the winner's last point is missing on the scoreboard, because the game stops as soon as it is made.
 
 **2v2 Doom:** you are on the red team, and your teammate and both rivals are the same trained team. Apart from the keys on the [front page](../README.md#play-it-yourself) no other key does anything, and neither does the mouse. So you have the same buttons as the agents. But you see and press 35 times a second, and they only about 9 times. You also know more: you get a large picture in colour, your health, both teams' points, the time left and Doom's sounds.
 
@@ -210,6 +210,7 @@ The strip at the top of the window shows what the agents get at the top of their
 - While an agent trains by playing itself, the average score only counts the matches against its older versions. Above 0 means that it beats them.
 - Training also saves all its numbers, for `doom-basic` in `runs/doom-basic/log-from-0/progress.csv`.
 - `record.py` saves a clip next to the agent, in `runs/`. A new clip of the same agent replaces the last one, unless you add for example `--out best.gif`. Add `--seconds 20` for a longer one. In 2v2 Doom it leaves out the first 2 seconds, when everybody arrives in a bright flash. Without a trained agent it presses random buttons.
+- `watch.py` shows any game in a window, as fast as a person would play it. Only Pokémon runs ten times as fast, because the agent just presses a button every 0.4 seconds there. The clips do the same.
 - The clips on these pages are picked: they show the liveliest seconds of a few tries or matches. Most of the time, less happens.
 
 ## Testing the words

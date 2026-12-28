@@ -16,9 +16,7 @@ from pathlib import Path
 import numpy as np
 from stable_baselines3 import PPO
 
-from games import ALL_GAMES, TEAM_GAMES, open_games
-
-INCLUDED = Path(__file__).parent / "agents"  # the agents that come with the project
+from games import ALL_GAMES, INCLUDED, TEAM_GAMES, check_buttons, open_games
 
 
 def play(games, choose):
@@ -84,6 +82,7 @@ def main():
 
     agent = PPO.load(file)
     games = open_games(args.game, copies=args.games)
+    check_buttons(agent, games, file)
 
     def random_buttons(pictures):
         return np.array([games.action_space.sample() for _ in pictures])

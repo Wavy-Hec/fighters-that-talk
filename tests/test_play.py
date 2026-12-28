@@ -1,4 +1,5 @@
-"""play.py: a person plays with and against trained agents. The screen and the keyboard only exist in memory."""
+"""play.py and watch.py: a person plays with and against trained agents, or watches them. The screen and the keyboard
+only exist in memory."""
 import ctypes
 import math
 import os
@@ -7,6 +8,7 @@ import signal
 import subprocess
 import sys
 import time
+from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -17,9 +19,10 @@ import vizdoom as vzd
 from stable_baselines3 import PPO
 
 import play
-from games.common import WORDS, TeamGame, read_word
+from games.common import TeamGame, read_word
+from games.doom import CHOICES
 from games.duel import DUELS
-from games.team_doom import CONTROLS
+from games.team_doom import HEARS
 from play import DOOM_GAMES, Window, WithPerson
 
 ROOT = Path(__file__).parent.parent
@@ -88,7 +91,10 @@ class Keyboard:
         root, parent, count = ctypes.c_ulong(), ctypes.c_ulong(), ctypes.c_uint()
         windows = ctypes.POINTER(ctypes.c_ulong)()
         self.desktop = ctypes.c_ulong(self.x11.XDefaultRootWindow(self.screen))
-        self.x11.XQueryTree(self.screen, self.desktop, *map(ctypes.byref, (root, parent, windows, count)))
+        deadline = time.time() + 40
+        while not count.value and time.time() < deadline:  # until there is a window
+            self.x11.XQueryTree(self.screen, self.desktop, *map(ctypes.byref, (root, parent, windows, count)))
+            time.sleep(0.1)
         self.x11.XSetInputFocus(self.screen, ctypes.c_ulong(windows[count.value - 1]), 2, 0)
 
     def hold(self, key, down):
@@ -226,6 +232,30 @@ def test_closing_the_window(match):
         game.step(STAND_STILL)
 
 
+def test_a_quick_tap_on_escape():
+    window = Window()
+    for kind in (pygame.KEYDOWN, pygame.KEYUP):  # pressed and let go before the window looks again
+        pygame.event.post(pygame.event.Event(kind, key=pygame.K_ESCAPE))
+    with pytest.raises(KeyboardInterrupt):
+        window.keys()
+
+
+def test_slow_steps_do_not_slow_down_the_game(monkeypatch):
+    now = 1000
+
+    def sleep(seconds):
+        nonlocal now
+        now += seconds
+
+    window = Window()
+    monkeypatch.setattr(play, "time", SimpleNamespace(time=lambda: now, sleep=sleep))
+    for picture in range(400):
+        if picture % 4 == 0:
+            now += 0.06  # while the game gets the next four pictures ready
+        window.wait(35)
+    assert now - 1000 == pytest.approx(400 / 35, rel=0.02)
+
+
 def test_other_keys_do_nothing(match):
     game = match(hears="words")
     player, keyboard, speed = game.players[0], Keyboard(), {}
@@ -270,22 +300,28 @@ def test_no_screen(monkeypatch):
 @pytest.mark.parametrize("game", [*DOOM_GAMES, *DUELS])
 def test_included_agent_fits_the_game(game):
     agent = PPO.load(ROOT / "agents" / game / "agent.zip")
-    if game in DUELS:
-        choices = [len(DUELS[game].buttons)]
-    else:
-        choices = [len(row) + 1 for row in CONTROLS] + {"nothing": [], "words": [WORDS], "pings": [2]}[DOOM_GAMES[game]]
+    choices = [len(DUELS[game].buttons)] if game in DUELS else CHOICES + HEARS[DOOM_GAMES[game]]
     assert agent.action_space.nvec.tolist() == choices
     assert agent.observation_space.shape == (4, 84, 84)
+
+
+@contextmanager
+def running(*command):
+    """One of the scripts, started the way a person would. In the end, nothing that it started is left."""
+    program = subprocess.Popen(
+        [sys.executable, "-u", *command],
+        cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True,
+    )
+    try:
+        yield program
+    finally:
+        subprocess.run(["pkill", "-KILL", "-s", str(program.pid)])
 
 
 @pytest.fixture
 def playing(tmp_path, screen):
     """Somebody who has just started a match with the included team, because there is no other one."""
-    program = subprocess.Popen(
-        [sys.executable, "-u", "play.py", "doom-2v2-talk", "--runs", tmp_path],
-        cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True,
-    )
-    try:
+    with running("play.py", "doom-2v2-talk", "--runs", tmp_path) as program:
         deadline = time.time() + 40
         while copies_of_doom(program) < 4 and time.time() < deadline:
             time.sleep(0.2)
@@ -294,8 +330,6 @@ def playing(tmp_path, screen):
         yield program
         time.sleep(1)
         assert copies_of_doom(program) == 0, "Doom is still running"
-    finally:
-        subprocess.run(["pkill", "-KILL", "-s", str(program.pid)])
 
 
 def test_a_draw(tmp_path, monkeypatch, capsys):
@@ -372,21 +406,21 @@ def test_duel(game, key, monkeypatch):
     with pytest.raises(KeyboardInterrupt):
         play.play_duel(game, still, window)
     assert 1 < time.time() - started < 6, "90 pictures at 60 per second take 1.5 seconds"
-    before, after = pictures[28].astype(int), pictures[-1].astype(int)
     keyboard.hold(key, False)
-    assert (abs(before - after).sum(axis=2) > 60).mean() > 0.002, "nothing moved"
+    before, after = (pictures[n][:, 100:].astype(int) for n in (28, -1))  # below the scoreboard and the clock
+    assert (abs(before - after).sum(axis=2) > 60).mean() > 0.0005, "nothing moved"
 
 
-def test_a_round_ends_and_the_next_one_starts(monkeypatch, capsys):
-    class ShortRound:
-        rounds, screen, rules = 0, np.zeros((210, 160, 3), np.uint8), DUELS["boxing-1v1"]
+def test_a_match_ends_and_the_next_one_starts(monkeypatch, capsys):
+    class ShortMatch:
+        matches, screen, rules = 0, np.zeros((210, 160, 3), np.uint8), DUELS["boxing-1v1"]
 
         def __init__(self, game):
             pass
 
         def reset(self):
-            ShortRound.rounds += 1
-            if self.rounds == 3:
+            ShortMatch.matches += 1
+            if self.matches == 3:
                 raise KeyboardInterrupt
             self.over, self.lead = False, 0
 
@@ -396,19 +430,30 @@ def test_a_round_ends_and_the_next_one_starts(monkeypatch, capsys):
         def picture(self, player):
             return np.zeros((84, 84, 1), np.uint8)
 
-    monkeypatch.setattr(play, "Duel", ShortRound)
+    monkeypatch.setattr(play, "Duel", ShortMatch)
     agent = SimpleNamespace(predict=lambda pictures: (np.zeros((len(pictures), 1), int), None))
     with pytest.raises(KeyboardInterrupt):
         play.play_duel("boxing-1v1", agent, Window())
     assert capsys.readouterr().out == "You lost\n" * 2
 
 
+@pytest.mark.parametrize("game, who", [
+    ("breakout", "nobody, just random buttons"), ("doom-2v2-ping", "the agent that comes with the project"),
+])
+def test_watching(game, who, tmp_path, monkeypatch):
+    monkeypatch.delenv("PYGAME_HIDE_SUPPORT_PROMPT")  # play.py has set it in here, but it is not set for a person
+    with running("watch.py", game, "--runs", tmp_path) as program:
+        keyboard = Keyboard()
+        time.sleep(3)
+        assert program.poll() is None, program.stderr.read()[-1500:]
+        keyboard.hold("Escape", True)
+        said, problems = program.communicate(timeout=60)
+        assert said.startswith(f"This is {who}") and said.endswith("Thanks for watching!\n"), problems[-1500:]
+        assert program.returncode == 0 and copies_of_doom(program) == 0
+
+
 def test_stopped_while_starting(tmp_path):
-    program = subprocess.Popen(
-        [sys.executable, "-u", "play.py", "doom-2v2", "--runs", tmp_path],
-        cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True,
-    )
-    try:
+    with running("play.py", "doom-2v2", "--runs", tmp_path) as program:
         deadline = time.time() + 40
         while not copies_of_doom(program) and time.time() < deadline:
             time.sleep(0.1)
@@ -416,8 +461,6 @@ def test_stopped_while_starting(tmp_path):
         said, problems = program.communicate(timeout=20)
         assert said.endswith("Thanks for playing!\n") and "Traceback" not in problems
         assert copies_of_doom(program) == 0, "Doom is still running"
-    finally:
-        subprocess.run(["pkill", "-KILL", "-s", str(program.pid)])
 
 
 def test_program_stopped(playing):

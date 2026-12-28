@@ -2,7 +2,6 @@
 import signal
 
 import gymnasium as gym
-import numpy as np
 import vizdoom.gymnasium_wrapper  # importing it adds the Doom levels to gymnasium
 from gymnasium.wrappers import TransformAction
 from stable_baselines3.common.monitor import Monitor
@@ -17,6 +16,23 @@ LEVELS = {
     "doom-deathmatch": "VizdoomDeathmatch-v1",
 }
 TICS = 4  # each button is held for 4 of Doom's 35 tics per second
+
+# In 2v2 Doom and in these two levels, a player makes one choice from each row with every step, or none. So it can
+# walk, turn and shoot at the same time. In the other levels it presses one button at a time.
+FULL_CONTROLS = (LEVELS["doom-corridor"], LEVELS["doom-deathmatch"])
+CONTROLS = (
+    ("MOVE_FORWARD", "MOVE_BACKWARD"),
+    ("MOVE_LEFT", "MOVE_RIGHT"),
+    ("TURN_LEFT", "TURN_RIGHT"),
+    ("ATTACK",),
+)
+BUTTONS = [button for row in CONTROLS for button in row]
+CHOICES = [len(row) + 1 for row in CONTROLS]  # how many options there are in each row
+
+
+def pressed(choices):
+    """Which of the BUTTONS are down, if a player makes these choices."""
+    return [choice == n for choice, row in zip(choices, CONTROLS) for n in range(1, len(row) + 1)]
 
 
 class MedkitPoints(gym.Wrapper):
@@ -35,13 +51,13 @@ class MedkitPoints(gym.Wrapper):
 
 
 class Doom(gym.Wrapper):
-    """The agent sees the screen, and every step holds one button for 4 tics."""
+    """The agent sees the screen, and every step holds its buttons for 4 tics."""
 
     observation_space = PICTURE
 
     def __init__(self, game, repeat):
         super().__init__(game)
-        self.repeat = repeat  # how often to press the button, if one press is shorter than a step
+        self.repeat = repeat  # how often to press the buttons, if one press is shorter than a step
 
     def reset(self, **options):
         seen, info = self.env.reset(**options)
@@ -64,15 +80,17 @@ class Doom(gym.Wrapper):
 
 
 def make(level, smooth=False):
-    """The agent presses one button at a time and earns the level's points."""
+    """Start a level. If it is smooth, Doom draws every tic, for films."""
     signal.signal(signal.SIGTERM, signal.default_int_handler)  # "kill" works like Ctrl+C, so it also closes Doom
     # Holding a button for 4 tics in one go is fastest, but then Doom only draws the last one. A film needs them all,
     # so then every tic is a press of its own.
     tics, repeat = (1, TICS) if smooth else (TICS, 1)
-    game = gym.make(level, frame_skip=tics, max_buttons_pressed=1, render_mode="rgb_array")
+    options = {"frame_skip": tics, "render_mode": "rgb_array"}
+    if level in FULL_CONTROLS:
+        game = gym.make(level, max_buttons_pressed=0, available_buttons=BUTTONS, **options)
+        game = TransformAction(game, pressed, gym.spaces.MultiDiscrete(CHOICES))
+    else:
+        game = gym.make(level, max_buttons_pressed=1, **options)
     if level == LEVELS["doom-health"]:
         game = MedkitPoints(game)
-    if isinstance(game.action_space, gym.spaces.Dict):  # deathmatch also has a mouse, which we leave alone
-        buttons, mouse = game.action_space["binary"], np.zeros(game.action_space["continuous"].shape, np.float32)
-        game = TransformAction(game, lambda button: {"binary": button, "continuous": mouse}, buttons)
     return Monitor(Doom(game, repeat))

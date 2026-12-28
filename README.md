@@ -85,7 +85,7 @@ pip install -r requirements.txt
 
 In every new terminal, go to this folder and run `source .venv/bin/activate` first. Without it, Ubuntu does not know the command `python`.
 
-To get a newer version later, download the ZIP again and unpack it somewhere else. Copy everything from its folder into this one, let it replace the old files, and run the last `pip install` line again. Your agents in `runs/` and your game in `roms/` stay, but changes you made to the project's own files are lost.
+To get a newer version later, download the ZIP again and unpack it somewhere else. Copy everything from its folder into this one, let it replace the old files, and run the last `pip install` line again. Your agents in `runs/` and your game in `roms/` stay, but changes you made to the project's own files are lost. If a new version changes the buttons of a game, your old agent for it no longer fits, and the program tells you so.
 
 ## Play it yourself
 
@@ -130,9 +130,21 @@ python play.py pong-1v1
 
 In these clips, the same agent plays both sides. You are the black boxer, and in Pong you have the paddle on the left. Move with the arrow keys or `W` `A` `S` `D`, and tap the space bar or `Ctrl` to punch. These two need no network, so they are fine on public Wi-Fi.
 
+### Just watch
+
+This shows an agent playing in a window, in 2v2 Doom with the map and all four views:
+
+```bash
+python watch.py doom-2v2-talk
+```
+
+This opens [network ports](docs/rules.md#network-ports) as well, so don't do it on public Wi-Fi.
+
+`watch.py` works with every game on this page. Trained agents are included for 2v2 Doom and the 1v1 games. In the others you see random buttons until you have [trained one](#train-your-own), and Pokémon needs your own copy of the game.
+
 ### Your own agents
 
-If you train an agent of your own, for example with `python train.py boxing-1v1`, you play with that one from its first save on. Add `--runs agents` to get the included one back. [Here](docs/rules.md#playing-it-yourself) are the rest of the rules for playing.
+If you train an agent of your own, for example with `python train.py boxing-1v1`, `play.py` and `watch.py` use that one from its first save on. Add `--runs agents` to get the included one back. [Here](docs/rules.md#playing-it-yourself) are the rest of the rules for playing.
 
 ## Train your own
 
@@ -158,7 +170,7 @@ python versus.py doom-basic
 
 ### Other games and longer training
 
-For another game, use the name under its clip [further down](#the-other-games), or one of the other versions of [2v2 Doom](docs/rules.md#2v2-doom). They all work straight away. Pokémon Red is called `pokemon`, and that game is not included: save your own copy (the USA/Europe version) as `roms/PokemonRed.gb`. Git ignores everything in `roms/`, so it cannot be uploaded by accident.
+For another game, use the name under its clip [further down](#the-other-games), or one of the other versions of [2v2 Doom](docs/rules.md#2v2-doom). Four Atari games have no trained agent yet: `kung-fu-master`, `donkey-kong`, `mario-bros` and `frogger`. They all work straight away. Pokémon Red is called `pokemon`, and that game is not included: save your own copy (the USA/Europe version) as `roms/PokemonRed.gb`. Git ignores everything in `roms/`, so it cannot be uploaded by accident.
 
 Don't run 2v2 Doom on public Wi-Fi, because it keeps [network ports](docs/rules.md#network-ports) open.
 
@@ -191,15 +203,15 @@ These agents have been trained too, for this many steps:
 <td align="center"><img src="gifs/ms-pacman.gif" width="238" alt="Ms. Pac-Man"><br><a href="docs/rules.md#atari"><b>ms-pacman</b></a><br><sub>1,000,000 steps</sub></td>
 </tr>
 <tr valign="top">
-<td align="center"><img src="gifs/doom-corridor.gif" width="347" alt="The agent runs towards armed guards in a corridor"><br><a href="docs/rules.md#doom-corridor"><b>doom-corridor</b></a><br><sub>1,000,000 steps</sub></td>
-<td align="center"><img src="gifs/doom-deathmatch.gif" width="347" alt="The agent runs through an arena with high walls"><br><a href="docs/rules.md#doom-deathmatch"><b>doom-deathmatch</b></a><br><sub>1,000,000 steps</sub></td>
+<td align="center"><img src="gifs/doom-corridor.gif" width="347" alt="The agent shoots its way through a corridor and reaches the green armour"><br><a href="docs/rules.md#doom-corridor"><b>doom-corridor</b></a><br><sub>1,000,000 steps</sub></td>
+<td align="center"><img src="gifs/doom-deathmatch.gif" width="347" alt="The agent shoots monsters with a shotgun"><br><a href="docs/rules.md#doom-deathmatch"><b>doom-deathmatch</b></a><br><sub>1,000,000 steps</sub></td>
 </tr>
 <tr valign="top">
 <td align="center" colspan="2"><img src="gifs/pong-2v2.gif" width="238" alt="Pong with two paddles on each side"><br><a href="docs/rules.md#2v2-pong"><b>pong-2v2</b></a><br><sub>1,000,000 steps</sub></td>
 </tr>
 </table>
 
-In `doom-defend` the agent has to hold the middle of a round room. In `doom-health` the floor is poisonous, so it has to find medkits. In `doom-basic` it has to shoot the monster. In `doom-corridor` it should reach the armour at the end, but so far it only gets past the first guards. `doom-deathmatch` is still too hard for it: it should fight monsters, but mostly runs into walls. In Boxing it is the white one, and in Pong the green one on the right. `pong-2v2` is the same game as `pong-2v2-talk`, but nobody says anything.
+In `doom-defend` the agent has to hold the middle of a round room. In `doom-health` the floor is poisonous, so it has to find medkits. In `doom-basic` it has to shoot the monster. In `doom-corridor` it has to get past the guards and reach the armour at the end, and manages that in about 4 of 10 tries. In `doom-deathmatch` it has to shoot six kinds of monsters, and gets about 10 points per try, against 2 with random buttons. In this clip it has picked up a shotgun. In Boxing it is the white one, and in Pong the green one on the right. `pong-2v2` is the same game as `pong-2v2-talk`, but nobody says anything.
 
 ## The rules
 
@@ -225,14 +237,15 @@ record.py              film it
 versus.py              score it
 listen.py              test the words
 play.py                play it yourself
+watch.py               watch an agent play
 
 games/
   __init__.py          the list of games
   common.py            what agents see
-  atari.py             five Atari games
+  atari.py             nine Atari games
   doom.py              five Doom levels
   pokemon.py           Pokémon Red
-  duel.py              Boxing and Pong for two
+  duel.py              the 1v1 games
   team_pong.py         2v2 Pong
   team_doom.py         2v2 Doom
   arena.py             the Doom arena
@@ -241,7 +254,7 @@ games/
 
 docs/rules.md          every rule
 docs/results.md        every experiment
-agents/                teams to play with
+agents/                agents to play with
 roms/                  your own games
 tests/                 the checks
 research/              the review

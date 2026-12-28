@@ -68,6 +68,8 @@ def run(tmp_path, monkeypatch, capsys):
         for name in agents:
             (tmp_path / name).mkdir(parents=True)
             (tmp_path / name / "agent.zip").touch()
+        for agent in agents.values():
+            agent.action_space = getattr(agent, "action_space", games.action_space)
         monkeypatch.setattr(versus, "INCLUDED", included)
         monkeypatch.setattr(versus.PPO, "load", lambda file: agents[str(file.parent.relative_to(tmp_path))])
         monkeypatch.setattr(versus, "open_games", lambda name, copies: games)
@@ -119,6 +121,13 @@ def test_playing_the_included_team(run):
         "doom-2v2 against random buttons: 2 won, 0 drawn, 0 lost, +12.0 points per match",
         "doom-2v2 against the included agent: 0 won, 2 drawn, 0 lost, +0.0 points per match",
     ]
+
+
+def test_an_agent_with_other_buttons(run):
+    old = Agent(1)
+    old.action_space = OnlyZero(rows=3)
+    with pytest.raises(SystemExit, match="trained with other buttons"):
+        run(CountingGame(), {"doom-corridor": old})
 
 
 def test_the_included_team_does_not_play_itself(run, tmp_path):

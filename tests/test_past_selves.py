@@ -63,6 +63,15 @@ def test_only_scores_against_an_older_version_count(games, monkeypatch):
     assert counted == games.ours[24:].tolist() and len(counted) == 4
 
 
+def test_players_learn_from_their_own_points(tmp_path):
+    pong = TeamPong(matches=4)
+    pong.own_points = np.arange(16)  # like in 2v2 Doom
+    games = PastSelves(VecFrameStack(pong, 4), tmp_path)
+    games.reset()
+    _, points, _, _ = games.step(np.full((14, 1), STAY))
+    assert points.tolist() == games.ours.tolist(), "the last match has an older version in it"
+
+
 def test_new_rival_after_a_match(tmp_path):
     games = PastSelves(VecFrameStack(TeamPong(matches=4, talk=True), 4), tmp_path)
     games.reset()

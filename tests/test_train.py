@@ -79,9 +79,13 @@ def test_an_agent_that_cannot_carry_on(missing, advice, tmp_path):
     else:  # Boxing has more buttons than Pong
         (tmp_path / "pong").rename(tmp_path / "boxing")
         game = "boxing"
-    command = [sys.executable, "train.py", game, "--steps", "512", "--copies", "2", "--runs", str(tmp_path)]
-    result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True)
-    assert result.returncode != 0 and advice in result.stderr and "Traceback" not in result.stderr
+    commands = [["train.py", game, "--steps", "512", "--copies", "2"]]
+    if missing == "a button":
+        commands.append(["record.py", game])
+    for command in commands:
+        command = [sys.executable, *command, "--runs", str(tmp_path)]
+        result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True)
+        assert result.returncode != 0 and advice in result.stderr and "Traceback" not in result.stderr
 
 
 def test_recording_random_buttons(tmp_path):

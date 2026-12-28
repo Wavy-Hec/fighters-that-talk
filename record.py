@@ -6,12 +6,14 @@ The film is saved next to the agent, and its name says how many steps the agent 
     python record.py pokemon --seconds 20
 """
 import argparse
+from itertools import islice
+from math import ceil
 from pathlib import Path
 
 from PIL import Image
 from stable_baselines3 import PPO
 
-from games import ALL_GAMES, open_games
+from games import ALL_GAMES, check_buttons, open_games, screens
 
 # Keep every n-th frame, and show it for this many milliseconds. A GIF can only count in steps of 10.
 TEMPO = {
@@ -32,22 +34,16 @@ def main():
     games = open_games(args.game, copies=1, filming=True)
     file = args.runs / args.game / "agent.zip"
     agent = PPO.load(file) if file.exists() else None
+    check_buttons(agent, games, file)
 
     keep, pause = TEMPO.get(args.game.split("-")[0], TEMPO["atari"])
     skip = 70 if args.game.startswith("doom-2v2") else 0  # the first 2 seconds: everybody arrives in a bright flash
-    frames, pictures = [], games.reset()
-    while (len(frames) - skip) * pause / keep < args.seconds * 1000:
-        if agent:
-            buttons, _ = agent.predict(pictures)
-        else:
-            buttons = [games.action_space.sample() for _ in range(games.num_envs)]
-        pictures, *_ = games.step(buttons)
-        # Doom hands over every frame it drew; the other games just show their current screen.
-        frames += games.get_attr("frames")[0] if games.has_attr("frames") else [games.render("rgb_array")]
+    length = skip + ceil(args.seconds * 1000 / pause) * keep
+    frames = list(islice(screens(games, agent), skip, length, keep))
     games.close()
 
     size = (320, round(320 * frames[0].shape[0] / frames[0].shape[1]))
-    film = [Image.fromarray(frame).resize(size, Image.Resampling.NEAREST) for frame in frames[skip::keep]]
+    film = [Image.fromarray(frame).resize(size, Image.Resampling.NEAREST) for frame in frames]
     out = args.out or args.runs / args.game / f"{agent.num_timesteps if agent else 0}-steps.gif"
     out.parent.mkdir(parents=True, exist_ok=True)
     film[0].save(out, save_all=True, append_images=film[1:], duration=pause, loop=0, optimize=True)

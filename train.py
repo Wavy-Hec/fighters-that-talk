@@ -16,7 +16,7 @@ from stable_baselines3 import PPO
 from stable_baselines3.common.logger import configure
 from stable_baselines3.common.vec_env import VecNormalize
 
-from games import ALL_GAMES, TEAM_GAMES, open_games
+from games import ALL_GAMES, TEAM_GAMES, check_buttons, open_games
 from games.past_selves import PastSelves, remember
 from games.speaking_lessons import LESSONS
 
@@ -60,9 +60,7 @@ def main():
               f"the folder {folder}.")
         return
     games = open_games(args.game, args.copies)
-    if before and before.action_space != games.action_space:
-        games.close()
-        parser.error(f"{file} was trained with other buttons. To start over, rename the folder {folder}.")
+    check_buttons(before, games, file)
     if args.game in TEAM_GAMES:
         games = PastSelves(games, folder / "past")
 

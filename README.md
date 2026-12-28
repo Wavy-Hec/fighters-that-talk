@@ -165,7 +165,7 @@ python versus.py doom-basic
 
 ### Other games and longer training
 
-For another game, use the name under its clip [further down](#the-other-games), or one of the other versions of [2v2 Doom](docs/rules.md#2v2-doom). Four Atari games have no trained agent yet: `kung-fu-master`, `donkey-kong`, `mario-bros` and `frogger`. They all work straight away. Pokémon Red is called `pokemon`, and that game is not included: save your own copy (the USA/Europe version) as `roms/PokemonRed.gb`. Git ignores everything in `roms/`, so it cannot be uploaded by accident.
+For another game, use the name under its clip [further down](#the-other-games), or one of the other versions of [2v2 Doom](docs/rules.md#2v2-doom). Two Atari games have no trained agent yet: `mario-bros` and `frogger`. They all work straight away. Pokémon Red is called `pokemon`, and that game is not included: save your own copy (the USA/Europe version) as `roms/PokemonRed.gb`. Git ignores everything in `roms/`, so it cannot be uploaded by accident.
 
 You can add these to any `train.py` command:
 
@@ -194,6 +194,10 @@ These agents have been trained too, for this many steps:
 <td align="center"><img src="gifs/space-invaders.gif" width="238" alt="Space Invaders"><br><a href="docs/rules.md#atari"><b>space-invaders</b></a><br><sub>1,000,000 steps</sub></td>
 </tr>
 <tr valign="top">
+<td align="center"><img src="gifs/kung-fu-master.gif" width="238" alt="A fighter in white knocks down one attacker after another"><br><a href="docs/rules.md#atari"><b>kung-fu-master</b></a><br><sub>1,000,000 steps</sub></td>
+<td align="center"><img src="gifs/donkey-kong.gif" width="238" alt="At the bottom of the ladders, a small man jumps over one barrel after another"><br><a href="docs/rules.md#atari"><b>donkey-kong</b></a><br><sub>1,000,000 steps</sub></td>
+</tr>
+<tr valign="top">
 <td align="center"><img src="gifs/breakout.gif" width="238" alt="Breakout"><br><a href="docs/rules.md#atari"><b>breakout</b></a><br><sub>1,000,000 steps</sub></td>
 <td align="center"><img src="gifs/ms-pacman.gif" width="238" alt="Ms. Pac-Man"><br><a href="docs/rules.md#atari"><b>ms-pacman</b></a><br><sub>1,000,000 steps</sub></td>
 </tr>
@@ -206,7 +210,7 @@ These agents have been trained too, for this many steps:
 </tr>
 </table>
 
-In `doom-defend` the agent has to hold the middle of a round room. In `doom-health` the floor is poisonous, so it has to find medkits. In `doom-basic` it has to shoot the monster. In `doom-corridor` it has to get past the guards and reach the armour at the end, and manages that in about 4 of 10 tries. In `doom-deathmatch` it has to shoot six kinds of monsters, and gets about 10 points per try, against 2 with random buttons. In this clip it has picked up a shotgun. In Boxing it is the white one, and in Pong the green one on the right. `pong-2v2` is the same game as `pong-2v2-talk`, but nobody says anything.
+In `doom-defend` the agent has to hold the middle of a round room. In `doom-health` the floor is poisonous, so it has to find medkits. In `doom-basic` it has to shoot the monster. In `doom-corridor` it has to get past the guards and reach the armour at the end, and manages that in about 4 of 10 tries. In `doom-deathmatch` it has to shoot six kinds of monsters, and gets about 12 points per try, against 3 with random buttons. In this clip it has picked up a shotgun. In `kung-fu-master` it gets about 17,000 points per try, against 300 with random buttons. In `donkey-kong` it found a trick: instead of climbing up, it stays at the bottom and jumps over one barrel after another, for 100 points each. In Boxing it is the white one, and in Pong the green one on the right. `pong-2v2` is the same game as `pong-2v2-talk`, but nobody says anything.
 
 ## The rules
 

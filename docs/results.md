@@ -126,4 +126,4 @@ In Doom, each player got points for what all four players did, so they could not
 
 After 300,000 steps, the six silent teams won 139 of 144 matches against three older silent teams with equally long training, and 117 of 144 against older ones with a million steps.
 
-[Boxing against each other](rules.md#boxing-and-pong-one-against-one) had the same problem. When punches they took cost points, both boxers stayed away from each other: after 1,200,000 steps, they made only 3 points together in a whole match. Now that only the punches they land count, it was 161 after 250,000 steps.
+[Boxing against each other](rules.md#one-against-one) had the same problem. When punches they took cost points, both boxers stayed away from each other: after 1,200,000 steps, they made only 3 points together in a whole match. Now that only the punches they land count, it was 161 after 250,000 steps.

@@ -106,12 +106,16 @@ python play.py doom-2v2-ping
 
 In `doom-2v2-talk` you hold `1` to `7` to say a word instead. Your teammate's word stands in the strip where they are looking. The agents made the words up. [Here](agents/README.md#what-the-words-mean) is what they mean in the included team.
 
-### Boxing and Pong
+### One against one
 
-Box against a trained agent, or play Pong against one:
+Box against a trained agent, or play Pong or Surround against one:
 
 ```bash
 python play.py boxing-1v1
+```
+
+```bash
+python play.py surround-1v1
 ```
 
 ```bash
@@ -120,12 +124,15 @@ python play.py pong-1v1
 
 <table align="center">
 <tr valign="top">
-<td align="center" width="50%"><img src="gifs/boxing-1v1.gif" width="238" alt="A white and a black boxer, seen from above"><br><a href="docs/rules.md#boxing-and-pong-one-against-one"><b>boxing-1v1</b></a><br><sub>1,000,000 steps</sub></td>
-<td align="center" width="50%"><img src="gifs/pong-1v1.gif" width="238" alt="Pong with one paddle on each side"><br><a href="docs/rules.md#boxing-and-pong-one-against-one"><b>pong-1v1</b></a><br><sub>1,000,000 steps</sub></td>
+<td align="center" width="50%"><img src="gifs/boxing-1v1.gif" width="238" alt="A white and a black boxer, seen from above"><br><a href="docs/rules.md#one-against-one"><b>boxing-1v1</b></a><br><sub>1,000,000 steps</sub></td>
+<td align="center" width="50%"><img src="gifs/surround-1v1.gif" width="238" alt="Two snakes leave trails and try not to run into them"><br><a href="docs/rules.md#one-against-one"><b>surround-1v1</b></a><br><sub>2,000,000 steps</sub></td>
+</tr>
+<tr valign="top">
+<td align="center" colspan="2"><img src="gifs/pong-1v1.gif" width="238" alt="Pong with one paddle on each side"><br><a href="docs/rules.md#one-against-one"><b>pong-1v1</b></a><br><sub>1,000,000 steps</sub></td>
 </tr>
 </table>
 
-In these clips, the same agent plays both sides. You are the black boxer, and in Pong you have the paddle on the left. Move with the arrow keys or `W` `A` `S` `D`, and tap the space bar or `Ctrl` to punch.
+In these clips, the same agent plays both sides. You are the black boxer, the snake with the orange head on the left, or the paddle on the left. Move with the arrow keys or `W` `A` `S` `D`, and tap the space bar or `Ctrl` to punch. Surround works like Snake or Tron: whoever runs into a wall or a trail loses the round.
 
 ### Just watch
 
@@ -165,7 +172,7 @@ python versus.py doom-basic
 
 ### Other games and longer training
 
-For another game, use the name under its clip [further down](#the-other-games), or one of the other versions of [2v2 Doom](docs/rules.md#2v2-doom). Two Atari games have no trained agent yet: `mario-bros` and `frogger`. They all work straight away. Pokémon Red is called `pokemon`, and that game is not included: save your own copy (the USA/Europe version) as `roms/PokemonRed.gb`. Git ignores everything in `roms/`, so it cannot be uploaded by accident.
+For another game, use the name under its clip [further down](#the-other-games), or one of the other versions of [2v2 Doom](docs/rules.md#2v2-doom). They all work straight away, except Pokémon Red. It is called `pokemon`, and the game is not included: save your own copy (the USA/Europe version) as `roms/PokemonRed.gb`. Git ignores everything in `roms/`, so it cannot be uploaded by accident.
 
 You can add these to any `train.py` command:
 
@@ -178,7 +185,9 @@ In the 1v1 and 2v2 games, the average score can fall while the agent gets better
 
 ## The other games
 
-These agents have been trained too, for this many steps:
+These agents have been trained too, for as many steps as it says below each clip.
+
+### Doom
 
 <table align="center">
 <tr valign="top">
@@ -186,31 +195,52 @@ These agents have been trained too, for this many steps:
 <td align="center" width="50%"><img src="gifs/doom-health.gif" width="347" alt="The agent walks from medkit to medkit on a green floor"><br><a href="docs/rules.md#doom-health"><b>doom-health</b></a><br><sub>300,000 steps</sub></td>
 </tr>
 <tr valign="top">
-<td align="center"><img src="gifs/doom-basic.gif" width="347" alt="The agent steps sideways and shoots a monster"><br><a href="docs/rules.md#doom-basic"><b>doom-basic</b></a><br><sub>120,000 steps</sub></td>
-<td align="center"><img src="gifs/boxing.gif" width="238" alt="Two boxers, seen from above"><br><a href="docs/rules.md#atari"><b>boxing</b></a><br><sub>600,000 steps</sub></td>
-</tr>
-<tr valign="top">
-<td align="center"><img src="gifs/pong.gif" width="238" alt="Pong"><br><a href="docs/rules.md#atari"><b>pong</b></a><br><sub>1,000,000 steps</sub></td>
-<td align="center"><img src="gifs/space-invaders.gif" width="238" alt="Space Invaders"><br><a href="docs/rules.md#atari"><b>space-invaders</b></a><br><sub>1,000,000 steps</sub></td>
-</tr>
-<tr valign="top">
-<td align="center"><img src="gifs/kung-fu-master.gif" width="238" alt="A fighter in white knocks down one attacker after another"><br><a href="docs/rules.md#atari"><b>kung-fu-master</b></a><br><sub>1,000,000 steps</sub></td>
-<td align="center"><img src="gifs/donkey-kong.gif" width="238" alt="At the bottom of the ladders, a small man jumps over one barrel after another"><br><a href="docs/rules.md#atari"><b>donkey-kong</b></a><br><sub>1,000,000 steps</sub></td>
-</tr>
-<tr valign="top">
-<td align="center"><img src="gifs/breakout.gif" width="238" alt="Breakout"><br><a href="docs/rules.md#atari"><b>breakout</b></a><br><sub>1,000,000 steps</sub></td>
-<td align="center"><img src="gifs/ms-pacman.gif" width="238" alt="Ms. Pac-Man"><br><a href="docs/rules.md#atari"><b>ms-pacman</b></a><br><sub>1,000,000 steps</sub></td>
-</tr>
-<tr valign="top">
 <td align="center"><img src="gifs/doom-corridor.gif" width="347" alt="The agent shoots its way through a corridor and reaches the green armour"><br><a href="docs/rules.md#doom-corridor"><b>doom-corridor</b></a><br><sub>1,000,000 steps</sub></td>
 <td align="center"><img src="gifs/doom-deathmatch.gif" width="347" alt="The agent shoots monsters with a shotgun"><br><a href="docs/rules.md#doom-deathmatch"><b>doom-deathmatch</b></a><br><sub>1,000,000 steps</sub></td>
 </tr>
 <tr valign="top">
-<td align="center" colspan="2"><img src="gifs/pong-2v2.gif" width="238" alt="Pong with two paddles on each side"><br><a href="docs/rules.md#2v2-pong"><b>pong-2v2</b></a><br><sub>1,000,000 steps</sub></td>
+<td align="center" colspan="2"><img src="gifs/doom-basic.gif" width="347" alt="The agent steps sideways and shoots a monster"><br><a href="docs/rules.md#doom-basic"><b>doom-basic</b></a><br><sub>120,000 steps</sub></td>
 </tr>
 </table>
 
-In `doom-defend` the agent has to hold the middle of a round room. In `doom-health` the floor is poisonous, so it has to find medkits. In `doom-basic` it has to shoot the monster. In `doom-corridor` it has to get past the guards and reach the armour at the end, and manages that in about 4 of 10 tries. In `doom-deathmatch` it has to shoot six kinds of monsters, and gets about 12 points per try, against 3 with random buttons. In this clip it has picked up a shotgun. In `kung-fu-master` it gets about 17,000 points per try, against 300 with random buttons. In `donkey-kong` it found a trick: instead of climbing up, it stays at the bottom and jumps over one barrel after another, for 100 points each. In Boxing it is the white one, and in Pong the green one on the right. `pong-2v2` is the same game as `pong-2v2-talk`, but nobody says anything.
+- `doom-defend`: it has to hold the middle of a round room.
+- `doom-health`: the floor is poisonous, so it has to find medkits.
+- `doom-corridor`: it has to get past the guards and reach the armour at the end. It manages that in about 4 of 10 tries.
+- `doom-deathmatch`: it has to shoot six kinds of monsters, and gets about 12 points per try, against 3 with random buttons. In this clip it has picked up a shotgun.
+- `doom-basic`: it has to shoot the monster.
+
+### Atari
+
+<table align="center">
+<tr valign="top">
+<td align="center" width="50%"><img src="gifs/pong.gif" width="238" alt="Pong"><br><a href="docs/rules.md#atari"><b>pong</b></a><br><sub>1,000,000 steps</sub></td>
+<td align="center" width="50%"><img src="gifs/boxing.gif" width="238" alt="Two boxers, seen from above"><br><a href="docs/rules.md#atari"><b>boxing</b></a><br><sub>600,000 steps</sub></td>
+</tr>
+<tr valign="top">
+<td align="center"><img src="gifs/space-invaders.gif" width="238" alt="Space Invaders"><br><a href="docs/rules.md#atari"><b>space-invaders</b></a><br><sub>1,000,000 steps</sub></td>
+<td align="center"><img src="gifs/breakout.gif" width="238" alt="Breakout"><br><a href="docs/rules.md#atari"><b>breakout</b></a><br><sub>1,000,000 steps</sub></td>
+</tr>
+<tr valign="top">
+<td align="center"><img src="gifs/ms-pacman.gif" width="238" alt="Ms. Pac-Man"><br><a href="docs/rules.md#atari"><b>ms-pacman</b></a><br><sub>1,000,000 steps</sub></td>
+<td align="center"><img src="gifs/kung-fu-master.gif" width="238" alt="A fighter in white knocks down one attacker after another"><br><a href="docs/rules.md#atari"><b>kung-fu-master</b></a><br><sub>1,000,000 steps</sub></td>
+</tr>
+<tr valign="top">
+<td align="center"><img src="gifs/donkey-kong.gif" width="238" alt="At the bottom of the ladders, a small man jumps over one barrel after another"><br><a href="docs/rules.md#atari"><b>donkey-kong</b></a><br><sub>1,000,000 steps</sub></td>
+<td align="center"><img src="gifs/mario-bros.gif" width="238" alt="A man with a purple cap jumps from floor to floor, and creatures walk around on them"><br><a href="docs/rules.md#atari"><b>mario-bros</b></a><br><sub>1,000,000 steps</sub></td>
+</tr>
+<tr valign="top">
+<td align="center"><img src="gifs/frogger.gif" width="238" alt="A frog hops across a road between the cars, and then onto the turtles in a river"><br><a href="docs/rules.md#atari"><b>frogger</b></a><br><sub>1,000,000 steps</sub></td>
+<td align="center"><img src="gifs/pong-2v2.gif" width="238" alt="Pong with two paddles on each side"><br><a href="docs/rules.md#2v2-pong"><b>pong-2v2</b></a><br><sub>1,000,000 steps</sub></td>
+</tr>
+</table>
+
+- `pong`: it is the green one on the right.
+- `boxing`: it is the white one.
+- `kung-fu-master`: it gets about 17,000 points per try, against 300 with random buttons.
+- `donkey-kong`: it found a trick. Instead of climbing up, it stays at the bottom and jumps over one barrel after another, for 100 points each.
+- `mario-bros`: this one is hard. Now and then it knocks a creature over and kicks it away, and gets about 700 points per try, against 250 with random buttons.
+- `frogger`: it gets across the road, but not yet across the river.
+- `pong-2v2`: the same game as `pong-2v2-talk`, but nobody says anything.
 
 ## The rules
 

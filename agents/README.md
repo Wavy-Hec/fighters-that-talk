@@ -1,6 +1,6 @@
 # Trained agents
 
-`play.py` and `watch.py` use these agents until you have trained your own. Each was trained for 1,000,000 steps. These are small copies, about 4 MB instead of 22, which can only play and not train further.
+`play.py` and `watch.py` use these agents until you have trained your own. Each was trained for 1,000,000 steps, and the one for Surround for 2,000,000. These are small copies, about 4 MB instead of 22, which can only play and not train further.
 
 To film or test them, add `--runs agents`, for example `python versus.py doom-2v2-ping --runs agents`. If you train an agent of your own, `versus.py` lets it play against the one here.
 

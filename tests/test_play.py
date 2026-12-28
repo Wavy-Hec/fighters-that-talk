@@ -248,6 +248,22 @@ def test_a_quick_tap_on_escape():
         window.keys()
 
 
+def test_the_last_button_somebody_pressed_comes_last():
+    window, keyboard = Window(), Keyboard()
+
+    def after(key, down):
+        keyboard.hold(key, down)
+        time.sleep(0.1)
+        return window.keys()[0]
+
+    assert after("Up", True) == ["MOVE_FORWARD"]
+    assert after("Right", True) == ["MOVE_FORWARD", "TURN_RIGHT"]
+    assert after("Up", False) == ["TURN_RIGHT"]
+    assert after("Up", True) == ["TURN_RIGHT", "MOVE_FORWARD"]
+    assert after("Right", False) == ["MOVE_FORWARD"]
+    assert after("Up", False) == []
+
+
 def test_slow_steps_do_not_slow_down_the_game(monkeypatch):
     now = 1000
 
@@ -364,6 +380,13 @@ def test_rivals_react_more_slowly_on_lower_levels(number, every):
     assert level.slow(np.array([99])).item() == 99, "the next match starts with a new choice"
 
 
+@pytest.mark.parametrize("number, share", [(5, 0), (4, 0.1), (1, 0.4)])
+def test_rivals_in_surround_are_more_careless_on_lower_levels(number, share):
+    level, draws = play.Level(number), np.array([[2], [3], [3], [1], [3]])
+    pressed = np.bincount([level.careless(draws, buttons=5) for _ in range(20_000)], minlength=5) / 20_000
+    assert pressed == pytest.approx([share / 5, share / 5, share / 5, 1 - share * 4 / 5, share / 5], abs=0.02)
+
+
 class PretendMatch(TeamGame):
     """Remembers what everybody presses. It is a draw after 4 steps, and then somebody closes the window."""
 
@@ -418,7 +441,7 @@ def test_doom_crashed(playing):
     assert playing.returncode != 0 and "froze or crashed" in problem and "Traceback" not in problem
 
 
-@pytest.mark.parametrize("game, key", [("boxing-1v1", "Left"), ("pong-1v1", "Up")])
+@pytest.mark.parametrize("game, key", [("boxing-1v1", "Left"), ("surround-1v1", "Down"), ("pong-1v1", "Down")])
 def test_duel(game, key, monkeypatch):
     """A person holds a key for a second and then closes the window."""
     keyboard, pictures = None, []
@@ -434,15 +457,22 @@ def test_duel(game, key, monkeypatch):
             pygame.event.post(pygame.event.Event(pygame.QUIT))
 
     window = Window()
-    still = SimpleNamespace(predict=lambda pictures: (np.zeros((len(pictures), 1), int), None))
+    draws = set()
+
+    def predict(pictures):
+        draws.add(len(pictures))
+        return np.zeros((len(pictures), 1), int), None
+
+    still = SimpleNamespace(predict=predict)
     monkeypatch.setattr(Window, "show", show)
     started = time.time()
     with pytest.raises(KeyboardInterrupt):
         play.play_duel(game, still, window, play.Level(5))
     assert 1 < time.time() - started < 6, "90 pictures at 60 per second take 1.5 seconds"
     keyboard.hold(key, False)
-    before, after = (pictures[n][:, 100:].astype(int) for n in (28, -1))  # below the scoreboard and the clock
-    assert (abs(before - after).sum(axis=2) > 60).mean() > 0.0005, "nothing moved"
+    before, after = (pictures[n][:, 370:].astype(int) for n in (28, -1))  # nothing gets that far down by itself
+    assert (abs(before - after).sum(axis=2) > 60).mean() > 0.001, "nothing moved"
+    assert draws == {5 if game == "surround-1v1" else 1}, "a careless move costs most in Surround"
 
 
 def test_a_match_ends_and_the_next_one_starts(monkeypatch, capsys):
@@ -458,6 +488,9 @@ def test_a_match_ends_and_the_next_one_starts(monkeypatch, capsys):
                 raise KeyboardInterrupt
             self.over, self.lead = False, 0
 
+        def step(self):
+            return range(4)
+
         def frame(self, agent, person):
             self.over, self.lead = True, [12, -12][self.matches - 1]  # you lose, and then you win
 
@@ -465,7 +498,7 @@ def test_a_match_ends_and_the_next_one_starts(monkeypatch, capsys):
             return np.zeros((84, 84, 1), np.uint8)
 
     monkeypatch.setattr(play, "Duel", ShortMatch)
-    agent = SimpleNamespace(predict=lambda pictures: (np.zeros((len(pictures), 1), int), None))
+    agent = SimpleNamespace(predict=lambda pictures: (np.zeros((1, 1), int), None))
     with pytest.raises(KeyboardInterrupt):
         play.play_duel("boxing-1v1", agent, Window(), play.Level(3))
     assert capsys.readouterr().out == "You lost. Next: level 2\nYou won. Next: level 3\n"

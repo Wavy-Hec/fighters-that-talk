@@ -15,7 +15,8 @@ from stable_baselines3 import PPO
 from games import ALL_GAMES, check_buttons, open_games, screens
 from play import Window, find_agent
 
-PER_SECOND = {"doom": 35, "pokemon": 25, "atari": 15}  # how many screens to show. Pokemon runs at 10x speed
+# How many screens to show. Pokemon runs at 10x speed, and in Surround this is always the same number of moves.
+PER_SECOND = {"doom": 35, "pokemon": 25, "surround": 6, "atari": 15}
 
 
 def window_size(game):

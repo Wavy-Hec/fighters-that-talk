@@ -29,7 +29,7 @@ def run(*command):
 
 
 @pytest.mark.parametrize("game", [
-    "pong", "doom-basic", "boxing-1v1", "pong-2v2", "pong-2v2-talk", "doom-2v2-talk", "doom-2v2-ping",
+    "pong", "doom-basic", "surround-1v1", "pong-2v2", "pong-2v2-talk", "doom-2v2-talk", "doom-2v2-ping",
 ])
 def test_every_script(game, tmp_path):
     run("train.py", game, "--steps", 512, "--copies", 2, "--runs", tmp_path)

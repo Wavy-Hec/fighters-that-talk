@@ -4,7 +4,7 @@ What the agents see, what they can press, what earns them points and how they le
 
 - Every game: [seeing and pressing](#seeing-and-pressing), [learning](#learning)
 - Solo games: [Atari](#atari), [Doom](#solo-doom), [Pokémon Red](#pokémon-red)
-- One against one: [Boxing and Pong](#boxing-and-pong-one-against-one)
+- One against one: [Boxing, Surround and Pong](#one-against-one)
 - Two against two: [both games](#the-2v2-games), [2v2 Pong](#2v2-pong), [2v2 Doom](#2v2-doom), [network ports](#network-ports)
 - Against the agents: [playing it yourself](#playing-it-yourself)
 - Testing: [an agent](#testing-an-agent), [the words](#testing-the-words)
@@ -13,7 +13,7 @@ What the agents see, what they can press, what earns them points and how they le
 
 - The agent sees the last four pictures of the screen, in grey and only 84 by 84 pixels each ([`games/common.py`](../games/common.py)). They are not exactly the screen. What is left out or changed is listed with each game.
 - With every step it chooses what to press, and holds it for a moment. It can also press nothing, except in Pokémon. In 2v2 Doom, `doom-corridor` and `doom-deathmatch` it can walk, step sideways, turn and shoot at the same time. In the other Doom levels and in Pokémon it presses one button at a time.
-- It plays a little randomly. It does not always make its favourite choice. It draws one by chance, favourites more often. It trains, plays and is scored that way. The Boxing agent scores about 7 points like this, and about twice as many when it only presses its favourites.
+- It plays a little randomly. It does not always make its favourite choice. It draws one by chance, favourites more often. It trains, plays and is scored that way. The agent for `boxing` scores about 7 points like this, and about twice as many when it only presses its favourites. Only against you in Surround is it [more careful](#playing-it-yourself).
 
 ## Learning
 
@@ -94,16 +94,20 @@ Fight six kinds of monsters in an arena.
 - There is no Start or Select button, which keeps the agent out of the main menu. It also means it can never use moves like Cut, so the second badge is as far as it can get. To go further, add `"start"` to `BUTTONS` in the same file, rename the folder `runs/pokemon` if you have one, and train a new agent.
 - The code checks that your copy of the game is the USA/Europe version.
 
-## Boxing and Pong, one against one
+## One against one
 
-`boxing-1v1` `pong-1v1` ([`games/duel.py`](../games/duel.py)): one agent plays both players and learns by playing itself, and older versions of itself like in [the 2v2 games](#the-2v2-games). The agents for the solo games `boxing` and `pong` only ever met the computer. They know how to beat it, but not anybody else.
+`boxing-1v1` `surround-1v1` `pong-1v1` ([`games/duel.py`](../games/duel.py)): one agent plays both players and learns by playing itself, and older versions of itself like in [the 2v2 games](#the-2v2-games). The agents for the solo games `boxing` and `pong` only ever met the computer. They know how to beat it, but not anybody else.
+
+Surround works like Snake or Tron. The snakes never stop during a round, and both leave a trail. Whoever runs into a wall or a trail loses the round, and the other one gets a point. If both crash at the same moment, for example head-on, both get one. Nobody can turn straight back or go diagonally. The longer a round takes, the faster both get.
 
 - Points: the game's own score. In Boxing, every punch that lands is worth 1 or 2 points. The score of a match is your own points minus the rival's.
-- In training, a point in Pong counts +1 for one player and -1 for the other. Boxers learn only from the punches they land themselves. When punches they took counted too, they learned to stay away from each other.
-- Buttons: in Boxing, every direction of the joystick, with or without a punch. In Pong, up and down. The fire button is always held down there, because somebody has to serve. It also makes players hit harder: with each of the first three hits, the ball gets faster, until it flies four times as fast as at first. A step lasts 4 frames, so there are 15 a second.
+- In training, a point in Surround and Pong counts +1 for one player and -1 for the other. Boxers learn only from the punches they land themselves. When punches they took counted too, they learned to stay away from each other.
+- Buttons: in Boxing, every direction of the joystick, with or without a punch. In Surround, up, down, left and right. In Pong, up and down. The fire button is always held down there, because somebody has to serve. It also makes players hit harder: with each of the first three hits, the ball gets faster, until it flies four times as fast as at first.
+- A step lasts 4 frames, so there are 15 a second. In Surround, a step is one move of the snakes: 4 a second at first, and up to 20 in a long round. After a crash there is a break of about 4 seconds, or 15 steps, in which the loser's head blinks and nobody can move.
 - Start: always the same, without the random wait of the solo games. In Pong, the first ball comes after a second and flies to the left.
-- Time: in Boxing, a match takes two minutes, or ends as soon as somebody has 100 points. In Pong, the first with 21 points wins.
-- Picture: the last two frames laid over each other, as in the solo games. The second player sees the screen mirrored and with both players' colours swapped. So all players see themselves as the white boxer, or as the green paddle on the right, and there is only one thing to learn.
+- Time: in Boxing, a match takes two minutes, or ends as soon as somebody has 100 points. In Surround, it ends when somebody has 10 points, so 10 to 10 is a draw. In Pong, the first with 21 points wins.
+- Picture: the last two frames laid over each other, as in the solo games. The second player sees the screen mirrored and with both players' colours swapped. So all players see themselves as the white boxer, or with the paddle on the right, and there is only one thing to learn.
+- Picture in Surround: only the last frame, and only the field, without the score. An agent's own head is always in the middle. So the way ahead looks the same wherever it is, and it learns much faster. Everything outside the field looks like a wall. Its own head is white and the rival's light grey, because in grey the real colours look almost like the trails. The second player sees all this mirrored too.
 
 ## The 2v2 games
 
@@ -196,9 +200,9 @@ If a match ever freezes or crashes, training stops with an error instead of hang
 
 You play with your own agent if you have trained one, and otherwise with one that comes with the project ([`agents/`](../agents)).
 
-**Levels:** the rivals start on level 1 of 5. Each time you win, they get one level better, and each time you lose, one worse. After a draw, they stay the same. On level 5 they choose what to press with every step, like in training. On level 4 they only choose with every second step, on level 3 with every third, and on level 1 with every fifth. Until then they hold their buttons, so they react more slowly. In 2v2 Doom, your teammate always plays as well as they can. You can start on another level, for example with `--level 3`.
+**Levels:** the rivals start on level 1 of 5. Each time you win, they get one level better, and each time you lose, one worse. After a draw, they stay the same. On level 5 they choose what to press with every step, like in training. On level 4 they only choose with every second step, on level 3 with every third, and on level 1 with every fifth. Until then they hold their buttons, so they react more slowly. A slow snake would crash right away, so in Surround the rival is careless instead: on level 4, one of ten choices is a random button, on level 3 two of ten, and on level 1 four of ten. In 2v2 Doom, your teammate always plays as well as they can. You can start on another level, for example with `--level 3`.
 
-**Boxing and Pong:** you are the second player: the black boxer, or the paddle on the left. You can press 60 times a second, and the agent only 15 times. Tap the punch key: if you hold it, the arm just stays out. When a match is over, the window shows for two seconds who won, and the next one starts by itself. In Pong, the winner's last point is missing on the scoreboard, because the game stops as soon as it is made.
+**One against one:** you are the second player: the black boxer, the snake with the orange head on the left, or the paddle on the left. You can press 60 times a second, and the agent only once per step. In Boxing, tap the punch key: if you hold it, the arm just stays out. In Surround, the arrow key you pressed last counts. One careless move loses the round there, so the agent draws its choice five times and takes the one that comes up most often. When a match is over, the window shows for two seconds who won, and the next one starts by itself. In Pong, the winner's last point is missing on the scoreboard, because the game stops as soon as it is made.
 
 **2v2 Doom:** you are on the red team, and one agent plays your teammate and both rivals. Apart from the keys on the [front page](../README.md#play-it-yourself) no other key does anything, and neither does the mouse. So you have the same buttons as the agents. But you see and press 35 times a second, and they only about 9 times. You also know more: you get a large picture in colour, your health, both teams' points, the time left and Doom's sounds.
 
@@ -213,7 +217,7 @@ The strip at the top of the window shows what the agents get at the top of their
 - While an agent trains by playing itself, the average score only counts the matches against its older versions. Above 0 means that it beats them. They get better too, so this score can fall while the agent gets better.
 - Training also saves all its numbers, for `doom-basic` in `runs/doom-basic/log-from-0/progress.csv`.
 - `record.py` saves a clip next to the agent, in `runs/`. A new clip of the same agent replaces the last one, unless you add for example `--out best.gif`. Add `--seconds 20` for a longer one. In 2v2 Doom it leaves out the first 2 seconds, when everybody arrives in a bright flash. Without a trained agent it presses random buttons.
-- `watch.py` shows any game in a window, as fast as a person would play it. Only Pokémon runs ten times as fast, because the agent just presses a button every 0.4 seconds there. The clips do the same.
+- `watch.py` shows any game in a window, as fast as a person would play it. Only Pokémon runs ten times as fast, because the agent just presses a button every 0.4 seconds there. And in Surround you always see 6 moves a second. The clips do the same.
 - The clips on these pages are picked: they show the liveliest seconds of a few tries or matches. Most of the time, less happens.
 
 ## Testing the words

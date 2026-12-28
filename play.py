@@ -1,7 +1,7 @@
 """Play against the agents yourself.
 
     python play.py doom-2v2-ping    you and a trained teammate against two trained rivals
-    python play.py boxing-1v1       you against a trained boxer, and the same with pong-1v1
+    python play.py boxing-1v1       you against a trained boxer, and the same with surround-1v1 and pong-1v1
 """
 import argparse
 import os
@@ -45,6 +45,9 @@ One against one
 
   boxing-1v1       You are the black boxer. Tap the key once for every punch. A match ends after two minutes, or as soon
                    as somebody has 100 points.
+  surround-1v1     You have the snake with the orange head, on the left. The snakes never stop, and both leave a trail.
+                   Whoever runs into a wall or a trail gives the other one a point, and the first with 10 points wins.
+                   The longer a round takes, the faster both get.
   pong-1v1         You have the paddle on the left, and the first with 21 points wins. With each of the first three hits
                    the ball gets faster.
 
@@ -75,18 +78,21 @@ class Window:
         if pygame.display.get_driver() in ("dummy", "offscreen"):  # what pygame falls back to
             raise RuntimeError("There is no screen to open the window on.")
         self.small, self.large = pygame.font.Font(None, 26), pygame.font.Font(None, 64)
+        self.down = []  # the keys that the person holds
         self.next_picture = 0  # when it is due
         self.result, self.result_until = "", 0
         self.write("One moment", self.large, WHITE, center=(width / 2, height / 2))
         self.show()
 
     def keys(self):
-        """The buttons that the person holds down, and all their keys."""
+        """The buttons that the person holds down, in the order in which they pressed them, and all their keys."""
         for event in pygame.event.get():
             if event.type == pygame.QUIT or event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
                 raise KeyboardInterrupt
         held = pygame.key.get_pressed()
-        return {button for key, button in KEYS.items() if held[key]}, held
+        self.down = [key for key in self.down if held[key]]
+        self.down += [key for key in KEYS if held[key] and key not in self.down]
+        return [KEYS[key] for key in self.down], held
 
     def wait(self, per_second):
         """Until the next picture is due. If the game was slow, it can catch up with 4 pictures, but not with more."""
@@ -187,6 +193,7 @@ class Level:
 
     def __init__(self, number):
         self.number, self.steps = number, 0
+        self.dice = np.random.default_rng()
 
     def slow(self, choices):
         """What the rivals press. On the last level they choose with every step, on the one before with every second,
@@ -195,6 +202,14 @@ class Level:
             self.choices = choices
         self.steps += 1
         return self.choices
+
+    def careless(self, draws, buttons):
+        """What the rival presses in Surround, where a slow snake would crash right away. The agent has drawn its choice
+        several times, and the most common one counts. But on level 4, one of ten choices is just a random button, and
+        on level 1, four of ten."""
+        if self.dice.random() < (LEVELS - self.number) / 10:
+            return self.dice.integers(buttons)
+        return np.bincount(draws.flat).argmax()
 
     def next(self, lead):
         """When the person wins, the rivals get better, and when they lose, worse."""
@@ -225,8 +240,12 @@ def play_duel(game, agent, window, level):
         pictures = np.zeros((84, 84, 4), np.uint8)
         while not match.over:
             pictures = np.concatenate([pictures[:, :, 1:], match.picture(0)], axis=2)  # the agent is the first player
-            choice = level.slow(agent.predict(pictures[None])[0]).item()
-            for _ in range(4):  # it chooses 15 times a second, and holds its button for 4 frames
+            if match.rules.places:
+                draws, _ = agent.predict(np.repeat(pictures[None], 5, axis=0))
+                choice = level.careless(draws, len(match.rules.buttons))
+            else:
+                choice = level.slow(agent.predict(pictures[None])[0]).item()
+            for _ in match.step():
                 match.frame(match.rules.buttons[choice], person_button(game, window.keys()[0]))
                 window.wait(60)
                 window.draw(match.screen)

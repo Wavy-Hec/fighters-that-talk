@@ -19,6 +19,7 @@ from games import ALL_GAMES, check_buttons, open_games, screens
 TEMPO = {
     "doom": (3, 90),  # 3 of Doom's 35 tics per second
     "pokemon": (2, 80),  # 2 steps of 400 milliseconds, so this is 10x speed
+    "surround": (1, 160),  # 1 step, which is one move
     "atari": (1, 70),  # 1 step, which is 4 of Atari's 60 frames per second
 }
 

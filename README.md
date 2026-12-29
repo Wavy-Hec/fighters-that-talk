@@ -214,7 +214,7 @@ Below each clip is how long the agent trained. All of them are included, so you 
 <table align="center">
 <tr valign="top">
 <td align="center" width="50%"><img src="gifs/pong.gif" width="238" alt="Pong"><br><a href="docs/rules.md#atari"><b>pong</b></a><br><sub>1,000,000 steps</sub></td>
-<td align="center" width="50%"><img src="gifs/boxing.gif" width="238" alt="Two boxers, seen from above"><br><a href="docs/rules.md#atari"><b>boxing</b></a><br><sub>600,000 steps</sub></td>
+<td align="center" width="50%"><img src="gifs/boxing.gif" width="238" alt="Two boxers, seen from above"><br><a href="docs/rules.md#atari"><b>boxing</b></a><br><sub>3,000,000 steps</sub></td>
 </tr>
 <tr valign="top">
 <td align="center"><img src="gifs/space-invaders.gif" width="238" alt="Space Invaders"><br><a href="docs/rules.md#atari"><b>space-invaders</b></a><br><sub>1,000,000 steps</sub></td>

@@ -13,7 +13,7 @@ What the agents see, what they can press, what earns them points and how they le
 
 - The agent sees the last four pictures of the screen, in grey and only 84 by 84 pixels each ([`games/common.py`](../games/common.py)). They are not exactly the screen. What is left out or changed is listed with each game.
 - With every step it chooses what to press, and holds it for a moment. It can also press nothing, except in Pokémon. In 2v2 Doom, `doom-corridor`, `doom-deathmatch` and `doom-health` it can walk, step sideways, turn and shoot at the same time. In the other Doom levels and in Pokémon it presses one button at a time.
-- It plays a little randomly. It does not always make its favourite choice. It draws one by chance, favourites more often. It trains, plays and is scored that way. The agent for `boxing` scores about twice as many points when it only presses its favourites. Only against you in Surround is it [more careful](#playing-it-yourself).
+- It plays a little randomly. It does not always make its favourite choice. It draws one by chance, favourites more often. It trains, plays and is scored that way. That costs a few points: the agent for `boxing` gets 82 per match, and would get 86 if it only pressed its favourites. Only against you in Surround is it [more careful](#playing-it-yourself).
 
 ## Learning
 

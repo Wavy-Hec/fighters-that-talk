@@ -55,7 +55,7 @@ In 2v2 Doom, everyone has a fighter of their own. A yellow arrow points from a p
 
 Tested only on Linux with Python 3.12, though 3.11 to 3.14 should work. Windows needs [WSL](https://learn.microsoft.com/windows/wsl/install), and everything below runs in its terminal.
 
-On GitHub, press Code and then Download ZIP (about 100 MB). Unpack it and open a terminal in the folder. On Ubuntu, first run:
+On GitHub, press Code and then Download ZIP (about 100 MB). Unpack it and open a terminal in the folder. On Windows, type `wsl` in that terminal first. On Ubuntu, first run:
 
 ```bash
 sudo apt update && sudo apt install python3-venv libopenal1
@@ -70,7 +70,7 @@ pip install torch --index-url https://download.pytorch.org/whl/cpu
 pip install -r requirements.txt
 ```
 
-In a new terminal, go to this folder and run the `source` line again.
+In a new terminal, go to this folder and run the `source` line again. To update later, install the new version in a new folder and move `runs` and `roms/PokemonRed.gb` there.
 
 ## Play it yourself
 
@@ -238,14 +238,14 @@ The game is not included. To train or watch `pokemon`, save your own copy (USA/E
 <td align="center" width="50%">
 <img src="gifs/breakout.gif" width="240" alt="A paddle bounces a ball into rows of coloured bricks"><br>
 <a href="docs/rules.md#atari"><b>breakout</b></a><br>
-<sub>1,000,000 steps</sub>
+<sub>3,000,000 steps</sub>
 </td>
 </tr>
 <tr valign="top">
 <td align="center" width="50%">
-<img src="gifs/ms-pacman.gif" width="240" alt="Ms. Pac-Man eats dots in a maze with ghosts"><br>
+<img src="gifs/ms-pacman.gif" width="240" alt="Ms. Pac-Man eats dots and blue ghosts in a maze"><br>
 <a href="docs/rules.md#atari"><b>ms-pacman</b></a><br>
-<sub>1,000,000 steps</sub>
+<sub>3,000,000 steps</sub>
 </td>
 <td align="center" width="50%">
 <img src="gifs/kung-fu-master.gif" width="240" alt="A fighter in white knocks down one attacker after another"><br>

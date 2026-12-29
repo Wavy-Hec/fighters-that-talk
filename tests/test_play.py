@@ -24,7 +24,7 @@ from games.duel import DUELS
 from play import DOOM_GAMES, CrewDoomWithPerson, TeamDoomWithPerson, Window
 
 ROOT = Path(__file__).parent.parent
-pytestmark = pytest.mark.skipif(not shutil.which("Xvfb"), reason="needs Xvfb, a screen that only exists in memory")
+pytestmark = pytest.mark.skipif(not shutil.which("Xvfb"), reason="needs Xvfb: sudo apt install xvfb libxtst6")
 STAND_STILL, WALK = np.zeros((4, 4), int), np.array([(1, 0, 0, 0)] * 4)
 QUIET = np.zeros((4, 5), int)  # the same, for games with pings or words
 X, Y, Z, ANGLE = (getattr(vzd.GameVariable, name) for name in ("POSITION_X", "POSITION_Y", "POSITION_Z", "ANGLE"))

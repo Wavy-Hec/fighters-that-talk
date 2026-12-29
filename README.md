@@ -198,7 +198,7 @@ Below each clip is how long the agent trained. All of them are included, so you 
 <td align="center" width="50%"><img src="gifs/doom-health.gif" width="347" alt="The agent walks from medkit to medkit on a green floor"><br><a href="docs/rules.md#doom-health"><b>doom-health</b></a><br><sub>350,000 steps</sub></td>
 </tr>
 <tr valign="top">
-<td align="center"><img src="gifs/doom-corridor.gif" width="347" alt="The agent shoots its way through a corridor and reaches the green armour"><br><a href="docs/rules.md#doom-corridor"><b>doom-corridor</b></a><br><sub>1,000,000 steps</sub></td>
+<td align="center"><img src="gifs/doom-corridor.gif" width="347" alt="The agent shoots its way through a corridor and reaches the green armour"><br><a href="docs/rules.md#doom-corridor"><b>doom-corridor</b></a><br><sub>3,000,000 steps</sub></td>
 <td align="center"><img src="gifs/doom-deathmatch.gif" width="347" alt="The agent shoots monsters with a shotgun"><br><a href="docs/rules.md#doom-deathmatch"><b>doom-deathmatch</b></a><br><sub>1,000,000 steps</sub></td>
 </tr>
 <tr valign="top">
@@ -208,7 +208,7 @@ Below each clip is how long the agent trained. All of them are included, so you 
 
 - `doom-defend`: it has to hold the middle of a round room. It has 26 bullets, and hits about 21 monsters with them.
 - `doom-health`: the floor is poisonous, so it has to find medkits. In a test, it survived the whole minute in all 32 tries.
-- `doom-corridor`: it has to get past the guards and reach the armour at the end. It manages that in about 4 of 10 tries.
+- `doom-corridor`: it has to get past the guards and reach the armour at the end. It manages that in about 3 of 4 tries.
 - `doom-deathmatch`: it has to shoot six kinds of monsters. In this clip it has picked up a shotgun.
 - `doom-basic`: it has to shoot the monster.
 

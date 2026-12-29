@@ -21,7 +21,7 @@ import play
 from games.arena import WHITE, YELLOW
 from games.common import TeamGame
 from games.duel import DUELS
-from play import DOOM_GAMES, CrewDoomWithPerson, TeamDoomWithPerson, Window
+from play import DOOM_GAMES, CrewDoomAsGunner, CrewDoomWithPerson, TeamDoomWithPerson, Window
 
 ROOT = Path(__file__).parent.parent
 pytestmark = pytest.mark.skipif(not shutil.which("Xvfb"), reason="needs Xvfb: sudo apt install xvfb libxtst6")
@@ -143,6 +143,68 @@ def test_a_person_walks_and_their_gunner_shoots(match):
         game.step(agents)
 
 
+def test_a_person_shoots_and_their_lookout_walks(match):
+    game, keyboard = match(CrewDoomAsGunner, talk=True), Keyboard()
+    agents = QUIET.copy()
+    agents[0], agents[2] = (1, 2, 1, 1, 7), (2, 1, 1, 1, 5)  # what the agent presses for both red players
+    for key, turns in (("Left", [1, 0, 0]), ("d", [0, 1, 0]), ("space", [0, 0, 1]), ("w", [0, 0, 0]), ("3", [0, 0, 0])):
+        keyboard.hold(key, True)
+        for _ in range(3):
+            game.step(agents)
+        # Forward, back, step left and step right by the agent. Turn left, turn right and shoot by the person.
+        assert game.programs[0].get_last_action() == [1, 0, 0, 1, *turns], key
+        assert game.words[0] == 7, "only the lookout can say words"
+        keyboard.hold(key, False)
+        game.step(agents)
+        game.step(agents)
+
+
+@pytest.mark.parametrize("options, kind", [([], CrewDoomWithPerson), (["--gunner"], CrewDoomAsGunner)])
+def test_lookout_or_gunner(options, kind, tmp_path, screen, monkeypatch):
+    started = []
+    monkeypatch.setattr(play, "play_doom", lambda match, *_: started.append(match))
+    monkeypatch.setattr(play.signal, "signal", lambda *_: None)
+    monkeypatch.setattr(sys, "argv", ["play.py", "doom-crew-talk", "--runs", str(tmp_path), *options])
+    play.main()
+    started[0].close()
+    assert type(started[0]) is kind and started[0].talk
+
+
+def test_an_agent_as_the_lookout_sees_what_it_saw_in_training(match, monkeypatch):
+    status_bars = []
+    monkeypatch.setattr(vzd.DoomGame, "set_render_hud", lambda doom, shown: status_bars.append(shown))
+    game = match(CrewDoomAsGunner, talk=True)
+    assert status_bars == [False, False]
+    assert [state.screen_buffer.shape for state in game.states] == [(120, 160, 3)] * 2
+
+
+@pytest.mark.parametrize("game", ["doom-2v2", "boxing-1v1"])
+def test_no_gunner_in_other_games(game, monkeypatch, capsys):
+    monkeypatch.setattr(sys, "argv", ["play.py", game, "--gunner"])
+    with pytest.raises(SystemExit):
+        play.main()
+    assert "Only doom-crew-talk has a gunner." in capsys.readouterr().err
+
+
+def test_the_gunner_sees_the_word_and_the_way_they_face(match, monkeypatch):
+    game, texts = match(CrewDoomAsGunner, talk=True), []
+    monkeypatch.setattr(Window, "write", lambda self, text, *_, **place: texts.append(text))
+
+    def drawn(word, angle, health=100):
+        texts.clear()
+        game.words[0], game.facts[0, 5], game.facts[0, 2] = word, angle, health
+        game._draw()
+        x, y = np.nonzero(pygame.surfarray.array3d(game.window.picture).min(axis=2) > 200)  # only the white part
+        return texts[:-3], (x.mean(), y.mean()) if len(x) else None  # the last texts are the points and the clock
+
+    said, east = drawn(word=7, angle=0)
+    assert said == ["7"]
+    said, north = drawn(word=0, angle=90)
+    assert said == []
+    assert east[0] > 550 and north[1] < 200 and north[0] == pytest.approx(400, abs=1)
+    assert drawn(word=0, angle=0, health=0) == ([], None), "nothing while the person is dead"
+
+
 def test_saying_words(match):
     game, keyboard = match(CrewDoomWithPerson, talk=True), Keyboard()
     for key in "1234567":
@@ -222,6 +284,27 @@ def test_where_the_pinged_rival_is(match, reads):
     assert reads(game)["rival"] == pytest.approx(400), "now it is straight ahead"
     game.reset()
     assert "rival" not in reads(game), "a ping ends with its match"
+
+
+def test_the_window_shows_what_your_fighter_sees(match):
+    game = match()
+    game._draw()
+    window = pygame.surfarray.array3d(game.window.picture).swapaxes(0, 1)
+    assert (window[150:] == game.states[0].screen_buffer[150:]).all()  # below the strip, the points and the clock
+
+
+def test_the_result_covers_neither_the_clock_nor_the_circle(match):
+    game = match(CrewDoomAsGunner, talk=True)
+    game.facts[0, 5] = 90  # the dot is at the top of the circle
+
+    def window():
+        game._draw()
+        return pygame.surfarray.array3d(game.window.picture).min(axis=2)
+
+    before = window()
+    game.window.tell(1, play.Level(2))
+    changed = window() != before
+    assert changed.any() and not (changed & (before > 0)).any()
 
 
 def test_score_clock_and_result(match, reads):

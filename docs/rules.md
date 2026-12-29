@@ -246,6 +246,8 @@ The strip at the top of the window shows which way your teammate is, and the riv
 
 **Two in one fighter:** you are the red lookout, and one agent plays your gunner and both players of the blue fighter. You walk with the arrow keys or `W` `A` `S` `D`. Left and right step sideways, because only your gunner can turn. Hold `1` to `7` to say a word. If you hold two, the one you pressed last counts. Your gunner has learned the words of its own team and does not learn yours. So the strip at the top of the window shows the three that its lookout uses for a rival on the left, in the middle and on the right. Your gunner turns to what you say, even if nobody is there. When you say nothing, the included one mostly turns to the right. Everything else is as in 2v2 Doom.
 
+With `--gunner`, you are the red gunner instead, and your lookout is an agent. You turn with the arrow keys or `A` and `D`, and shoot with space or `Ctrl`. You see the word that your lookout says at this moment. No word means that it sees nobody. The dot on the circle shows which way you face, seen from above, and the circle is gone while you are dead. That is more than an agent gets as the gunner: it only sees the words. The strip shows what the words mean, and you also get both teams' points, the time left and Doom's sounds.
+
 ## Testing an agent
 
 - `versus.py` compares your agent with random buttons and with the agent that comes with the project. In a solo game each of them plays on their own, and you get the average scores. In a match, your agent plays against them, half of the time on each side.

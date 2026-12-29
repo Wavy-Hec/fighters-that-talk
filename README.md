@@ -89,6 +89,16 @@ python play.py doom-crew-talk
 You are the lookout, and an agent is your gunner. Walk with the arrow keys or WASD, and hold `1`, `3` or `4` to say where the rival is. The gunner turns to the side you say even if nobody is there, so that is also how you look around. When you say nothing, it mostly turns right.
 
 ```bash
+python play.py doom-crew-talk --gunner
+```
+
+<p align="center">
+<img src="docs/play-gunner.png" width="400" alt="The window as the gunner: black, with a large 4 inside a circle, a white dot on the circle, and at the top the words 1, 3 and 4 with their meanings">
+</p>
+
+Now it is the other way round: an agent sees, walks and talks. You turn with the arrow keys and shoot with space or `Ctrl`, but you see nothing except its word. No word means that it sees nobody. The dot on the circle shows which way you face, seen from above.
+
+```bash
 python play.py doom-2v2-ping
 ```
 

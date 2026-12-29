@@ -1,8 +1,9 @@
 """Play against the agents yourself.
 
-    python play.py doom-2v2-ping    you and a trained teammate against two trained rivals
-    python play.py doom-crew-talk   you see, walk and talk, and your teammate turns and shoots
-    python play.py boxing-1v1       you against a trained boxer, and the same with surround-1v1 and pong-1v1
+    python play.py doom-2v2-ping            you and a trained teammate against two trained rivals
+    python play.py doom-crew-talk           you see, walk and talk, and your teammate turns and shoots
+    python play.py doom-crew-talk --gunner  the other way round
+    python play.py boxing-1v1               you against a trained boxer, and the same with surround-1v1 and pong-1v1
 """
 import argparse
 import os
@@ -48,6 +49,14 @@ Two in one fighter: doom-crew-talk
   shows which words the agents made up for a rival, and what they mean. The one you say is yellow. To look around, say
   the word for left or right, even if nobody is there.
 
+The other way round: doom-crew-talk --gunner
+  Turn             left and right arrow keys, or A and D
+  Shoot            Ctrl or space
+  Stop             Escape, or close the window
+
+  You are the gunner, and an agent is your lookout. You see nothing except the word it says. No word means that it sees
+  nobody. The dot on the circle shows which way you face, seen from above.
+
 You are on the red team. Every 100 damage and every kill is a point, and after a minute the team with more points wins.
 Then the next match starts by itself.
 """
@@ -88,7 +97,7 @@ class Window:
         self.picture = pygame.display.set_mode((width, height), pygame.SCALED | pygame.RESIZABLE)
         if pygame.display.get_driver() in ("dummy", "offscreen"):  # what pygame falls back to
             raise RuntimeError("There is no screen to open the window on.")
-        self.small, self.large = pygame.font.Font(None, 26), pygame.font.Font(None, 64)
+        self.small, self.large, self.huge = (pygame.font.Font(None, size) for size in (26, 64, 300))
         self.down = []  # the keys that the person holds
         self.next_picture = 0  # when it is due
         self.result, self.result_until = "", 0
@@ -124,7 +133,7 @@ class Window:
 
     def show(self):
         if time.time() < self.result_until:
-            self.write(f" {self.result} ", self.large, WHITE, BLACK, center=(WIDTH / 2, HEIGHT / 3))
+            self.write(f" {self.result} ", self.large, WHITE, BLACK, midtop=(WIDTH / 2, 86))  # below the clock
         pygame.display.flip()
 
     def tell(self, lead, level):
@@ -135,11 +144,13 @@ class Window:
 
 
 class WithPerson:
-    """A mixin that turns a Doom game into one match in real time, with a person as player 0.
+    """A mixin that turns a Doom game into one match in real time, with a person in fighter 0.
 
-    The classes below say which numbers are words (my_words), what the red fighter presses (_my_buttons) and what is in
-    the strip at the top (_draw_strip).
+    The classes below say which numbers are words (my_words), what the fighter presses (_my_buttons) and what is in the
+    strip at the top (_draw_strip).
     """
+
+    sees = True
 
     def __init__(self, window, **options):
         super().__init__(matches=1, **options)
@@ -148,9 +159,10 @@ class WithPerson:
     def _settings(self, f):
         doom = super()._settings(f)
         if f == 0:
-            doom.set_screen_resolution(vzd.ScreenResolution.RES_800X600)
-            doom.set_render_hud(True)
             doom.set_sound_enabled(True)  # if the computer cannot play sound, Doom stays silent
+            if self.sees:
+                doom.set_screen_resolution(vzd.ScreenResolution.RES_800X600)
+                doom.set_render_hud(True)
         return doom
 
     def _press(self, f, choices):
@@ -159,7 +171,8 @@ class WithPerson:
 
     def _play(self):
         """One step is 4 tics, and Doom has 35 per second."""
-        self.words[0] = 0
+        if self.my_words:
+            self.words[0] = 0
         for _ in range(TICS):
             down, numbers = self.window.keys()
             self.programs[0].set_action(self._my_buttons(down))
@@ -171,9 +184,12 @@ class WithPerson:
             self._read()
             self._draw()
 
+    def _draw_view(self):
+        self.window.draw(self.states[0].screen_buffer)
+
     def _draw(self):
         window = self.window
-        window.draw(self.states[0].screen_buffer)
+        self._draw_view()
         pygame.draw.rect(window.picture, BLACK, (0, 0, WIDTH, 42))
         self._draw_strip()
         red, blue = self.points_so_far(0)
@@ -224,6 +240,28 @@ class CrewDoomWithPerson(WithPerson, CrewDoom):
             self.window.write(f" {word} {meaning} ", self.window.small, BLACK, ground=colour, midtop=(x * WIDTH, 11))
 
 
+class CrewDoomAsGunner(CrewDoomWithPerson):
+    """The person is the gunner, and their lookout is an agent."""
+
+    my_words = ()
+    sees = False  # Doom's picture is for the agent, which only knows small ones without the status bar
+
+    def _my_buttons(self, down):
+        turns = {button.replace("MOVE", "TURN") for button in down}  # A and D turn too
+        lookout = pressed([*self.actions[self.lookouts[0], :2], 0, 0])
+        return [button in turns or by_lookout for button, by_lookout in zip(BUTTONS, lookout)]
+
+    def _draw_view(self):
+        """The word, in a circle with a dot that shows which way the person faces, seen from above."""
+        picture, centre = self.window.picture, pygame.Vector2(WIDTH / 2, 350)
+        picture.fill(BLACK)
+        if self.facts[0, 2] > 0:  # not while they are dead
+            pygame.draw.circle(picture, GREY, centre, 200, width=2)
+            pygame.draw.circle(picture, WHITE, centre + pygame.Vector2(200, 0).rotate(-self.facts[0, 5]), 14)
+        if word := self.words[0]:
+            self.window.write(str(word), self.window.huge, WHITE, center=centre + (0, 18))
+
+
 DOOM_GAMES = {
     "doom-2v2": TeamDoomWithPerson,
     "doom-2v2-ping": partial(TeamDoomWithPerson, ping=True),
@@ -259,8 +297,8 @@ class Level:
         self.steps = 0  # the next match starts with a new choice
 
 
-def play_doom(game, agent, window, level):
-    games = VecFrameStack(VecMonitor(DOOM_GAMES[game](window)), 4)
+def play_doom(match, agent, window, level):
+    games = VecFrameStack(VecMonitor(match), 4)
     games.set_attr("best_words", getattr(agent, "best_words", ()))  # the window shows what they mean
     try:
         pictures = games.reset()
@@ -315,10 +353,13 @@ def main():
         description=__doc__ + DOOM_HELP + DUEL_HELP, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     parser.add_argument("game", choices=[*DOOM_GAMES, *DUELS])
+    parser.add_argument("--gunner", action="store_true", help="in doom-crew-talk, shoot instead of seeing")
     parser.add_argument("--level", type=int, default=1, choices=range(1, LEVELS + 1),
                         help="how good the rivals are at first")
     parser.add_argument("--runs", type=Path, default=Path("runs"), help="where agents are saved")
     args = parser.parse_args()
+    if args.gunner and args.game != "doom-crew-talk":
+        parser.error("Only doom-crew-talk has a gunner.")
     file, whose = find_agent(args.runs, args.game)
     agent = PPO.load(file)
     if agent.action_space != buttons(args.game):
@@ -329,8 +370,12 @@ def main():
     print(f"This is {whose}")
     print(f"The rivals start on level {args.level} of {LEVELS}. They get better when you win, and worse when you lose.")
     signal.signal(signal.SIGTERM, signal.default_int_handler)  # "kill" works like Ctrl+C, so it also closes the game
-    play = play_duel if args.game in DUELS else play_doom
-    play(args.game, agent, Window(), Level(args.level))
+    window, level = Window(), Level(args.level)
+    if args.game in DUELS:
+        play_duel(args.game, agent, window, level)
+    else:
+        match = CrewDoomAsGunner(window, talk=True) if args.gunner else DOOM_GAMES[args.game](window)
+        play_doom(match, agent, window, level)
 
 
 if __name__ == "__main__":

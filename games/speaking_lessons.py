@@ -1,12 +1,10 @@
-"""Speaking lessons for teams that talk, so that their words mean something.
+"""Speaking lessons for teams that talk. With points alone, their words stay random.
 
-Points alone do not teach anybody to speak clearly, and the words stay random. So after every 128 steps, the agent
-goes through everything it just saw once more. Words that tell best where it saw a rival, or the ball in Pong, become
-more likely. Nobody decides which word means what. It starts with words that players happen to say a bit more often at
-one sight than at another, and every lesson makes that difference larger.
+After every 128 steps, the agent goes through the pictures it just saw once more and learns what to say: nothing if it
+saw nobody, and otherwise the word that already stands most clearly for where the rival was, or in Pong the ball. At
+first, that is just one that players happen to say there a bit more often, but every lesson makes the difference larger.
 
-Lessons only change how the agent chooses its words. Points change everything else: how it sees, moves and shoots, and
-what it does when it hears a word. If points changed the words too, or lessons the eyes, each would disturb the other.
+Lessons only change how the agent picks its words, and points only change the rest, so neither disturbs the other.
 """
 import numpy as np
 import torch
@@ -15,12 +13,13 @@ from stable_baselines3.common.distributions import MultiCategoricalDistribution
 
 from .common import SIGHTS, WORDS
 
-LEARNING_RATE = 0.01  # how much a lesson changes: 40 times as much as normal training, but only words can suffer
-FADE = 0.998  # with every step, all words from before count 0.2% less, because a word can change its meaning
+LEARNING_RATE = 0.01  # 40 times as high as in normal training, which is fine because it only changes the words
+FADE = 0.998  # older words count 0.2% less with every step, because a word can change its meaning
+TEMPERATURE = 3  # for lessons only, so a word that fits twice as often as another is said 2 ** 3 = 8 times as often
 
 
 class OnlyButtons(MultiCategoricalDistribution):
-    """What an agent chooses, but for learning from points only the buttons count. The last row is the word."""
+    """What an agent chooses. The last row is the word, and learning from points leaves it out."""
 
     def log_prob(self, actions):
         return sum(row.log_prob(choice) for row, choice in zip(self.distribution[:-1], actions.unbind(dim=1)))
@@ -30,9 +29,7 @@ class OnlyButtons(MultiCategoricalDistribution):
 
 
 class SpeakingLessons(BaseCallback):
-    """Stable-Baselines3 calls the methods that start with _on while an agent trains."""
-
-    options = WORDS  # what a player can say
+    options = WORDS
 
     def __init__(self):
         super().__init__()
@@ -40,12 +37,12 @@ class SpeakingLessons(BaseCallback):
         self.pictures = None
 
     def _on_training_start(self):
-        choices = self.model.policy.action_net  # the last layer: one row for every button, and one for every word
-        self.trainer = torch.optim.Adam(choices.parameters(), lr=LEARNING_RATE)
-        self.model.policy.action_dist = OnlyButtons(self.model.action_space.nvec.tolist())
+        policy = self.model.policy
+        self.optimizer = torch.optim.Adam(policy.action_net.parameters(), lr=LEARNING_RATE)  # only the last layer
+        policy.action_dist = OnlyButtons(self.model.action_space.nvec.tolist())
 
     def _on_rollout_start(self):
-        if self.pictures is not None:  # after the normal training, because that changes what the agent notices
+        if self.pictures is not None:  # after the normal training, because that changes the features
             self.lesson()
         self.sights = [self._sights()]
 
@@ -63,41 +60,49 @@ class SpeakingLessons(BaseCallback):
         self.pictures = None
 
     def _sights(self):
-        """What the players see now, without those that an older version plays."""
+        """What the agent's own players see now. It is -1 for those who never talk."""
         return self.training_env.sights()[self.training_env.ours]
 
     def count(self, said, seen):
-        np.add.at(self.counts, (said, seen), 1)
+        speakers = seen >= 0
+        np.add.at(self.counts, (said[speakers], seen[speakers]), 1)
         self.counts = np.maximum(self.counts * FADE, 1e-9)  # never 0, because we divide by it
 
-    def what_words_tell(self):
-        """For every word and sight: 1 if the word makes this sight twice as likely, and -1 if half as likely."""
-        together = self.counts / self.counts.sum()
-        by_chance = together.sum(axis=1, keepdims=True) * together.sum(axis=0, keepdims=True)
-        return np.log2(together / by_chance).clip(-2, 2)
+    def best_words(self):
+        """The word for each sight. All are different: left picks first, then the middle, then the right."""
+        shares = self.counts / self.counts.sum(axis=1, keepdims=True)  # what players saw when they said each word
+        words = [0]  # quiet, for seeing nobody
+        for sight in (1, 2, 3):
+            free = [word for word in range(self.options) if word not in words]
+            words.append(max(free, key=lambda word: shares[word, sight]))
+        return words
 
     def lesson(self):
-        policy = self.model.policy
+        policy, words = self.model.policy, self.best_words()
+        self.model.best_words = words  # saved with the agent, to show people what its words mean
         seen = np.concatenate(self.sights[:-1])  # the last one belongs to the next round
-        tells = torch.as_tensor(self.what_words_tell()[:, seen].T, dtype=torch.float32, device=policy.device)
-        for some in torch.randperm(len(self.pictures)).split(self.model.batch_size):
-            with torch.no_grad():  # the eyes stay as they are
-                pictures = torch.as_tensor(self.pictures[some], device=policy.device)
-                noticed = policy.extract_features(pictures, policy.pi_features_extractor)
-            chances = policy.action_net(noticed)[:, -self.options :].softmax(dim=1)
-            clearness = (chances * tells[some]).sum(dim=1).mean()
-            self.trainer.zero_grad()
-            (-clearness).backward()
-            self.trainer.step()
+        correct = torch.as_tensor(np.array(words)[seen], device=policy.device)
+        # Pictures with and without a rival count equally in total, or staying quiet would look best if rivals are rare.
+        nobody = self.counts[:, 0].sum() / self.counts.sum()
+        weight = np.where(seen == 0, 0.5 / nobody, 0.5 / (1 - nobody))
+        weight = torch.as_tensor(weight, dtype=torch.float32, device=policy.device)
+        order = np.random.permutation(np.flatnonzero(seen >= 0))  # without players who never talk
+        for batch in torch.as_tensor(order).split(self.model.batch_size):
+            with torch.no_grad():
+                pictures = torch.as_tensor(self.pictures[batch], device=policy.device)
+                features = policy.extract_features(pictures, policy.pi_features_extractor)
+            logits = policy.action_net(features)[:, -self.options :] / TEMPERATURE  # the last ones are the words
+            loss = (torch.nn.functional.cross_entropy(logits, correct[batch], reduction="none") * weight[batch]).mean()
+            self.optimizer.zero_grad()
+            loss.backward()
+            self.optimizer.step()
 
 
 class PingLessons(SpeakingLessons):
-    """Lessons for teams that ping. What a ping means is fixed: there is a rival, on that side. So they only teach when
-    to ping. The two cases, with a rival and without, count equally in total, however many pictures there are of each.
+    """For teams that ping. A ping always means a rival, so they only learn when to ping.
 
-    While a team trains, nobody sees the pings. Afterwards players turn to them because they are as white as a rival.
-    Teams that saw pings in training hardly did, probably because a crate hides most pinged rivals. So turning to them
-    seldom paid off."""
+    Pings are hidden in training. Teams that saw them there hardly learned to turn to them, probably because a crate
+    hides most pinged rivals. Players who only see them later do turn to them, because they are as white as a rival."""
 
     options = 2  # quiet or ping
 
@@ -105,10 +110,8 @@ class PingLessons(SpeakingLessons):
         super()._on_training_start()
         self.training_env.set_attr("hide_pings", True)
 
-    def what_words_tell(self):
-        nowhere, *somewhere = self.counts.sum(axis=0) / self.counts.sum()  # how often players saw a rival there
-        ping = np.array([-1 / nowhere] + [1 / sum(somewhere)] * 3)
-        return np.stack([-ping, ping]) / 2
+    def best_words(self):
+        return [0, 1, 1, 1]
 
 
-LESSONS = {"talk": SpeakingLessons, "ping": PingLessons}  # for the games that end like this
+LESSONS = {"talk": SpeakingLessons, "ping": PingLessons}  # by the last part of the game's name

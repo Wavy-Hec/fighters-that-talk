@@ -17,9 +17,10 @@ import numpy as np
 import pytest
 import vizdoom as vzd
 
-from games import team_doom
-from games.common import read_word
-from games.team_doom import BLUE, RED, WHITE, YELLOW, TeamDoom, own_points, team_points, turn_to
+from games import doom_match
+from games.arena import ARENA
+from games.doom_match import BLUE, RED, WHITE, own_points, team_points, turn_to
+from games.team_doom import YELLOW, TeamDoom
 
 ROOT = Path(__file__).parent.parent
 # One choice from every row: walk, step sideways, turn, shoot.
@@ -45,10 +46,10 @@ def match():
 
 def seen_by(game, viewer, other):
     """Where player `other` is on the viewer's screen, or None if they are hidden or dead."""
-    if game.players[other].is_player_dead():
+    if game.programs[other].is_player_dead():
         return None
-    place = [game.players[other].get_game_variable(v) for v in (X, Y)]
-    for label in game.players[viewer].get_state().labels:
+    place = [game.programs[other].get_game_variable(v) for v in (X, Y)]
+    for label in game.programs[viewer].get_state().labels:
         # Others see a moving player a few units behind where they really are.
         away = math.dist(place, (label.object_position_x, label.object_position_y))
         if label.object_category == "Player" and away < 16:
@@ -56,17 +57,21 @@ def seen_by(game, viewer, other):
 
 
 def hunt(game, hunter, targets):
-    """A simple bot: wander until it sees a target, then turn toward the target and shoot."""
-    here = [game.players[hunter].get_game_variable(v) for v in (X, Y)]
+    """What a simple bot presses. It wanders around until it sees a target, then turns to it and shoots."""
+    here = [game.programs[hunter].get_game_variable(v) for v in (X, Y)]
     fresh = {"was": (0, 0), "walked": False, "turning": 0, "dice": random.Random(hunter)}
-    memory = game.__dict__.setdefault("bots", {}).setdefault(hunter, fresh)
+    if not hasattr(game, "bots"):
+        game.bots = {}
+    memory = game.bots.setdefault(hunter, fresh)
     stuck = memory["walked"] and math.dist(here, memory["was"]) < 5
     memory["was"], memory["walked"] = here, False
     in_view = [label for label in (seen_by(game, hunter, t) for t in targets) if label]
     if in_view:
         closest = max(in_view, key=lambda label: label.width)
         middle = closest.x + closest.width / 2
-        return TURN_LEFT if middle < 70 else TURN_RIGHT if middle > 90 else (SHOOT, FORWARD)[game.steps % 3 == 0]
+        if 70 <= middle <= 90:
+            return FORWARD if game.steps % 3 == 0 else SHOOT
+        return TURN_LEFT if middle < 70 else TURN_RIGHT
     if not memory["turning"] and (stuck or memory["dice"].random() < 0.05):
         memory["turning"] = memory["dice"].randint(2, 10)
         memory["way"] = memory["dice"].choice([TURN_LEFT, TURN_RIGHT])
@@ -82,21 +87,25 @@ def test_team_points():
     hurt, dead = nothing.copy(), nothing.copy()
     hurt[1, 0] = 50  # player 1 (blue) lost 50 health
     dead[2, :2] = 30, 1  # player 2 (red) lost their last 30 health and died
-    assert team_points(nothing, hurt).tolist() == pytest.approx([0.5, -0.5, 0.5, -0.5])
-    assert team_points(nothing, dead).tolist() == pytest.approx([-1.3, 1.3, -1.3, 1.3])
-    assert team_points(hurt, hurt).tolist() == [0, 0, 0, 0]
+    assert team_points(nothing, hurt, 4).tolist() == pytest.approx([0.5, -0.5, 0.5, -0.5])
+    assert team_points(nothing, dead, 4).tolist() == pytest.approx([-1.3, 1.3, -1.3, 1.3])
+    assert team_points(hurt, hurt, 4).tolist() == [0, 0, 0, 0]
     # Two matches side by side: what happens in one does not count in the other.
-    both = team_points(np.zeros((8, 7)), np.vstack([hurt, dead])).tolist()
+    both = team_points(np.zeros((8, 7)), np.vstack([hurt, dead]), 4).tolist()
     assert both == pytest.approx([0.5, -0.5] * 2 + [-1.3, 1.3] * 2)
+    # With one fighter per team, all four players of each match still get points.
+    duels = team_points(np.zeros((4, 7)), np.vstack([nothing[:2], dead[2:]]), 2).tolist()
+    assert duels == pytest.approx([0] * 4 + [-1.3, 1.3] * 2)
 
 
 def test_own_points():
     before = np.arange(8 * 7, dtype=float).reshape(8, 7)
     after = before.copy()
-    after[4, 6] += 120  # player 4 dealt 120 damage
-    after[5, :2] += 120, 1  # to player 5, who died
-    after[7, 6] += 10  # and player 7 dealt 10
-    after[4, 0] += 10  # to player 4
+    # Player 4 does 120 damage to player 5, who dies. Player 7 does 10 to player 4.
+    after[4, 6] += 120
+    after[5, :2] += 120, 1
+    after[7, 6] += 10
+    after[4, 0] += 10
     assert own_points(before, after).tolist() == pytest.approx([0, 0, 0, 0, 1.2, 0, 0, 0.1])
 
 
@@ -104,16 +113,16 @@ def test_several_buttons_at_once(match):
     game = match()
     game.step(np.array([(1, 2, 1, 1), (2, 1, 2, 0), NOTHING, NOTHING]))
     # Forward, back, step left, step right, turn left, turn right, shoot.
-    assert game.players[0].get_last_action() == [1, 0, 0, 1, 1, 0, 1]
-    assert game.players[1].get_last_action() == [0, 1, 1, 0, 0, 1, 0]
-    assert not any(game.players[2].get_last_action())
+    assert game.programs[0].get_last_action() == [1, 0, 0, 1, 1, 0, 1]
+    assert game.programs[1].get_last_action() == [0, 1, 1, 0, 0, 1, 0]
+    assert not any(game.programs[2].get_last_action())
 
 
-def test_everybody_starts_alive(match):
+def test_all_players_start_alive(match):
     game = match()
     for _ in range(6):
         game.reset()
-        assert not any(doom.is_player_dead() for doom in game.players)
+        assert not any(doom.is_player_dead() for doom in game.programs)
 
 
 def test_every_start_is_different():
@@ -167,14 +176,14 @@ def test_teammates_cannot_hurt_each_other(match):
 def test_rivals_white_teammates_black(match):
     game, checked = match(seconds=600), {0: 0, 255: 0}
     for _ in range(1500):
-        everyone = [[q for q in range(4) if q != p] for p in range(4)]
-        pictures, *_ = game.step(np.array([hunt(game, p, everyone[p]) for p in range(4)]))
+        others = [[q for q in range(4) if q != p] for p in range(4)]
+        pictures, *_ = game.step(np.array([hunt(game, p, others[p]) for p in range(4)]))
         for p in range(4):
-            for other in everyone[p]:
+            for other in others[p]:
                 label = seen_by(game, p, other)
                 if label and label.width >= 16 and label.x > 0 and label.x + label.width < 159:
                     x, y = label.x + label.width // 2, label.y + label.height // 3  # their chest
-                    around = game.players[p].get_state().labels_buffer[y - 2 : y + 3, x - 2 : x + 3]
+                    around = game.programs[p].get_state().labels_buffer[y - 2 : y + 3, x - 2 : x + 3]
                     if (around == label.value).all():  # nobody stands in front of them
                         shade = 0 if other % 2 == p % 2 else 255
                         assert pictures[p][round(y * 84 / 120), round(x * 84 / 160), 0] == shade
@@ -190,7 +199,7 @@ def test_team_colours(match):
         game.step(np.array([hunt(game, p, []) for p in range(4)]))  # walk around without shooting, shots glow orange
         for p in range(4):
             for other in {0, 1, 2, 3} - {p}:
-                label, state = seen_by(game, p, other), game.players[p].get_state()
+                label, state = seen_by(game, p, other), game.programs[p].get_state()
                 pixels = state.screen_buffer[state.labels_buffer == label.value] if label else []
                 if len(pixels) >= 100:  # large enough, and not behind somebody else
                     red, _, blue = pixels.mean(axis=0)
@@ -200,29 +209,18 @@ def test_team_colours(match):
     assert np.median(redness["red"]) > 0 > np.median(redness["blue"])
 
 
-def test_only_the_teammate_hears_a_word(match):
-    game = match(hears="words")
-    for speaker, listener in ((0, 2), (1, 3), (2, 0), (3, 1)):
-        pictures, *_ = game.step(np.array([[*NOTHING, 6 if p == speaker else 0] for p in range(4)]))
-        assert [read_word(pictures[p]) for p in range(4)] == [6 if p == listener else 0 for p in range(4)]
-
-
-def test_words_stay_in_their_match():
-    matches = PretendMatches(hears="words")
-    matches.words = np.arange(8)
-    assert [read_word(matches._picture(p)) for p in range(8)] == [2, 3, 0, 1, 6, 7, 4, 5]
-
-
-def test_no_words_without_talk(match):
+def test_strip_at_the_top(match):
     pictures, *_ = match().step(STAND_STILL)
-    assert not pictures[:, :8].any() and all(picture[12:].any() for picture in pictures)
+    assert not pictures[:, :8].any() and set(np.unique(pictures[:, 8:12])) == {0, 255}, "only the marker"
+    assert all(picture[12:].any() for picture in pictures)
 
 
 class PretendMatches(TeamDoom):
     """Two matches without Doom. Every player looks north, and sees the bodies that `show` puts on their screen."""
 
-    def __init__(self, hears="nothing"):
-        self.num_envs, self.hears, self.words, self.pings = 8, hears, np.zeros(8, int), [None] * 8
+    def __init__(self, ping=False):
+        self.num_envs, self.fighters_per_match, self.fighters, self.arena = 8, 4, range(8), ARENA
+        self.ping, self.words, self.pings = ping, np.zeros(8, int), [None] * 8
         self.facts = np.zeros((8, 7))
         self.facts[:, 2] = 100
         self.facts[:, 3:5] = [[1000 * p, 0] for p in range(8)]
@@ -244,13 +242,14 @@ class PretendMatches(TeamDoom):
 
 def test_where_they_see_a_rival():
     matches = PretendMatches()
-    matches.show(1, 0, 0, screen_x=58)  # player 1 sees player 0 just left of the middle quarter of a screen of 160,
-    matches.show(2, 1000, 0, screen_x=70, width=20)  # player 2 sees player 1 straight ahead,
-    matches.show(3, 2000, 0, screen_x=102)  # player 3 sees player 2 just right of it,
-    matches.show(4, 6000, 0)  # player 4 only sees their teammate,
-    matches.show(5, 4000, 0, screen_x=10, width=8)  # player 5 sees a small rival on the left
-    matches.show(5, 6000, 0, screen_x=120, width=30)  # and a large one on the right,
-    matches.states[6].screen_buffer = np.zeros((480, 640, 3), np.uint8)  # and player 6 has a person's large screen
+    # Player n stands at (1000 * n, 0). Their screens are 160 wide, so the middle quarter is from 60 to 100.
+    matches.show(1, 0, 0, screen_x=58)
+    matches.show(2, 1000, 0, screen_x=70, width=20)
+    matches.show(3, 2000, 0, screen_x=102)
+    matches.show(4, 6000, 0)  # only the teammate
+    matches.show(5, 4000, 0, screen_x=10, width=8)
+    matches.show(5, 6000, 0, screen_x=120, width=30)  # the larger one counts
+    matches.states[6].screen_buffer = np.zeros((480, 640, 3), np.uint8)  # a person's large screen
     matches.show(6, 5000, 0, screen_x=300, width=40)
     assert matches.sights().tolist() == [0, 1, 2, 3, 0, 3, 2, 0]
 
@@ -269,7 +268,7 @@ def sides(matches):
 
 def ping_on_the_left():
     """Player 6 sees player 5 and pings them for player 4, who has to turn to the left to see them."""
-    matches = PretendMatches(hears="pings")
+    matches = PretendMatches(ping=True)
     matches.facts[4:, 3:5] = (700, 200), (400, 200), (700, 1000), (1000, 200)
     matches.show(6, 400, 200, screen_x=60)
     matches.words[6] = 1
@@ -280,7 +279,7 @@ def test_ping_shows_on_which_side_the_rival_is():
     matches = ping_on_the_left()
     assert sides(matches) == ["left", "", "", ""]
     matches.show(6, 1000, 200, screen_x=30, width=100)
-    assert sides(matches) == ["right", "", "", ""], "the middle of player 7 is closer to where the teammate aims"
+    assert sides(matches) == ["right", "", "", ""], "the middle of player 7 is closer to where player 6 aims"
 
 
 def test_who_can_ping_whom():
@@ -295,13 +294,13 @@ def test_who_can_ping_whom():
     matches.words[5], matches.words[6] = 0, 1
     matches.states[6].labels.clear()
     matches.show(6, 700, 200)
-    assert sides(matches) == [""] * 4, "you cannot ping your teammate"
+    assert sides(matches) == [""] * 4, "players cannot ping their teammate"
 
 
-def test_a_word_is_not_a_ping():
+def test_nobody_pings_in_the_silent_game():
     matches = ping_on_the_left()
-    matches.hears = "words"
-    assert read_word(matches._look()[4]) == 1 and matches.pings == [None] * 8
+    matches.ping = False  # but player 6 is a person and has pressed the ping key
+    assert sides(matches) == [""] * 4
 
 
 def test_ping_stays_for_3_seconds():
@@ -361,7 +360,7 @@ def test_ping_from_a_larger_screen():
 
 
 def test_turning_to_the_side_of_a_ping_finds_the_rival(match):
-    game, found = match(hears="pings", seconds=600), 0
+    game, found = match(ping=True, seconds=600), 0
 
     def ping():
         """As if player 2 always pinged player 1, even without seeing them."""
@@ -379,7 +378,7 @@ def test_turning_to_the_side_of_a_ping_finds_the_rival(match):
         found += seen_by(game, 0, 1) is not None
         if found == 3:
             break
-    assert found == 3, "sometimes a crate hides the rival, but not that often"
+    assert found == 3, "a crate can hide the rival, but not in almost every match"
 
 
 @pytest.mark.parametrize("facing, direction, turn", [
@@ -391,9 +390,9 @@ def test_turn_to(facing, direction, turn):
     assert turn_to(player, place) == pytest.approx(turn)
 
 
-def marker_in(picture, brightness=255):
-    """The middle column of the marker with this brightness, or None if there is no such marker."""
-    lit = np.flatnonzero(picture[10, :, 0] == brightness)
+def marker_in(picture):
+    """The middle column of the marker, or None if there is none."""
+    lit = np.flatnonzero(picture[10, :, 0])
     return lit.mean() if len(lit) else None
 
 
@@ -405,22 +404,6 @@ def test_marker_shows_the_teammate():
         assert marker_in(matches._picture(4)) == pytest.approx(column, abs=1)
     matches.facts[6, 2] = 0
     assert marker_in(matches._picture(4)) is None, "the teammate is dead"
-
-
-def test_grey_marker_shows_which_way_the_teammate_looks():
-    matches = PretendMatches(hears="words")
-    matches.facts[4, 3:5], matches.facts[6, 3:5] = (0, 0), (-300, 0)  # player 6, the teammate, is on the left
-    for facing, column in {90: 41.5, 0: 60.5, 180: None}.items():  # ahead, to the right, and left: white covers grey
-        matches.facts[6, 5] = facing
-        picture = matches._picture(4)
-        assert marker_in(picture) == pytest.approx(22.5, abs=1)
-        assert marker_in(picture, 128) == pytest.approx(column, abs=1)
-    matches.facts[6, 5] = 0
-    for hears in ("nothing", "pings"):
-        matches.hears = hears
-        assert marker_in(matches._picture(4), 128) is None, "only words need it"
-    matches.hears, matches.facts[6, 2] = "words", 0
-    assert marker_in(matches._picture(4), 128) is None, "the teammate is dead"
 
 
 def test_marker_agrees_with_the_screen(match):
@@ -460,7 +443,7 @@ def test_painting_the_right_players():
     assert shades(100, 112) == nobody
 
 
-def test_everybody_knows_the_teams(match, monkeypatch, tmp_path):
+def test_all_programs_agree_on_the_teams(match, monkeypatch, tmp_path):
     settings = TeamDoom._settings
 
     def mixed_up(game, p):
@@ -471,7 +454,7 @@ def test_everybody_knows_the_teams(match, monkeypatch, tmp_path):
 
     monkeypatch.setattr(TeamDoom, "_settings", mixed_up)
     game = match()
-    for p, doom in enumerate(game.players):
+    for p, doom in enumerate(game.programs):
         for number in range(4):
             doom.send_game_command(f"playerinfo {number}")
         game.step(STAND_STILL)
@@ -481,7 +464,7 @@ def test_everybody_knows_the_teams(match, monkeypatch, tmp_path):
 
 def test_warning_for_every_match_in_which_the_programs_disagree(monkeypatch, capsys):
     matches, kills = PretendMatches(), np.array([3, 3, 3, 3, 5, 5, 5, 5])  # two matches can have different kills
-    matches.players = [SimpleNamespace(get_game_variable=lambda _, p=p: kills[p]) for p in range(8)]
+    matches.programs = [SimpleNamespace(get_game_variable=lambda _, p=p: kills[p]) for p in range(8)]
     monkeypatch.setattr(matches, "_restart", lambda: kills.fill(0))  # like Doom does
     monkeypatch.setattr(matches, "_look", lambda: None)
     matches.reset()
@@ -495,8 +478,8 @@ def test_warning_for_every_match_in_which_the_programs_disagree(monkeypatch, cap
 def test_port_already_taken(match, monkeypatch):
     busy = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     busy.bind(("0.0.0.0", 0))
-    ports = [[busy.getsockname()[1]], team_doom.free_ports(1)]
-    monkeypatch.setattr(team_doom, "free_ports", lambda count: ports.pop(0))
+    ports = [[busy.getsockname()[1]], doom_match.free_ports(1)]
+    monkeypatch.setattr(doom_match, "free_ports", lambda count: ports.pop(0))
     game = match()
     game.step(STAND_STILL)
     assert ports == []  # it had to try again with the second port
@@ -548,10 +531,10 @@ def test_points_so_far():
     matches.at_the_start = matches.facts.copy()
     matches.facts[5, :2] += 120, 1  # in the second match, a blue player is shot dead
     matches.facts[6, 0] += 30  # and a red one is hit
-    assert [matches.points_so_far(0), matches.points_so_far(4)] == [(0, 0), (2.2, 0.3)]
+    assert [matches.points_so_far(0), matches.points_so_far(1)] == [(0, 0), (2.2, 0.3)]
 
 
-def test_film_shows_what_players_hear():
+def test_film_shows_markers_and_pings():
     def view():
         """What the film shows of player 4, who is in the second match."""
         return matches.get_images()[1][240:360, :160]
@@ -562,33 +545,30 @@ def test_film_shows_what_players_hear():
 
     def ping():
         columns = np.flatnonzero((view() == YELLOW).all(axis=2).any(axis=0))
-        return None if not len(columns) else "left" if columns.max() < 40 else "right" if columns.min() > 120 else "?"
+        if not len(columns):
+            return None
+        return "left" if columns.max() < 40 else "right" if columns.min() > 120 else "elsewhere"
 
     def text():
-        """If something is written in the view of player 6, the teammate."""
+        """Whether something is written in the view of player 6, the teammate."""
         return (matches.get_images()[1][360 + 13 : 360 + 40, 5:60] == WHITE).all(axis=2).any()
 
-    matches = PretendMatches(hears="pings")
+    matches = PretendMatches(ping=True)
     matches.facts[4:7, 3:5] = (700, 200), (400, 200), (1000, 200)
     matches.words[6] = 1
     matches._look()
     assert marker(WHITE) == pytest.approx(80 + 37, abs=1), "the teammate is on the right"
-    assert not ping() and not text(), "they press the button, but they see nobody"
+    assert not ping() and not text(), "player 6 pings, but sees nobody"
     matches.show(6, 400, 200)
     matches._look()
     assert ping() == "left" and text()
     matches.facts[4, 5] = 270
     assert ping() == "right", "player 4 looks the other way now"
     matches.facts[4, 5] = 180
-    assert not ping(), "the film shows no block that the agents do not see"
+    assert not ping(), "the film only shows blocks that agents see"
     matches.facts[4, 5] = 90
     matches.words[6] = 0
     assert ping() == "left" and not text(), "a ping stays for a while"
-    matches.hears, matches.pings[4] = "words", None
-    matches.words[6] = 3
-    assert not ping() and text(), "a word can mean anything"
-    matches.facts[6, 5] = 0
-    assert marker((128, 128, 128)) == pytest.approx(80 + 37, abs=1), "the teammate looks to the right"
 
 
 def doom_copies(*whose):
@@ -629,7 +609,7 @@ def test_doom_prints_nothing():
 
 
 class CtrlC:
-    """A player of Doom. Ctrl+C is pressed in the middle of their next step, which goes on for a moment."""
+    """Wraps one Doom program, and presses Ctrl+C in the middle of its next step."""
 
     def __init__(self, real):
         self.real, self.busy, self.closed_while_busy = real, False, None
@@ -653,15 +633,15 @@ class CtrlC:
 def test_closing_waits_for_the_step():
     game = TeamDoom(matches=1)
     game.reset()
-    game.players[3] = CtrlC(game.players[3])
+    game.programs[3] = CtrlC(game.programs[3])
     with pytest.raises(KeyboardInterrupt):
         game.step(STAND_STILL)
     game.close()
-    assert game.players[3].closed_while_busy is False
+    assert game.programs[3].closed_while_busy is False
 
 
 def error_of(program):
-    """Run a program. It has to end by itself, and take its copies of Doom along."""
+    """Run a program and return its error. It has to end by itself, and leave no Doom running."""
     running = subprocess.Popen(
         [sys.executable, "-c", program], cwd=ROOT, stderr=subprocess.PIPE, text=True, start_new_session=True
     )
@@ -692,7 +672,7 @@ class Asleep:  # this player never takes a step, so the other three wait for the
 game = TeamDoom(matches=1)
 try:
     game.reset()
-    game.players[3] = Asleep(game.players[3])
+    game.programs[3] = Asleep(game.programs[3])
     HAPPENS
     for _ in range(50):
         game.step(np.zeros((4, 4), int))
@@ -715,7 +695,7 @@ def test_frozen_match(happens, says):
 
 
 def test_ctrl_c_while_starting():
-    # The other three players would wait a whole minute for the one that is missing.
+    # The other three players would wait a minute for the missing one.
     assert "KeyboardInterrupt" in error_of(f"""
 import os, signal, threading
 from games.team_doom import TeamDoom

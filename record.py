@@ -1,9 +1,10 @@
-"""Film an agent as a GIF: your own if you have trained one, or else the one that comes with the project.
-
-The film is saved in runs/, and its name says how many steps the agent had.
+"""Film an agent as a GIF.
 
     python record.py doom-basic
     python record.py pokemon --seconds 20
+
+It is your own agent if you have trained one, or else the one that comes with the project. The GIF is saved in runs/,
+named after the agent's number of steps.
 """
 import argparse
 import sys
@@ -16,12 +17,12 @@ from stable_baselines3 import PPO
 
 from games import ALL_GAMES, check_buttons, find_agent, open_games, screens
 
-# Keep every n-th frame, and show it for this many milliseconds. A GIF can only count in steps of 10.
+# Keep every n-th frame and show it for this many milliseconds. A GIF can only take multiples of 10.
 TEMPO = {
-    "doom": (3, 90),  # 3 of Doom's 35 tics per second
-    "pokemon": (2, 80),  # 2 steps of 400 milliseconds, so this is 10x speed
-    "surround": (1, 160),  # 1 step, which is one move
-    "atari": (1, 70),  # 1 step, which is 4 of Atari's 60 frames per second
+    "doom": (3, 90),  # 35 tics per second
+    "pokemon": (2, 80),  # a step is 400 milliseconds, so this is 10x speed
+    "surround": (1, 160),  # a step is one move, so this is 6 moves per second
+    "atari": (1, 70),  # 15 steps per second
 }
 
 
@@ -40,9 +41,10 @@ def main():
     check_buttons(agent, games, file)
 
     keep, pause = TEMPO.get(args.game.split("-")[0], TEMPO["atari"])
-    skip = 70 if args.game.startswith("doom-2v2") else 0  # the first 2 seconds: everybody arrives in a bright flash
-    length = skip + ceil(args.seconds * 1000 / pause) * keep
-    frames = list(islice(screens(games, agent), skip, length, keep))
+    # In the first 2 seconds, the fighters appear in a bright flash.
+    skip = 70 if args.game.startswith(("doom-2v2", "doom-crew")) else 0
+    end = skip + ceil(args.seconds * 1000 / pause) * keep
+    frames = list(islice(screens(games, agent), skip, end, keep))
     games.close()
 
     size = (320, round(320 * frames[0].shape[0] / frames[0].shape[1]))

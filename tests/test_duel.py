@@ -12,7 +12,7 @@ RING = slice(40, 175), slice(35, 125)
 
 
 def place(screen, colour):
-    """The middle of everything in this colour inside the ring: how far down, and how far to the right."""
+    """The middle of everything in this colour inside the ring, as row and column."""
     return np.argwhere((screen[RING] == colour).all(axis=2)).mean(axis=0)
 
 
@@ -33,7 +33,7 @@ def test_both_players_see_themselves_as_the_white_boxer_on_the_left():
     assert place(seen, WHITE) == pytest.approx([black_down, 89 - black_right], abs=1)
     assert place(seen, BLACK) == pytest.approx([white_down, 89 - white_right], abs=1)
     assert pictures.shape == (2, 84, 84, 1) and (pictures[0] != pictures[1]).any()
-    assert (seen[:, :8] == screen[:, :8]).all(), "the edge on the left is black for both, like a boxer"
+    assert (seen[:, :8] == screen[:, :8]).all(), "the black edge on the left keeps its colour"
     assert (seen[:, -8:] == screen[:, -8:]).all()
 
 
@@ -62,7 +62,7 @@ def test_points_and_the_end_of_a_match(game):
     assert over[0] == over[1] and over[2] == over[3]
     ended = over.argmax()
     assert (pictures[ended] == first[ended]).all(), "the next match starts from the beginning"
-    assert (infos[ended]["terminal_observation"] != first[ended]).any(), "this is the end of the last one"
+    assert (infos[ended]["terminal_observation"] != first[ended]).any(), "this one is from the end of the last match"
 
 
 def mirror(button):
@@ -89,7 +89,7 @@ def heads(match, player):
 
 
 @pytest.mark.parametrize("player", [0, 1])
-def test_everybody_steers_the_white_snake_on_the_right(player):
+def test_both_players_steer_the_white_snake_on_the_right(player):
     duels = Duels(matches=1, game="surround-1v1")
     duels.reset()
     match = duels.matches[0]
@@ -104,7 +104,7 @@ def test_everybody_steers_the_white_snake_on_the_right(player):
     assert (heads(match, player)[1] - theirs).tolist() == [0, 6 * 4], "the rival went straight on, to the right"
 
 
-def test_in_surround_the_own_head_is_always_in_the_middle():
+def test_snakes_always_see_their_own_head_in_the_middle():
     duels = Duels(matches=1, game="surround-1v1")
     pictures, match = duels.reset(), duels.matches[0]
     for way in (SOUTH, SOUTH, EAST, NORTH, NORTH):
@@ -162,7 +162,7 @@ def test_who_crashes_loses_the_point():
     total = np.zeros(2)
     for _ in range(12):
         _, points, _, _ = duels.step(np.array([[NORTH], [AHEAD]]))  # the first player runs into the wall at the top
-        assert (duels.own_points == points).all(), "they learn from both, because staying alive is all that counts"
+        assert (duels.own_points == points).all(), "both players learn from a crash"
         total += points
     assert total.tolist() == [-1, 1]
 
@@ -182,7 +182,7 @@ def test_boxers_learn_only_from_the_punches_they_land():
     duels = Duels(matches=1, game="boxing-1v1")
     duels.reset()
     duels.matches[0].frame = lambda first, second: next(landed)
-    landed = iter([2, 0, -1, 0])  # the first one lands a good punch, and then the second one a weak one
+    landed = iter([2, 0, -1, 0])  # 2 points for the first player, then 1 for the second
     _, points, _, _ = duels.step(np.array([[PUNCH], [PUNCH]]))
     assert points.tolist() == [1, -1]
     assert duels.own_points.tolist() == [2, 1]
@@ -207,7 +207,7 @@ def test_up_in_pong(player):
         after, *_ = duels.step(np.array([[player == 0], [player == 1]], int))  # 1 is up
     change = (after[player].astype(int) - before[player])[14:, 70:]
     came, left = np.argwhere(change > 40)[:, 0], np.argwhere(change < -40)[:, 0]
-    assert came.mean() < left.mean(), "everybody sees their own paddle on the right, and it goes up"
+    assert came.mean() < left.mean(), "both players see their own paddle on the right, and it goes up"
 
 
 def test_buttons_of_a_person():
@@ -222,9 +222,8 @@ def test_buttons_of_a_person():
 
     assert (boxing(), boxing("MOVE_FORWARD"), boxing("TURN_LEFT")) == (NOTHING, UP, LEFT)
     assert boxing("MOVE_FORWARD", "TURN_RIGHT", "ATTACK") == 14  # up, right and punch
-    assert boxing("MOVE_FORWARD", "MOVE_BACKWARD") == NOTHING, "that cancels out"
+    assert boxing("MOVE_FORWARD", "MOVE_BACKWARD") == NOTHING, "up and down cancel out"
     assert (pong(), pong("MOVE_FORWARD"), pong("MOVE_BACKWARD")) == (1, 11, 12)
-    # A snake that goes diagonally could slip through a trail, and agents have no button for it.
     assert (surround(), surround("MOVE_FORWARD"), surround("TURN_LEFT")) == (NOTHING, UP, LEFT)
     assert surround("MOVE_FORWARD", "TURN_RIGHT") == RIGHT, "the last one counts"
     assert surround("TURN_RIGHT", "MOVE_FORWARD") == UP

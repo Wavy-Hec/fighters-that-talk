@@ -24,7 +24,7 @@ REPORT_EVERY, SAVE_EVERY = 10_000, 50_000
 
 
 def save(agent, games, folder):
-    """Write new files first and then swap them in, so stopping mid-save never leaves a broken agent."""
+    """Replace the old files only once the new ones are complete, so stopping mid-save does not break the agent."""
     agent.save(folder / "new-agent.zip")
     games.save(folder / "new-scale.pkl")  # how big points usually are in this game
     (folder / "new-scale.pkl").replace(folder / "scale.pkl")
@@ -32,9 +32,8 @@ def save(agent, games, folder):
 
 
 def progress(agent, start, goal, seconds):
-    """How training is going, in one line."""
     done = agent.num_timesteps
-    scores = [one["r"] for one in agent.ep_info_buffer]
+    scores = [info["r"] for info in agent.ep_info_buffer]
     score = f"average score {np.mean(scores):.1f}" if scores else "no score yet"
     minutes = seconds / 60 * max(0, goal - done) / (done - start)
     return f"{done:,} of {goal:,} steps, {score}, about {minutes:.0f} min left"
@@ -51,41 +50,39 @@ def main():
 
     folder = args.runs / args.game
     file = folder / "agent.zip"
-    before = PPO.load(file) if file.exists() else None
-    done = before.num_timesteps if before else 0
-    if before and not (folder / "scale.pkl").exists():
+    saved = PPO.load(file) if file.exists() else None
+    done = saved.num_timesteps if saved else 0
+    if saved and not (folder / "scale.pkl").exists():
         parser.error(f"{file} is a small copy that can only play. Use another folder for --runs.")
     if done >= args.steps:
         print(f"{file} already has {done:,} steps. To train it further, use a larger --steps. To start over, rename "
               f"the folder {folder}.")
         return
     games = open_games(args.game, args.copies)
-    check_buttons(before, games, file)
+    check_buttons(saved, games, file)
     if args.game in TEAM_GAMES:
         games = PastSelves(games, folder / "past")
 
-    # Pong pays 1 point and Doom pays 100. So points are divided by their usual size in this game, and one step never
-    # counts for more than 10 times that.
+    # Pong pays 1 point and Doom 100, so points are divided by their usual size and limited to 10 times that.
     if done:
         games = VecNormalize.load(folder / "scale.pkl", games)
         agent = PPO.load(file, env=games)
     else:
         games = VecNormalize(games, norm_obs=False, clip_reward=10)
-        # PPO tries things, and then makes whatever earned more points than expected more likely.
-        # These are the usual settings for learning from pictures.
+        # The usual settings for learning from pictures.
         agent = PPO(
-            "CnnPolicy",  # a small neural network made for pictures
+            "CnnPolicy",
             games,
-            n_steps=128,  # every player does 128 steps, and then the agent learns from all of them,
-            batch_size=256,  # 256 at a time,
-            n_epochs=4,  # and 4 times over
-            learning_rate=2.5e-4,  # how much it changes each time
-            clip_range=0.1,  # but no choice gets more than about 10% more or less likely in one go
-            gamma=0.99,  # a point counts 1% less for every step it is away, so it looks about 100 steps ahead
+            n_steps=128,  # of every player, before each round of learning
+            batch_size=256,
+            n_epochs=4,  # how often a round goes through these steps, one batch at a time
+            learning_rate=2.5e-4,
+            clip_range=0.1,  # in one round, a choice gets at most about 10% more or less likely
+            gamma=0.99,  # a point counts 1% less for every step it is away
             ent_coef=0.01,  # a small bonus for trying different things
             stats_window_size=20,  # the average score is over the last 20 tries
         )
-    agent.policy.to(memory_format=torch.channels_last)  # only changes the speed: about 20% faster without a GPU
+    agent.policy.to(memory_format=torch.channels_last)  # about 20% faster without a GPU
     agent.set_logger(configure(str(folder / f"log-from-{agent.num_timesteps}"), ["csv"]))
 
     print(f"Training {args.game}. You get a line every {REPORT_EVERY:,} steps."
@@ -104,8 +101,8 @@ def main():
                 remember(agent.policy, agent.num_timesteps, folder / "past")
         print(f"saved {file}")
     except KeyboardInterrupt:
-        carry_on = "The same command carries on from the last save." if file.exists() else "There was no save yet."
-        sys.exit(f"stopped. {carry_on}")
+        hint = "The same command carries on from the last save." if file.exists() else "There was no save yet."
+        sys.exit(f"stopped. {hint}")
     finally:
         games.close()
 

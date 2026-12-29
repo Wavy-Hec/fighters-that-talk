@@ -1,4 +1,4 @@
-"""The Doom arena is drawn as text and turned into a real Doom map, and into a picture for the films."""
+"""The drawing of an arena becomes a Doom map, and a picture for the films."""
 import re
 import struct
 
@@ -54,9 +54,9 @@ ROOM = """
 
 def test_seen_from_above():
     red, blue = (200, 0, 0), (0, 0, 200)
-    west = (1.5 * SQUARE, 2.5 * SQUARE, 0)  # in the middle row, on the left of the pillar and looking at it
-    south = (5.5 * SQUARE, 1.5 * SQUARE, 270)  # on the right, looking down
-    picture = seen_from_above(ROOM, 400, [(west, red, ""), (south, blue, "")])
+    left = (1.5 * SQUARE, 2.5 * SQUARE, 0)  # in the middle row, looking at the pillar
+    right = (5.5 * SQUARE, 1.5 * SQUARE, 270)  # one row below, looking down
+    picture = seen_from_above(ROOM, 400, [(left, red), (right, blue)])
     assert picture.shape == (250, 400, 3)  # 8 squares by 5, so one square is 50 pixels
 
     def at(column, row):
@@ -65,13 +65,13 @@ def test_seen_from_above():
     assert at(0.5, 0.5) == at(3.5, 2.5) == WALL
     assert at(1.5, 2.5) == red and at(5.5, 3.5) == blue
     assert at(2.5, 2.5) != FLOOR and at(2.5, 2.5)[0] > at(2.5, 2.5)[2], "red light in front of the red player"
-    assert at(5.5, 2.5) == at(1.1, 2.5) == FLOOR, "no light behind anybody"
+    assert at(5.5, 2.5) == at(1.1, 2.5) == FLOOR, "no light behind the players"
     assert at(5.2, 2.5) == FLOOR, "no light behind the pillar"
 
 
 @pytest.mark.parametrize("columns", [7, 16, 23])
 def test_any_arena_is_as_wide_as_the_film(columns):
     drawing = "\n".join(["#" * columns, "#" + "." * (columns - 2) + "#", "#" * columns])
-    player = (1.5 * SQUARE, 1.5 * SQUARE, 0), (200, 0, 0), "7"
+    player = (1.5 * SQUARE, 1.5 * SQUARE, 0), (200, 0, 0)
     touching = [((1.5 * SQUARE, 1.5 * SQUARE), (1.5 * SQUARE + away, 1.5 * SQUARE)) for away in range(0, 100, 5)]
     assert seen_from_above(drawing, 320, [player], touching).shape == (round(320 * 3 / columns), 320, 3)

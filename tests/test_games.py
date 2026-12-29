@@ -27,8 +27,11 @@ def test_solo_game(name):
         pytest.skip("needs your own copy of Pokemon Red")
     game = SOLO_GAMES[name]()
     picture, _ = game.reset(seed=0)
-    rows = getattr(game.action_space, "nvec", None)  # some Doom levels let the agent press several buttons at once
-    first, last = (0, game.action_space.n - 1) if rows is None else (0 * rows, rows - 1)
+    if hasattr(game.action_space, "n"):
+        first, last = 0, game.action_space.n - 1
+    else:  # some Doom levels let the agent press several buttons at once
+        last = game.action_space.nvec - 1
+        first = np.zeros_like(last)
     for button in (first, last, first):
         assert picture.shape == (84, 84, 1)
         assert picture.dtype == np.uint8
@@ -43,7 +46,7 @@ def test_every_game_comes_with_an_agent(name, tmp_path):
     file, whose = find_agent(tmp_path, name)
     assert whose.startswith("the agent that comes with the project")
     agent = PPO.load(file)
-    assert agent._last_obs is agent._last_original_obs is None, "these would be pictures from the game"
+    assert agent._last_obs is agent._last_original_obs is None, "a saved agent must not hold pictures from the game"
     if name == "pokemon" and not ROM.exists():
         pytest.skip("needs your own copy of Pokemon Red")
     games = open_games(name, copies=1)
@@ -70,18 +73,31 @@ def test_your_own_agent_comes_first(tmp_path):
 
 @pytest.mark.parametrize("name", ["frogger", "mario-bros", "ms-pacman"])
 def test_people_see_everything_that_agents_see(name):
-    """These games draw some things only in every other frame, like the frog and the cars in its lane."""
+    """These games draw some things only in every other frame."""
     games = open_games(name, copies=1, filming=True)
-    seen = []
-    agent = SimpleNamespace(predict=lambda pictures: seen.append(pictures[0, :, :, -1:]) or (np.array([1]), None))
-    for shown in islice(screens(games, agent), 200):  # 1 is up, or a jump in Mario Bros.
-        seen.append(shrink(shown))
+    agent_sees, people_see = [], []
+
+    def predict(pictures):
+        agent_sees.append(pictures[0, :, :, -1:])
+        return np.array([1]), None  # up, or a jump in Mario Bros.
+
+    for screen in islice(screens(games, SimpleNamespace(predict=predict)), 200):
+        people_see.append(shrink(screen))
     games.close()
-    missing = [(before.astype(int) - shown > 60).any() for shown, before in zip(seen[1::2], seen[2::2])]
+    # The agent's first picture is from before the first step, and people do not see that one.
+    missing = [(agent.astype(int) - people > 60).any() for agent, people in zip(agent_sees[1:], people_see)]
     assert np.mean(missing) < 0.05
 
 
-@pytest.mark.parametrize("name", ["doom-basic", "doom-2v2", "pokemon"])
+def test_clips_can_show_what_the_words_mean():
+    games = open_games("pong-2v2-talk", copies=1, filming=True)
+    agent = SimpleNamespace(predict=lambda pictures: (np.zeros((4, 2), int), None), best_words=[0, 6, 7, 4])
+    next(screens(games, agent))
+    games.close()
+    assert games.unwrapped.best_words == [0, 6, 7, 4]
+
+
+@pytest.mark.parametrize("name", ["doom-basic", "doom-2v2", "doom-crew", "pokemon"])
 def test_the_window_has_the_shape_of_the_screen(name):
     if name == "pokemon" and not ROM.exists():
         pytest.skip("needs your own copy of Pokemon Red")
@@ -94,10 +110,15 @@ def test_the_window_has_the_shape_of_the_screen(name):
 
 
 def test_first_start_in_a_new_folder(tmp_path, monkeypatch):
-    """Doom keeps files in _vizdoom. If several copies start at once and all try to create it, one of them crashes."""
+    """If several copies of Doom try to create _vizdoom at once, one of them crashes."""
     monkeypatch.chdir(tmp_path)
     make, ready = gym.make, []
-    monkeypatch.setattr("games.doom.gym.make", lambda *a, **b: ready.append(Path("_vizdoom").is_dir()) or make(*a, **b))
+
+    def watched_make(*args, **options):
+        ready.append(Path("_vizdoom").is_dir())
+        return make(*args, **options)
+
+    monkeypatch.setattr("games.doom.gym.make", watched_make)
     SOLO_GAMES["doom-basic"]().close()
     assert ready == [True]
 
@@ -251,5 +272,5 @@ def test_git_never_tracks_game_files():
     agents = [file for file in tracked if file.endswith(".zip")]
     assert agents == sorted(f"agents/{game}/agent.zip" for game in ALL_GAMES)
     never = ["roms/anything.txt", "copy.gb", "COPY.GB", "Game (USA).zip", "DOOM2.WAD", "vizdoom-crash.log",
-             "runs/pong/scale.pkl", "agents/pong/1000-steps.gif", "agents/doom-2v2-talk/words.png"]
+             "runs/pong/scale.pkl", "agents/pong/1000-steps.gif", "agents/doom-crew-talk/words.png"]
     assert git(["git", "check-ignore", *never]).stdout.splitlines() == never

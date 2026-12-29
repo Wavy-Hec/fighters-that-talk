@@ -1,6 +1,6 @@
-"""The 2v2 Doom arena, drawn as text. Change the drawing to change the arena.
+"""Doom arenas, drawn as text. This one is for 2v2 Doom, and crew.py has its own.
 
-    #  wall        .  floor        S  a place where players appear, facing the middle
+    #  wall        .  floor        S  a place where fighters appear, facing the middle
 """
 import math
 import struct
@@ -22,8 +22,8 @@ ARENA = """
 #S....S..S....S#
 ################
 """
-SQUARE = 96  # the size of one character on the map; a player is 32 wide
-WALL, FLOOR, WHITE, YELLOW = (110, 90, 60), (45, 45, 45), (255, 255, 255), (255, 210, 0)  # colours in films
+SQUARE = 96  # the size of one character on the map; a fighter is 32 wide
+WALL, FLOOR, WHITE, YELLOW = (110, 90, 60), (45, 45, 45), (255, 255, 255), (255, 210, 0)
 
 
 def build_arena(drawing, path):
@@ -35,7 +35,7 @@ def build_arena(drawing, path):
     if set(rows[0] + rows[-1] + "".join(row[0] + row[-1] for row in rows)) != {"#"}:
         raise ValueError("the arena needs a wall all the way around")
     if drawing.count("S") < 4:
-        raise ValueError("the arena needs at least four S, one place for each player to appear")
+        raise ValueError("the arena needs at least four S, the places where fighters appear")
 
     walls, spawns = [], []
     for r, row in enumerate(rows):
@@ -56,7 +56,7 @@ def build_arena(drawing, path):
                 (r, c + 1, (right, top), (right, bottom)),
             ):
                 if rows[wall_r][wall_c] == "#":
-                    # Crates in the middle, and a different wall on each half so players can tell where they are.
+                    # Crates in the middle, and a different wall on each half, so players can tell where they are.
                     texture = "CRATE1"
                     if wall_r in (0, height - 1) or wall_c in (0, width - 1):
                         texture = "WOOD5" if c < width / 2 else "MFLR8_1"
@@ -66,9 +66,9 @@ def build_arena(drawing, path):
 
 
 def map_file(walls, spawns):
-    """The walls and the places where players appear, written the way Doom wants them."""
+    """The bytes of a Doom map file (a WAD). The map itself is written in UDMF, a text format."""
     text = ['namespace = "zdoom";']
-    for x, y, facing in spawns:  # type 11 is a place for players in a match
+    for x, y, facing in spawns:  # type 11 is a place where fighters appear in a match
         text.append(f"thing {{ x = {x}; y = {y}; type = 11; angle = {facing}; skill3 = true; dm = true; }}")
     for n, (start, end, texture) in enumerate(walls):  # wall n goes from corner 2n to corner 2n + 1
         text += [f"vertex {{ x = {x}; y = {y}; }}" for x, y in (start, end)]
@@ -86,12 +86,12 @@ def map_file(walls, spawns):
     return b"PWAD" + struct.pack("<ii", 3, 12 + len(contents)) + contents + listing
 
 
-def seen_from_above(drawing, width, players, pings=()):
-    """A picture of the arena for the films. Every player is a dot, and lights up what they can see.
+def seen_from_above(drawing, width, fighters, pings=()):
+    """A picture of the arena for the films. Every fighter is a dot, and lights up what they can see.
 
-    players: (x, y, facing), a colour and a word for each. pings: from where to where."""
+    fighters: (x, y, facing) and a colour for each. pings: from where to where."""
     rows = drawing.strip().splitlines()
-    scale = width / len(rows[0]) / SQUARE  # pixels for one step of 1 on the map
+    scale = width / len(rows[0]) / SQUARE  # pixels per unit of the map
     height = round(len(rows) * SQUARE * scale)
     wall = np.array([[square == "#" for square in row] for row in rows], np.uint8)
     wall = cv2.resize(wall, (width, height), interpolation=cv2.INTER_NEAREST) > 0
@@ -101,13 +101,12 @@ def seen_from_above(drawing, width, players, pings=()):
         return spots.astype(int).clip(0, (width - 1, height - 1))
 
     picture = np.full((height, width, 3), FLOOR, np.uint8)
-    for (x, y, facing), colour, _ in players:
+    for (x, y, facing), colour in fighters:
         rays = np.radians(facing + np.linspace(-45, 45, 91))[:, None]
-        away = np.arange(0, SQUARE * (len(rows) + len(rows[0])), SQUARE / 10)  # further than any arena
-        path = pixel(x + away * np.cos(rays), y + away * np.sin(rays))
+        distance = np.arange(0, SQUARE * (len(rows) + len(rows[0])), SQUARE / 10)  # far enough to always reach a wall
+        path = pixel(x + distance * np.cos(rays), y + distance * np.sin(rays))
         ends = wall[path[..., 1], path[..., 0]]
-        ends[:, -1] = True
-        edge = path[np.arange(len(path)), ends.argmax(axis=1)]
+        edge = path[np.arange(len(path)), ends.argmax(axis=1)]  # the first wall on every ray
         lit = cv2.fillPoly(picture.copy(), [np.vstack([pixel(x, y), edge])], colour)
         picture = cv2.addWeighted(picture, 0.75, lit, 0.25, 0)
     picture[wall] = WALL
@@ -117,10 +116,8 @@ def seen_from_above(drawing, width, players, pings=()):
         if length > 9:  # otherwise the two dots touch
             tip = end - (end - start) * 9 / length  # next to the dot, not under it
             cv2.arrowedLine(picture, start.tolist(), tip.astype(int).tolist(), YELLOW, 2, tipLength=8 / length)
-    for (x, y, _), colour, word in players:
+    for (x, y, _), colour in fighters:
         dot = pixel(x, y).tolist()
         cv2.circle(picture, dot, width // 45, colour, -1)
         cv2.circle(picture, dot, width // 45, WHITE, 1)
-        beside = dot[0] + 9, dot[1] + (20 if dot[1] < 40 else -7)  # not on the top wall, where the points are
-        cv2.putText(picture, word, beside, cv2.FONT_HERSHEY_SIMPLEX, 0.5, WHITE, 1, cv2.LINE_AA)
     return picture

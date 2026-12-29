@@ -1,13 +1,18 @@
-"""2v2 Pong: four players, two teams, and optionally one word at a time between teammates."""
+"""2v2 Pong, with and without words."""
 from types import SimpleNamespace
 
 import numpy as np
 import pytest
 
-from games.common import read_word
 from games.team_pong import WORD_ROWS, TeamPong
 
 STAY, UP, DOWN = 0, 1, 2
+
+
+def read_word(picture):
+    """The word in a player's picture. Each has its own place in the strip at the top."""
+    lit = np.flatnonzero(picture[4, :, 0])
+    return int(lit[0]) // 10 if len(lit) else 0
 
 
 def play(game, actions, steps):
@@ -29,14 +34,14 @@ def test_points():
 
 
 def test_own_paddle_is_on_the_right():
-    for seat in range(4):
+    for player in range(4):
         still, moved = TeamPong(matches=1), TeamPong(matches=1)
         still.reset()
         moved.reset()
-        before = play(still, [STAY] * 4, 6)[seat]
-        after = play(moved, [UP if s == seat else STAY for s in range(4)], 6)[seat]
+        before = play(still, [STAY] * 4, 6)[player]
+        after = play(moved, [UP if p == player else STAY for p in range(4)], 6)[player]
         columns = np.where((before != after)[WORD_ROWS:].any(axis=(0, 2)))[0]
-        assert len(columns) and columns.min() > 60, f"player {seat} sees their paddle at columns {columns}"
+        assert len(columns) and columns.min() > 60, f"player {player} sees their paddle at columns {columns}"
 
 
 def test_teammates_see_different_pictures():
@@ -58,8 +63,11 @@ def test_only_the_teammate_hears_a_word():
 def test_words_stay_in_their_match():
     game = TeamPong(matches=2, talk=True)
     game.reset()
-    game.words[:] = np.arange(8).reshape(2, 4)  # everyone says their own number
+    game.words[:] = np.arange(8)  # each player says their own number
     assert [read_word(view) for m in range(2) for view in game._pictures(m)] == [2, 3, 0, 1, 6, 7, 4, 5]
+    game.misled[[0, 2, 5]] = True
+    heard = [read_word(view) for m in range(2) for view in game._pictures(m)]
+    assert heard == [6, 3, 4, 1, 6, 3, 4, 5], "misled players hear what is meant for the next match"
 
 
 def test_silent_players_see_what_quiet_ones_see():
@@ -75,9 +83,8 @@ def test_silent_players_see_what_quiet_ones_see():
 def test_players_see_half_the_court(talk):
     game = TeamPong(matches=1, talk=talk)
     game.reset()
-    pictures = play(game, [[STAY, 0][: 1 + talk]] * 4, 3)
-    # The court fills rows 14 to 78 of the picture, so the halves meet at row 46. Columns 0 to 72
-    # hold everything except the player's own team, which stands at columns 73 to 75.
+    pictures = play(game, [[STAY, 0] if talk else [STAY]] * 4, 3)
+    # The court fills rows 14 to 78 of the picture, and a player's own team stands in columns 73 to 75.
     top, bottom = np.s_[14:46, :73], np.s_[46:78, :73]
     for player in (0, 1):
         assert pictures[player][top].any() and not pictures[player][bottom].any()
@@ -133,7 +140,7 @@ def test_where_they_see_the_ball():
     assert with_ball(row=30, column=80) == [0, 0, 0, 0], "no ball, only a wall"
 
 
-def test_the_ball_they_are_said_to_see_is_in_their_picture():
+def test_sights_agree_with_the_pictures():
     game, dice, right, wrong = TeamPong(matches=1, talk=True), np.random.default_rng(0), 0, 0
     game.reset()
     real = game.matches[0]

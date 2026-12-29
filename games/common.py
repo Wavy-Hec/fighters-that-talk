@@ -1,4 +1,4 @@
-"""What every game shares: the agent only ever sees a small grey picture of the screen."""
+"""What the games share: the small grey picture that agents see, and the base class for matches."""
 import cv2
 import gymnasium as gym
 import numpy as np
@@ -15,25 +15,13 @@ def shrink(screen):
     return cv2.resize(grey, (84, 84), interpolation=cv2.INTER_AREA)[:, :, None]
 
 
-def draw_word(picture, word):
-    """Show a word as a white block in a black strip on top. Each word has its own place."""
-    picture[:8] = 0
-    if word:
-        picture[2:7, word * 10 : word * 10 + 8] = 255
-
-
-def read_word(picture):
-    """The word that draw_word put in the newest of an agent's pictures."""
-    lit = np.flatnonzero(picture[4, :, -1] > 127)
-    return int(lit[0]) // 10 if len(lit) else 0
+def teammate_of(player):
+    """In every match, players 0 and 2 are one team, and 1 and 3 the other."""
+    return player + 2 if player % 4 < 2 else player - 2
 
 
 class TeamGame(VecEnv):
-    """Matches of two against two or one against one, where one agent plays all players.
-
-    These are the methods stable-baselines3 asks for. It splits a step in two: step_async takes the choices, and
-    step_wait plays them and tells what happened.
-    """
+    """Matches of two against two or one against one, where one agent plays all players."""
 
     render_mode = "rgb_array"
 
@@ -41,6 +29,21 @@ class TeamGame(VecEnv):
         """The choices are how many options a player has in each row of buttons. A word is one more row."""
         super().__init__(matches * players, PICTURE, gym.spaces.MultiDiscrete(choices))
         self.players_per_match = players
+        self.words = np.zeros(matches * players, int)  # what every player said last
+        self.misled = np.zeros(matches * players, bool)  # these players hear what is meant for the next match
+
+    def listens(self, player):
+        """Whether words are meant for this player. In doom-crew-talk, only gunners hear them."""
+        return True
+
+    def heard_by(self, player):
+        """What this player's teammate said last, unless the player is misled."""
+        speaker = teammate_of(player)
+        if self.misled[player]:
+            speaker = (speaker + 4) % self.num_envs  # the same player in the next match
+        return self.words[speaker]
+
+    # Stable-Baselines3 asks for the methods below. Each game adds reset and step_wait, which plays the actions.
 
     def step_async(self, actions):
         self.actions = np.asarray(actions)

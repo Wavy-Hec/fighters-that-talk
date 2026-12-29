@@ -1,4 +1,4 @@
-"""Pokemon Red. The game is NOT included: put your own copy at roms/PokemonRed.gb."""
+"""Pokemon Red. The game is not included: put your own copy at roms/PokemonRed.gb."""
 import hashlib
 import io
 import sys
@@ -11,22 +11,20 @@ from stable_baselines3.common.monitor import Monitor
 
 from .common import PICTURE, shrink
 
-with warnings.catch_warnings(action="ignore"):  # it only tells which version of SDL2 it uses
+with warnings.catch_warnings(action="ignore"):  # the only warning says which SDL2 PyBoy uses
     from pyboy import PyBoy
 
 ROM = Path(__file__).parent.parent / "roms" / "PokemonRed.gb"
-SHA1 = "ea9bcae617fdf159b045185467ae58b2e4a48b9a"  # the fingerprint of the right version
+SHA1 = "ea9bcae617fdf159b045185467ae58b2e4a48b9a"  # of the USA/Europe version
 
-# Where the game keeps these things in its memory, as listed by https://github.com/pret/pokered
+# Addresses in the game's memory, from https://github.com/pret/pokered
 MAP, X, Y, MAP_WIDTH = 0xD35E, 0xD362, 0xD361, 0xD369
 BADGES = 0xD356
 PARTY_LEVELS = (0xD18C, 0xD1B8, 0xD1E4, 0xD210, 0xD23C, 0xD268)
-STORY_EVENTS = slice(0xD747, 0xD887)  # one bit per thing that has happened in the story
+STORY_EVENTS = slice(0xD747, 0xD887)  # one bit per event
 BEDROOM = 38  # the map where a new game starts
 
-# About 14 minutes of game time, enough to get the first Pokemon. To go further into the story, raise it
-# (to 16384, say) and train on with a larger --steps.
-STEPS_PER_TRY = 2048
+STEPS_PER_TRY = 2048  # about 14 minutes in the game, enough to get the first Pokemon. Raise it to get further
 
 
 def read_game(rom):
@@ -39,16 +37,13 @@ def read_game(rom):
 
 
 class PokemonRed(gym.Env):
-    """Each try starts in the bedroom of a new game."""
-
-    # No Start or Select, which keeps the agent out of the main menu.
-    BUTTONS = ("down", "left", "right", "up", "a", "b")
+    BUTTONS = ("down", "left", "right", "up", "a", "b")  # no Start or Select, so the agent stays out of the main menu
     observation_space = PICTURE
     action_space = gym.spaces.Discrete(len(BUTTONS))
     render_mode = "rgb_array"
 
     def __init__(self, rom=ROM):
-        # Handing over the bytes instead of the path means no save files appear next to the game.
+        # Given a path instead of the bytes, PyBoy would load the save file next to the game, if there is one.
         self.game = PyBoy(io.BytesIO(read_game(rom)), window="null", sound_emulated=False)
         self.game.set_emulation_speed(0)  # as fast as possible
         self._skip_intro()
@@ -68,7 +63,7 @@ class PokemonRed(gym.Env):
         while memory[MAP] != BEDROOM:  # title screen, then New Game
             self._press("a")
             self._press("start")
-        # Professor Oak's speech, picking the name RED on the way. The bedroom has no width until it is on the screen.
+        # Professor Oak's speech, with RED as the name. The bedroom has no width until it is on the screen.
         while memory[MAP_WIDTH] == 0:
             for button in ("down", "a", "start"):
                 self._press(button)
@@ -76,14 +71,14 @@ class PokemonRed(gym.Env):
             self._press("b")
 
     def _total(self):
-        """Every rule for earning points, in one place."""
+        """What everything reached in this try is worth, in points."""
         memory = self.game.memory
         self.visited.add((memory[MAP], memory[X], memory[Y]))
         return (
-            0.1 * len(self.visited)  # each new tile walked on
-            + 1.0 * sum(memory[level] for level in PARTY_LEVELS)  # each level across the team
-            + 2.0 * sum(byte.bit_count() for byte in memory[STORY_EVENTS])  # each story event
-            + 10.0 * memory[BADGES].bit_count()  # each gym badge
+            0.1 * len(self.visited)
+            + 1.0 * sum(memory[level] for level in PARTY_LEVELS)
+            + 2.0 * sum(byte.bit_count() for byte in memory[STORY_EVENTS])
+            + 10.0 * memory[BADGES].bit_count()
         )
 
     def reset(self, *, seed=None, options=None):
@@ -98,7 +93,7 @@ class PokemonRed(gym.Env):
     def step(self, button):
         self._press(self.BUTTONS[button])
         total = self._total()
-        points = max(0.0, total - self.best)  # only progress counts; nothing is ever taken away
+        points = max(0.0, total - self.best)
         self.best = max(self.best, total)
         return shrink(self.render()), points, False, False, {}
 

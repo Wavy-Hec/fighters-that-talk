@@ -1,4 +1,4 @@
-"""versus.py: an agent against random buttons, and a team against its misled self and against other teams."""
+"""versus.py: agents against random buttons, against themselves and against other teams."""
 import sys
 
 import numpy as np
@@ -8,13 +8,13 @@ import versus
 
 
 class OnlyZero:
-    """The choices in these games. Random players always pick 0 here, so the results are exact."""
+    """An action space in which random players always pick 0, so the results are exact."""
 
     def __init__(self, rows=1):
-        self.shape = (rows,)
+        self.rows = rows
 
     def sample(self):
-        return [0] * self.shape[0]
+        return [0] * self.rows
 
 
 class CountingGame:
@@ -23,16 +23,19 @@ class CountingGame:
     num_envs, players_per_match = 8, 4
 
     def __init__(self, rows=1):
-        self.action_space = OnlyZero(rows)
+        self.action_space, self.misled, self.mislead = OnlyZero(rows), np.zeros(8, bool), []
+
+    @property
+    def unwrapped(self):
+        return self
 
     def reset(self):
         self.steps, self.said, self.scores = 0, [], np.zeros(8)
+        self.mislead.append(self.misled.tolist())
         return self.pictures()
 
     def pictures(self):
-        pictures = np.full((8, 84, 84, 4), 255, np.uint8)  # there is a word in everybody's picture
-        pictures[:, 8:12, :20] = 128  # and the grey marker that only players with words see
-        return pictures
+        return np.zeros((8, 84, 84, 4), np.uint8)
 
     def step(self, choices):
         self.steps += 1
@@ -91,35 +94,22 @@ def test_agent_plays_both_sides():
     assert scores.tolist() == [10, 14]  # 2 players x 5 or 7 steps
 
 
-def test_misled_players_hear_the_next_match():
-    pictures = np.arange(8 * 84, dtype=np.uint16).reshape(8, 84, 1, 1).repeat(84, axis=2).repeat(4, axis=3)
-    before, agent = pictures.copy(), Agent(1, 5)
-    assert (versus.misled(agent)(pictures) == [1, 5]).all()
-    heard, next_match = agent.seen[0], [4, 5, 6, 7, 0, 1, 2, 3]
-    assert (heard[:, :8] == before[next_match, :8]).all(), "the strip with the words, for all four pictures"
-    assert (heard[:, 8:] == before[:, 8:]).all(), "they still see their own match"
-    assert (pictures == before).all(), "the other team needs these pictures too"
-
-
 @pytest.mark.parametrize("game, choice, itself", [
-    ("doom-2v2-talk", (1, 5), "but misled"), ("pong-2v2-talk", (1, 5), "but misled"),
+    ("doom-crew-talk", (1, 5), "but misled"), ("pong-2v2-talk", (1, 5), "but misled"),
     ("doom-2v2-ping", (1, 1), "but without pings"),
 ])
 def test_playing_the_silent_team(game, choice, itself, run):
     games, agent, silent = CountingGame(rows=len(choice)), Agent(*choice), Agent(1)
     equal = "0 won, 2 drawn, 0 lost, +0.0 points per match"  # both always press 1
-    assert run(games, {game: agent, game[:8]: silent}) == [
+    assert run(games, {game: agent, game.rpartition("-")[0]: silent}) == [
         f"{game} against random buttons: 2 won, 0 drawn, 0 lost, +12.0 points per match",
         f"{game} against itself, {itself}: {equal}",
         f"{game} against the silent team: {equal}",
     ]
-    assert all(pictures[:, :8].any() for pictures in agent.seen), "every other team hears something"
-    assert not any(pictures[:, :8].any() for pictures in silent.seen), "the silent team heard a word"
-    assert not any(pictures[:, 8:12, :20].any() for pictures in silent.seen), "it never saw a grey marker in training"
-    assert all((pictures[:, 12:] == 255).all() for pictures in silent.seen), "but it has to see everything else"
-    if game.endswith("-talk"):
-        # The talking team has players 0 and 2 in the first match, and 1 and 3 in the second. Only they speak.
-        assert (np.array(games.said)[:, :, 0] == [5, 0, 5, 0, 0, 5, 0, 5]).all()
+    # The agent has players 0 and 2 in the first match, and 1 and 3 in the second. The silent team says nothing.
+    assert (np.array(games.said)[:, :, 0] == np.array([1, 0, 1, 0, 0, 1, 0, 1]) * choice[-1]).all()
+    others = [False, True, False, True, True, False, True, False]
+    assert games.mislead == [[False] * 8, others if itself == "but misled" else [False] * 8, [False] * 8]
 
 
 def test_only_one_side_pings(run):
@@ -146,13 +136,13 @@ def test_an_agent_with_other_buttons(run):
 
 
 def test_your_team_does_not_play_the_included_silent_team(run, tmp_path):
-    """One of the two may have trained for much longer, so that would show nothing about talking."""
+    """One of them may have trained for much longer."""
     team, silent = Agent(1, 5), Agent(1)
-    agents = {"doom-2v2-talk": team, "included/doom-2v2-talk": team, "included/doom-2v2": silent}
+    agents = {"doom-crew-talk": team, "included/doom-crew-talk": team, "included/doom-crew": silent}
     lines = run(CountingGame(rows=2), agents, included=tmp_path / "included")
     assert [line.split(": ")[0] for line in lines] == [
-        "doom-2v2-talk against random buttons", "doom-2v2-talk against the included agent",
-        "doom-2v2-talk against itself, but misled",
+        "doom-crew-talk against random buttons", "doom-crew-talk against the included agent",
+        "doom-crew-talk against itself, but misled",
     ]
     assert not silent.seen
 
@@ -172,8 +162,7 @@ def test_draw():
         num_envs = 4
 
         def step(self, choices):
-            # Adding up 0.05 + 0.1 - 0.15 does not give exactly 0 in a computer.
-            return self.pictures(), None, None, [{"episode": {"r": 4e-9}}] * 4
+            return self.pictures(), None, None, [{"episode": {"r": 4e-9}}] * 4  # a rounding error
 
     assert versus.play_against(DrawnMatch(), Agent(1), rivals=lambda pictures: np.zeros((4, 1), int)).tolist() == [0]
 
@@ -202,14 +191,15 @@ def test_one_try_per_copy():
     assert versus.play(TwoTries(), lambda pictures: pictures[:, 0] + 1).tolist() == [1, 1 + 2 + 3]
 
 
-def test_everybody_starts_from_zero(run, tmp_path):
+def test_every_score_starts_from_zero(run, tmp_path):
     class LikeAtari:
-        """Atari games only start over after a real game over, so reset() can leave the old score standing."""
+        """In Atari games, reset() keeps the score until a real game over. Only new copies start from zero."""
 
         num_envs, action_space, score, closed = 2, OnlyZero(), 0, False
 
         def reset(self):
-            self.score, self.closed = 0 if self.closed else self.score, False
+            if self.closed:
+                self.score, self.closed = 0, False
             return np.zeros((2, 1))
 
         def step(self, buttons):
@@ -228,9 +218,8 @@ def test_everybody_starts_from_zero(run, tmp_path):
     ]
 
 
-def test_nobody_is_misled_when_there_is_only_one_match(run, monkeypatch):
-    monkeypatch.setattr(versus, "misled", lambda agent: pytest.fail("there is no other match to hear"))
-    lines = run(CountingGame(rows=2), {"doom-2v2-talk": Agent(1, 5)}, matches=1)
+def test_nobody_is_misled_when_there_is_only_one_match(run):
+    lines = run(CountingGame(rows=2), {"doom-crew-talk": Agent(1, 5)}, matches=1)
     assert len(lines) == 1 and "random buttons" in lines[0]
 
 

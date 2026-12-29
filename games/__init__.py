@@ -8,6 +8,7 @@ from pathlib import Path
 from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv, VecFrameStack, VecMonitor
 
 from . import atari, doom, pokemon
+from .crew import CrewDoom
 from .duel import DUELS, Duels
 from .team_doom import TeamDoom
 from .team_pong import TeamPong
@@ -22,8 +23,9 @@ TEAM_GAMES = {
     "pong-2v2": TeamPong,
     "pong-2v2-talk": partial(TeamPong, talk=True),
     "doom-2v2": TeamDoom,
-    "doom-2v2-talk": partial(TeamDoom, hears="words"),
-    "doom-2v2-ping": partial(TeamDoom, hears="pings"),
+    "doom-2v2-ping": partial(TeamDoom, ping=True),
+    "doom-crew": CrewDoom,
+    "doom-crew-talk": partial(CrewDoom, talk=True),
 }
 ALL_GAMES = {**SOLO_GAMES, **TEAM_GAMES}
 INCLUDED = Path(__file__).parent.parent / "agents"  # a trained agent for every game
@@ -33,11 +35,11 @@ class Copies(SubprocVecEnv):
     """Copies of a solo game, each in its own process."""
 
     def close(self):
-        """The usual close() first waits for every copy to finish its step. That fails if one has crashed, and can
-        take forever after Ctrl+C. So only tell them all to stop, and skip the ones that are gone already."""
+        """The usual close() waits for every copy to finish its step. That fails if one has crashed, and can hang after
+        Ctrl+C. So only tell them to stop."""
         if not self.closed:
             for copy in self.remotes:
-                with suppress(OSError):
+                with suppress(OSError):  # it may be gone already
                     copy.send(("close", None))
             for process in self.processes:
                 process.join()
@@ -45,10 +47,9 @@ class Copies(SubprocVecEnv):
 
 
 def open_games(name, copies, filming=False):
-    """Run several copies of a game at once. The agent sees the last 4 pictures, so it can tell what is moving."""
     signal.signal(signal.SIGTERM, signal.default_int_handler)  # "kill" works like Ctrl+C, so it also closes the games
     if name == "pokemon":
-        pokemon.read_game(pokemon.ROM)  # complain now if the game file is missing, before starting the copies
+        pokemon.read_game(pokemon.ROM)  # check the file now: an error in a copy ends in a long traceback
     start = ALL_GAMES[name]
     if filming and name.startswith("doom"):
         start = partial(start, smooth=True)  # draw all of Doom's 35 tics per second, not just every 4th
@@ -58,11 +59,11 @@ def open_games(name, copies, filming=False):
         games = DummyVecEnv([start] * copies)  # in this same process, so it stops together with the script
     else:
         games = Copies([start] * copies)
-    return VecFrameStack(games, 4)
+    return VecFrameStack(games, 4)  # the last 4 pictures, so the agent can tell what is moving
 
 
 def find_agent(runs, game):
-    """Your own agent if you have trained one, or else the one that comes with the project. And what to call it."""
+    """The file of your own agent, or else of the included one, and a text that says which it is."""
     own, included = runs / game / "agent.zip", INCLUDED / game / "agent.zip"
     if own.exists():
         return own, f"the agent in {own.parent}"
@@ -73,7 +74,6 @@ def find_agent(runs, game):
 
 
 def check_buttons(agent, games, file):
-    """Stop with a clear message if there is an agent, and it was trained with other buttons than the game has now."""
     if agent and agent.action_space != games.action_space:
         games.close()
         sys.exit(f"{file} was trained with other buttons. If it is your own, rename its folder. "
@@ -81,9 +81,12 @@ def check_buttons(agent, games, file):
 
 
 def screens(games, agent):
-    """Let the agent play for ever. Hands over every screen for people."""
+    """Let the agent play, and yield every screen as people see it."""
+    games.set_attr("best_words", getattr(agent, "best_words", ()))  # some screens show what the words mean
     pictures = games.reset()
     while True:
         pictures, *_ = games.step(agent.predict(pictures)[0])
-        # Doom hands over every frame it drew; the other games just show their current screen.
-        yield from games.get_attr("frames")[0] if games.has_attr("frames") else [games.render("rgb_array")]
+        if games.has_attr("frames"):  # all frames that Doom drew in this step
+            yield from games.get_attr("frames")[0]
+        else:
+            yield games.render("rgb_array")

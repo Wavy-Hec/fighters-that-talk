@@ -47,8 +47,7 @@ def test_points_against_an_older_version(games):
     scored = 0
     for _ in range(600):
         _, points, _, _ = games.step(np.random.default_rng(0).integers(0, 3, (28, 1)))
-        # Six full matches cancel out. What is left are the points against the older version.
-        assert points[:24].sum() == 0
+        assert points[:24].sum() == 0  # the first 6 matches cancel out
         assert points[24] == points[25] and points[26] == points[27]
         scored += abs(points[24:]).sum()
     assert scored > 0
@@ -58,9 +57,8 @@ def test_only_scores_against_an_older_version_count(games, monkeypatch):
     who = np.arange(32)
     monkeypatch.setattr(games.venv, "step_wait", lambda: (who, who, who, [{"episode": {"r": p}} for p in who]))
     _, _, _, infos = games.step_wait()
-    # The first 6 matches are the agent against itself. Those always come out at 0 on average.
     counted = [info["episode"]["r"] for info in infos if "episode" in info]
-    assert counted == games.ours[24:].tolist() and len(counted) == 4
+    assert counted == games.ours[24:].tolist() and len(counted) == 4  # in the first 6 matches, the agent plays itself
 
 
 def test_players_learn_from_their_own_points(tmp_path):
@@ -68,8 +66,8 @@ def test_players_learn_from_their_own_points(tmp_path):
     pong.own_points = np.arange(16)  # like in 2v2 Doom
     games = PastSelves(VecFrameStack(pong, 4), tmp_path)
     games.reset()
-    _, points, _, _ = games.step(np.full((14, 1), STAY))
-    assert points.tolist() == games.ours.tolist(), "the last match has an older version in it"
+    _, points, _, _ = games.step(np.full((14, 1), STAY))  # an older version plays the other 2
+    assert points.tolist() == games.ours.tolist()
 
 
 def test_new_rival_after_a_match(tmp_path):

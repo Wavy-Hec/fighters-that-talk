@@ -1,4 +1,4 @@
-"""Doom levels made for learning agents. The free Freedoom art comes with the vizdoom package."""
+"""The solo Doom levels. They come with the vizdoom package, and so does the free Freedoom art."""
 import signal
 from pathlib import Path
 
@@ -18,8 +18,7 @@ LEVELS = {
 }
 TICS = 4  # each button is held for 4 of Doom's 35 tics per second
 
-# In 2v2 Doom and in these levels, a player makes one choice from each row with every step, or none. So it can walk,
-# turn and shoot at the same time. In the other two levels it presses one button at a time.
+# In these levels the agent can press one button from every row of CONTROLS at once, in the others one at a time.
 FULL_CONTROLS = (LEVELS["doom-corridor"], LEVELS["doom-deathmatch"], LEVELS["doom-health"])
 CONTROLS = (
     ("MOVE_FORWARD", "MOVE_BACKWARD"),
@@ -28,7 +27,7 @@ CONTROLS = (
     ("ATTACK",),
 )
 BUTTONS = [button for row in CONTROLS for button in row]
-CHOICES = [len(row) + 1 for row in CONTROLS]  # how many options there are in each row
+CHOICES = [len(row) + 1 for row in CONTROLS]  # one more for pressing none of them
 
 
 def pressed(choices):
@@ -36,16 +35,15 @@ def pressed(choices):
     return [choice == n for choice, row in zip(choices, CONTROLS) for n in range(1, len(row) + 1)]
 
 
-# Points that this project adds in two levels, because there the agent never found out what matters: its health in one,
-# and how many bullets it has left in the other. It cannot see either of them.
+# Without these points, the agent never found out that health and bullets matter, because it cannot see either.
 EXTRA_POINTS = {
-    LEVELS["doom-health"]: lambda change: max(0, change),  # 1 point for every bit of health it picks up
-    LEVELS["doom-defend"]: lambda change: min(0, change) / 4,  # a quarter point off for every bullet it fires
+    LEVELS["doom-health"]: lambda change: max(0, change),
+    LEVELS["doom-defend"]: lambda change: min(0, change) / 4,
 }
 
 
 class ExtraPoints(gym.Wrapper):
-    """Adds points whenever the first number that the level reports changes."""
+    """Adds points when the first number that a level reports changes: health in doom-health, bullets in doom-defend."""
 
     def __init__(self, game, points):
         super().__init__(game)
@@ -65,13 +63,13 @@ class ExtraPoints(gym.Wrapper):
 
 
 class Doom(gym.Wrapper):
-    """The agent sees the screen, and every step holds its buttons for 4 tics."""
+    """Turns the screen into the agent's picture, and keeps the frames of the last step for films."""
 
     observation_space = PICTURE
 
     def __init__(self, game, repeat):
         super().__init__(game)
-        self.repeat = repeat  # how often to press the buttons, if one press is shorter than a step
+        self.repeat = repeat
 
     def reset(self, **options):
         seen, info = self.env.reset(**options)
@@ -88,17 +86,15 @@ class Doom(gym.Wrapper):
                 break  # the screen goes blank once a try has ended, so keep the last real picture
             self.frames.append(seen["screen"])
             self.picture = shrink(seen["screen"])
-        # Doom says "over" at the time limit too. Only dying or winning should count as a real ending, or the agent
-        # learns that surviving to the end is as bad as being killed.
+        # Doom also says "over" at the time limit. If that counted as dying, surviving would look just as bad.
         return self.picture, points, over and not out_of_time, out_of_time, info
 
 
 def make(level, smooth=False):
-    """Start a level. If it is smooth, Doom draws every tic, for films."""
+    """Start a level. With smooth=True, Doom draws every tic, for films."""
     signal.signal(signal.SIGTERM, signal.default_int_handler)  # "kill" works like Ctrl+C, so it also closes Doom
-    Path("_vizdoom").mkdir(exist_ok=True)  # Doom's own files. If two copies try to create this at once, one crashes
-    # Holding a button for 4 tics in one go is fastest, but then Doom only draws the last one. A film needs them all,
-    # so then every tic is a press of its own.
+    Path("_vizdoom").mkdir(exist_ok=True)  # Doom does this too, but if two copies do it at once, one crashes
+    # One press of 4 tics is faster than 4 presses of one tic, but then Doom only draws the last tic.
     tics, repeat = (1, TICS) if smooth else (TICS, 1)
     options = {"frame_skip": tics, "render_mode": "rgb_array"}
     if level in FULL_CONTROLS:

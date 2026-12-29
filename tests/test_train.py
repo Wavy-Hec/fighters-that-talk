@@ -28,8 +28,14 @@ def run(*command):
     return result.stdout
 
 
+def error_of(*command):
+    result = subprocess.run([sys.executable, *map(str, command)], cwd=ROOT, capture_output=True, text=True)
+    assert result.returncode != 0 and "Traceback" not in result.stderr
+    return result.stderr
+
+
 @pytest.mark.parametrize("game", [
-    "pong", "doom-basic", "surround-1v1", "pong-2v2", "pong-2v2-talk", "doom-2v2-talk", "doom-2v2-ping",
+    "pong", "doom-basic", "surround-1v1", "pong-2v2", "pong-2v2-talk", "doom-2v2-ping", "doom-crew-talk",
 ])
 def test_every_script(game, tmp_path):
     run("train.py", game, "--steps", 512, "--copies", 2, "--runs", tmp_path)
@@ -52,7 +58,7 @@ def test_every_script(game, tmp_path):
     result = run("versus.py", game, "--games", 2, "--runs", tmp_path)
     assert ("points per match" if game in TEAM_GAMES else "over 2 tries") in result
     if game.endswith("-talk"):
-        assert f"{game}: a different" in run("listen.py", game, "--steps", 20, "--runs", tmp_path)
+        assert "a word tells " in run("words.py", game, "--steps", 20, "--runs", tmp_path)
         assert agent.with_name("words.png").exists()
 
 
@@ -68,33 +74,28 @@ def test_the_same_command_carries_on(tmp_path):
     assert scale.ret_rms.count > 1000, "the scale only remembers the second run"
     before = saved.read_bytes()
     assert "already has 1,024 steps" in training(1024)
-    assert saved.read_bytes() == before, "an agent that is finished must stay as it is"
+    assert saved.read_bytes() == before, "a finished agent must not change"
 
 
-@pytest.mark.parametrize("missing, advice", [("scale.pkl", "can only play"), ("a button", "other buttons")])
-def test_an_agent_that_cannot_carry_on(missing, advice, tmp_path):
+def test_an_agent_that_can_only_play(tmp_path):
     run("train.py", "pong", "--steps", 256, "--copies", 2, "--runs", tmp_path)
-    if missing == "scale.pkl":  # like the teams that come with the project
-        (tmp_path / "pong" / "scale.pkl").unlink()
-        game = "pong"
-    else:  # Boxing has more buttons than Pong
-        (tmp_path / "pong").rename(tmp_path / "boxing")
-        game = "boxing"
-    commands = [["train.py", game, "--steps", "512", "--copies", "2"]]
-    if missing == "a button":
-        commands.append(["record.py", game])
-    for command in commands:
-        command = [sys.executable, *command, "--runs", str(tmp_path)]
-        result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True)
-        assert result.returncode != 0 and advice in result.stderr and "Traceback" not in result.stderr
+    (tmp_path / "pong" / "scale.pkl").unlink()  # the included agents do not have it either
+    assert "can only play" in error_of("train.py", "pong", "--steps", 512, "--copies", 2, "--runs", tmp_path)
+
+
+def test_an_agent_with_other_buttons(tmp_path):
+    run("train.py", "pong", "--steps", 256, "--copies", 2, "--runs", tmp_path)
+    (tmp_path / "pong").rename(tmp_path / "boxing")  # Boxing has more buttons than Pong
+    assert "other buttons" in error_of("train.py", "boxing", "--steps", 512, "--copies", 2, "--runs", tmp_path)
+    assert "other buttons" in error_of("record.py", "boxing", "--runs", tmp_path)
 
 
 def test_without_an_agent_of_your_own(tmp_path):
-    """Then the scripts use the ones that come with the project. But what they save still belongs in runs/."""
-    for script, *options in (["record.py", "--seconds", 1], ["listen.py", "--steps", 20], ["versus.py", "--games", 1]):
+    """The scripts use the included agents then, but still save their files in runs/."""
+    for script, *options in (["record.py", "--seconds", 1], ["words.py", "--steps", 20], ["versus.py", "--games", 1]):
         printed = run(script, "pong-2v2-talk", *options, "--runs", tmp_path)
         assert printed.startswith("This is the agent that comes with the project"), script
-    assert "against the silent team" in printed, "both teams come with the project, so they can be compared"
+    assert "against the silent team" in printed, "both teams are included"
     clip, words = sorted(file.name for file in (tmp_path / "pong-2v2-talk").iterdir())
     assert clip.startswith("included-") and words == "words.png", "the clip must not replace one of your own agent"
 
@@ -245,6 +246,5 @@ def test_stopping_mid_save(tmp_path):
 
 
 def test_unknown_game():
-    result = subprocess.run([sys.executable, "train.py", "tetris"], cwd=ROOT, capture_output=True, text=True)
-    assert result.returncode != 0
-    assert "doom-basic" in result.stderr and "pong-2v2" in result.stderr
+    error = error_of("train.py", "tetris")
+    assert "doom-basic" in error and "pong-2v2" in error

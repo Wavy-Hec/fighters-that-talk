@@ -1,40 +1,32 @@
-"""Training against older versions of the agent.
-
-An agent that only ever plays itself can forget how to beat old tricks. So in one of every four matches, the
-rivals are an older version of it. All of these matches use the same version, and each time one of them ends,
-a version is picked at random again.
-"""
+"""One in four matches is against an older version of the agent, so that it does not forget how to beat old tricks."""
 import random
 
 import numpy as np
 from stable_baselines3.common.policies import ActorCriticCnnPolicy
 from stable_baselines3.common.vec_env import VecEnvWrapper
 
-KEEP = 10  # how many older versions to keep
+KEEP = 10  # older versions
 
 
 def remember(policy, steps, folder):
-    """Save this version as a future rival, and delete the oldest one if there are too many."""
+    """Save this version as a future rival, and only keep the newest ones."""
     folder.mkdir(parents=True, exist_ok=True)
-    policy.save(folder / "new")  # it only gets its real name once it is complete, in case training is stopped now
+    policy.save(folder / "new")  # renamed once it is complete, in case training is stopped now
     (folder / "new").replace(folder / f"{steps}.zip")
-    for file in sorted(folder.iterdir(), key=lambda file: int(file.stem))[:-KEEP]:
+    for file in sorted(folder.glob("*.zip"), key=lambda file: int(file.stem))[:-KEEP]:
         file.unlink()
 
 
 class PastSelves(VecEnvWrapper):
-    """Lets an older version play one team in some of the matches, and hides those players from the trainer.
-
-    They have to be hidden, because the trainer can only learn from buttons it pressed itself.
-    """
+    """Hides the players of the older version from the trainer, which can only learn from buttons it pressed itself."""
 
     def __init__(self, games, folder):
         super().__init__(games)
         self.folder = folder
         self.old = None  # the older version that is playing now
-        matches = np.arange(games.num_envs).reshape(-1, games.players_per_match)  # the players' numbers, by match
+        matches = np.arange(games.num_envs).reshape(-1, games.players_per_match)  # one row of players per match
         against_themselves, against_old = np.split(matches, [len(matches) - len(matches) // 4])
-        # The older version takes turns: in 2v2, it plays players 0 and 2 in one match, 1 and 3 in the next.
+        # In 2v2, the older version plays players 0 and 2 in one match, and 1 and 3 in the next.
         self.theirs = np.array([match[n % 2 :: 2] for n, match in enumerate(against_old)], int).reshape(-1)
         self.ours = np.setdiff1d(np.arange(games.num_envs), self.theirs)
         self.against_themselves = against_themselves.reshape(-1)
@@ -51,11 +43,11 @@ class PastSelves(VecEnvWrapper):
 
     def step_async(self, buttons):
         # Until there is an older version, the rivals press random buttons.
-        everyone = np.array([self.venv.action_space.sample() for _ in range(self.venv.num_envs)])
-        everyone[self.ours] = buttons
+        pressed = np.array([self.venv.action_space.sample() for _ in range(self.venv.num_envs)])
+        pressed[self.ours] = buttons
         if self.old and len(self.theirs):
-            everyone[self.theirs] = self.old.predict(self.pictures[self.theirs])[0]
-        self.venv.step_async(everyone)
+            pressed[self.theirs] = self.old.predict(self.pictures[self.theirs])[0]
+        self.venv.step_async(pressed)
 
     def step_wait(self):
         self.pictures, points, over, infos = self.venv.step_wait()

@@ -7,10 +7,10 @@ This is how many points they get per try, compared with random buttons. Both are
 | Game | Agent | Random buttons |
 |---|--:|--:|
 | `doom-basic` | 78 | -158 |
-| `doom-defend` | 12.9 | -3.0 |
+| `doom-defend` | 13.5 | -3.0 |
 | `doom-health` | 2,532 | 458 |
 | `doom-corridor` | 1,809 | -40 |
-| `doom-deathmatch` | 9.3 | 3.1 |
+| `doom-deathmatch` | 10.1 | 2.9 |
 | `pong` | 4.5 | -20 |
 | `boxing` | 82 | -0.8 |
 | `space-invaders` | 295 | 168 |
@@ -24,22 +24,23 @@ This is how many points they get per try, compared with random buttons. Both are
 
 How long they trained is below the clips on the [front page](../README.md#the-other-games).
 
-In the 1v1 and 2v2 games, they won all 152 matches against random buttons. They trained for 1,000,000 steps, and the one for Surround for 2,000,000.
+In the 1v1 and 2v2 games, they won all 176 matches against random buttons. They trained for 1,000,000 steps, and the one for Surround for 2,000,000.
 
 [`versus.py`](../docs/rules.md#testing-an-agent) measures this, 8 tries or matches at a time, and compares your own agent with the one here.
 
 ## What the words mean
 
-The players in `doom-2v2-talk` came up with these words themselves. This is where they see a rival when they say them, counted over 43,000 moments:
+The team in `doom-crew-talk` settled on these words in its [lessons](../docs/rules.md#the-2v2-games). This is where the lookout sees the rival when it says them, and what its gunner does when it hears them, counted over 84,000 steps:
 
-| Word | How often | Where they see a rival |
-|---|:-:|---|
-| `6` | 54% | in the middle (96%) |
-| `2` | 33% | nowhere (91%), sometimes in the middle (5%) |
-| `3` | 4% | on the left (83%), sometimes in the middle (14%) |
-| `4` | 4% | on the right (69%), sometimes in the middle (27%) |
-| `1` | 5% | nowhere (35%), on the left (30%) or on the right (30%) |
+| Word | Lookout sees the rival | Gunner turns left | Turns right | Shoots |
+|---|---|:-:|:-:|:-:|
+| `1` | on the left (88%) | 69% | 4% | 64% |
+| `3` | in the middle (86%) | 13% | 20% | 69% |
+| `4` | on the right (86%) | 12% | 60% | 67% |
+| quiet | nowhere (95%) | 16% | 73% | 45% |
 
-`1` seems to mean "I'm back": players mostly say it in the first second after they appear. They never stay quiet, and never use `5` and `7`.
+When the gunner hears nothing, it mostly turns to the right, so the lookout sees more of the arena. It shoots a lot even then, because that costs nothing.
 
-The words of `pong-2v2-talk` are explained on the [front page](../README.md#does-talking-help). [`listen.py`](../listen.py) prints such a dictionary for any team that talks.
+Another team won a little more often, 73% of its matches against silent teams instead of 71%. But these words are easier to type when you play yourself: from left to right, they are `1`, `3` and `4`.
+
+The words of `pong-2v2-talk` are explained on the [front page](../README.md#does-talking-help). [`words.py`](../docs/rules.md#testing-the-words) prints such a dictionary for any team that talks.

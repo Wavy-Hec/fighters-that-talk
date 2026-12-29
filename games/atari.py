@@ -1,4 +1,4 @@
-"""Atari classics. The game files come with the ale-py package, so there is nothing to download."""
+"""The Atari games. Their files come with the ale-py package."""
 from pathlib import Path
 
 import ale_py
@@ -26,8 +26,7 @@ TITLES = {
 
 
 class LastTwoFrames(gym.Wrapper):
-    """Shows people the last two frames at once, because some games draw things only in every other one. In Frogger you
-    would see either the frog or the cars in its lane."""
+    """Shows people the last two frames at once, because some games draw things only in every other one."""
 
     def reset(self, **options):
         self.screen, info = self.env.reset(**options)
@@ -40,23 +39,20 @@ class LastTwoFrames(gym.Wrapper):
         return self.screen, *rest
 
     def render(self):
-        """The brighter one of the two for every pixel."""
+        # np.maximum would mix the colours of the two frames.
         brighter = self.before.sum(axis=2, keepdims=True) > self.screen.sum(axis=2, keepdims=True)
         return np.where(brighter, self.before, self.screen)
 
 
 def make(title):
-    """The agent earns the game's own points and picks a button 15 times a second."""
-    # In many papers a button sticks 25% of the time (repeat_action_probability). Here it never does.
+    # By default, a button sticks 25% of the time (repeat_action_probability), as in many papers.
     game = gym.make(f"ALE/{title}-v5", frameskip=1, repeat_action_probability=0.0, render_mode="rgb_array")
-    # The standard Atari setup: wait a random moment before every game, press fire at the start of every life, hold
-    # each button for 4 frames, lay the last two frames over each other, shrink the picture, and treat losing a life
-    # as the end of a try. Only one part is left out: turning every score into +1 or -1.
+    # The usual setup: a step is 4 frames, and a lost life ends a try. clip_reward would turn every score into +1 or -1.
     return AtariWrapper(LastTwoFrames(Monitor(game)), clip_reward=False)
 
 
-def for_several(file, mode):
-    """A game for two or four players. The mode is Atari's number for that version of it."""
+def make_multiplayer(file, mode):
+    """A game for two or four players."""
     game = multi_agent_ale_py.ALEInterface()
     game.setFloat("repeat_action_probability", 0.0)
     game.loadROM(str(Path(ale_py.__file__).parent / "roms" / file))

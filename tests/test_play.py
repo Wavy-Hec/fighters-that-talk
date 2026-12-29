@@ -1,5 +1,4 @@
-"""play.py and watch.py: a person plays with and against trained agents, or watches them. The screen and the keyboard
-only exist in memory."""
+"""play.py and watch.py, with a screen and a keyboard that only exist in memory."""
 import ctypes
 import math
 import os
@@ -19,14 +18,15 @@ import vizdoom as vzd
 from stable_baselines3 import PPO
 
 import play
-from games.common import TeamGame, read_word
+from games.arena import WHITE, YELLOW
+from games.common import TeamGame
 from games.duel import DUELS
-from play import DOOM_GAMES, Window, WithPerson
+from play import DOOM_GAMES, CrewDoomWithPerson, TeamDoomWithPerson, Window
 
 ROOT = Path(__file__).parent.parent
 pytestmark = pytest.mark.skipif(not shutil.which("Xvfb"), reason="needs Xvfb, a screen that only exists in memory")
 STAND_STILL, WALK = np.zeros((4, 4), int), np.array([(1, 0, 0, 0)] * 4)
-QUIET = np.zeros((4, 5), int)  # the same in the talking game, where a word comes last
+QUIET = np.zeros((4, 5), int)  # the same, for games with pings or words
 X, Y, Z, ANGLE = (getattr(vzd.GameVariable, name) for name in ("POSITION_X", "POSITION_Y", "POSITION_Z", "ANGLE"))
 
 
@@ -45,8 +45,8 @@ def screen(monkeypatch):
 def match(screen):
     games = []
 
-    def start(**options):
-        games.append(WithPerson(Window(), **options))
+    def start(kind=TeamDoomWithPerson, **options):
+        games.append(kind(Window(), **options))
         games[-1].reset()
         return games[-1]
 
@@ -61,13 +61,13 @@ def place(doom):
 
 def test_real_time(match):
     game = match()
-    before, started = [place(doom) for doom in game.players], time.time()
+    before, started = [place(doom) for doom in game.programs], time.time()
     for _ in range(20):
         game.step(WALK)
-    moved = [math.dist(a, place(doom)) > 5 for a, doom in zip(before, game.players)]
+    moved = [math.dist(a, place(doom)) > 5 for a, doom in zip(before, game.programs)]
     assert not moved[0], "the agent moved the person's player"
     assert any(moved[1:])
-    assert time.time() - started > 2, "20 steps take 2.3 seconds in real time, so this ran too fast to play"
+    assert time.time() - started > 2, "20 steps take 2.3 seconds in real time"
 
 
 def test_match_length(match):
@@ -77,24 +77,24 @@ def test_match_length(match):
 
 
 class Keyboard:
-    """Presses keys on the pretend screen, the way a person would."""
+    """Presses keys on the pretend screen."""
 
     def __init__(self):
         self.x11, self.test = ctypes.CDLL("libX11.so.6"), ctypes.CDLL("libXtst.so.6")
         self.x11.XOpenDisplay.restype = ctypes.c_void_p
         self.x11.XDefaultRootWindow.restype = self.x11.XStringToKeysym.restype = ctypes.c_ulong
-        # Without this, any mistake ends the whole program, for example if the window is not visible yet.
-        self.ignore = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p)(lambda screen, mistake: 0)
+        # Without this, any X11 error ends the whole program, for example if the window is not visible yet.
+        self.ignore = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p)(lambda screen, error: 0)
         self.x11.XSetErrorHandler(self.ignore)
         self.screen = ctypes.c_void_p(self.x11.XOpenDisplay(None))
         self.desktop = ctypes.c_ulong(self.x11.XDefaultRootWindow(self.screen))
         deadline = time.time() + 40
-        while not self.click_into_the_window():
+        while not self.focus_window():
             assert time.time() < deadline, "there is no window that takes the keys"
             time.sleep(0.1)
 
-    def click_into_the_window(self):
-        """The game only gets the keys after that."""
+    def focus_window(self):
+        """Without the focus, the game gets no keys."""
         root, parent, focused, count = ctypes.c_ulong(), ctypes.c_ulong(), ctypes.c_ulong(), ctypes.c_uint()
         windows = ctypes.POINTER(ctypes.c_ulong)()
         self.x11.XQueryTree(self.screen, self.desktop, *map(ctypes.byref, (root, parent, windows, count)))
@@ -112,34 +112,57 @@ class Keyboard:
 
     def mouse_is_free(self):
         """Another program can only take hold of the mouse if the game has not locked it inside its window."""
-        nothing_special = 0, 0, 1, 1, 0, 0, 0
-        free = self.x11.XGrabPointer(self.screen, self.desktop, *nothing_special) == 0
+        free = self.x11.XGrabPointer(self.screen, self.desktop, 0, 0, 1, 1, 0, 0, 0) == 0  # 0 is GrabSuccess
         self.x11.XUngrabPointer(self.screen, 0)
         return free
 
 
-def test_keyboard(match):
-    game = match(hears="words")
-    player, keyboard = game.players[0], Keyboard()
-
+def test_walking(match):
+    game, keyboard = match(), Keyboard()
     keyboard.hold("w", True)
-    before = place(player)
+    before = place(game.programs[0])
     for _ in range(6):
-        game.step(QUIET)
+        game.step(STAND_STILL)
     keyboard.hold("w", False)
-    walked = math.dist(before, place(player))
+    walked = math.dist(before, place(game.programs[0]))
     assert walked > 60, f"holding W for 0.7 seconds only moved the player {walked:.0f} units"
 
+
+def test_a_person_walks_and_their_gunner_shoots(match):
+    game, keyboard = match(CrewDoomWithPerson, talk=True), Keyboard()
+    agents = QUIET.copy()
+    agents[0], agents[2] = (2, 2, 1, 1, 7), (2, 2, 2, 1, 7)  # what the agent presses for both red players
+    for key, walks in (("w", [1, 0, 0, 0]), ("Left", [0, 0, 1, 0]), ("d", [0, 0, 0, 1]), ("space", [0, 0, 0, 0])):
+        keyboard.hold(key, True)
+        for _ in range(3):
+            game.step(agents)
+        # Forward, back, step left and step right by the person. Turn left, turn right and shoot by the agent.
+        assert game.programs[0].get_last_action() == [*walks, 0, 1, 1], key
+        keyboard.hold(key, False)
+        game.step(agents)
+        game.step(agents)
+
+
+def test_saying_words(match):
+    game, keyboard = match(CrewDoomWithPerson, talk=True), Keyboard()
     for key in "1234567":
         keyboard.hold(key, True)
         for _ in range(3):
             pictures, *_ = game.step(QUIET)
         keyboard.hold(key, False)
         assert game.words.tolist() == [int(key), 0, 0, 0]
-        assert read_word(pictures[2]) == int(key), "the teammate did not hear it"
+        heard = np.flatnonzero(pictures[2].all(axis=(0, 2)))
+        assert heard.tolist() == list(range(12 * int(key) - 12, 12 * int(key))), "the gunner did not hear it"
         game.step(QUIET)
         game.step(QUIET)
     assert not game.words.any(), "letting go of the key should mean staying quiet"
+
+
+def test_the_last_word_counts(match, monkeypatch):
+    game, held = match(CrewDoomWithPerson, talk=True), iter([[7], [7, 4], [7, 4], [4]])  # in the 4 tics of a step
+    monkeypatch.setattr(game.window, "keys", lambda: ([], next(held)))
+    game.step(QUIET)
+    assert game.words[0] == 4
 
 
 def test_a_new_match_starts_from_the_beginning(match):
@@ -148,58 +171,57 @@ def test_a_new_match_starts_from_the_beginning(match):
     while not game.step(STAND_STILL)[2].any():
         pass
     assert game.points_so_far(0) == (0, 0) and game.steps == 0
-    assert all(doom.get_game_variable(vzd.GameVariable.HEALTH) == 100 for doom in game.players)
+    assert all(doom.get_game_variable(vzd.GameVariable.HEALTH) == 100 for doom in game.programs)
 
 
 @pytest.fixture
 def reads(match, monkeypatch):
-    """What a person reads in the window: the texts, and how far from the left each one is."""
+    """A function that returns the texts in the window, and how far from the left each one is."""
 
     def draw(game):
         texts = {}
-        monkeypatch.setattr(Window, "write", lambda self, text, *_, **place: texts.update(
-            {text.strip(): next(iter(place.values()))[0]}))
+
+        def write(self, text, font, colour, ground=None, **place):
+            [(x, _)] = place.values()  # for example midtop=(x, y)
+            texts[text.strip()] = x
+
+        monkeypatch.setattr(Window, "write", write)
         game._draw()
         return texts
 
     return draw
 
 
-def test_where_the_teammate_is_and_what_they_say(match, reads):
-    game = match(hears="words")
-    game.facts[:, :2] = game.at_the_start[:, :2]
-    game.facts[[0, 2], 2] = 100
+def test_where_the_teammate_is(match, reads):
+    game = match()
     game.facts[0, 3:6] = 0, 0, 90  # looking north
-    game.words[:] = 0
+    game.facts[[0, 2], 2] = 100
     for place, x in {(0, 500): 400, (-500, 0): 200, (500, 0): 600}.items():  # ahead, on the left, on the right
         game.facts[2, 3:5] = place
         assert reads(game)["teammate"] == pytest.approx(x)
-    game.words[2], game.facts[2, 5] = 3, 180
-    assert reads(game)["says 3"] == pytest.approx(200), "the teammate looks to the left"
-    game.words[2] = 0
-    assert "says 3" in reads(game), "a word stays for a moment"
-    for _ in range(40):
-        texts = reads(game)
-    assert "says 3" not in texts, "but not for longer than a second"
-    game.facts[2, 2], game.words[2] = 0, 5
-    texts = reads(game)
-    assert "teammate" not in texts and "says 5" in texts, "the agents also hear the dead"
-    game.reset()
-    assert "says 5" not in reads(game), "in the next match, nobody has said anything yet"
+    game.facts[2, 2] = 0
+    assert "teammate" not in reads(game), "the teammate is dead"
+
+
+def test_the_window_shows_what_the_words_mean(match, monkeypatch):
+    game, texts = match(CrewDoomWithPerson, talk=True), []
+    monkeypatch.setattr(Window, "write", lambda self, text, *_, ground, **place: texts.append((text.strip(), ground)))
+    game.best_words = [0, 6, 7, 4]
+    game.words[:] = 4, 6, 7, 6  # only yours counts
+    game._draw_strip()
+    assert texts == [("6 on the left", WHITE), ("7 in the middle", WHITE), ("4 on the right", YELLOW)]
 
 
 def test_where_the_pinged_rival_is(match, reads):
-    game = match(hears="pings")
+    game = match(ping=True)
     assert "rival" not in reads(game)
     game.facts[0, 3:6] = 0, 0, 90
     game.pings[0] = 1, (-500, 0), 26  # the teammate pinged player 1 there, until step 26
-    game.words[2] = 1
-    texts = reads(game)
-    assert texts["rival"] == pytest.approx(200) and "says 1" not in texts, "on the left"
+    assert reads(game)["rival"] == pytest.approx(200), "on the left"
     game.facts[0, 5] = 180  # you turn to the left
     assert reads(game)["rival"] == pytest.approx(400), "now it is straight ahead"
     game.reset()
-    assert "rival" not in reads(game), "in the next match, everybody is somewhere else"
+    assert "rival" not in reads(game), "a ping ends with its match"
 
 
 def test_score_clock_and_result(match, reads):
@@ -212,13 +234,13 @@ def test_score_clock_and_result(match, reads):
     game.window.tell(1.1, play.Level(2))
     assert "You won. Next: level 2" in reads(game)
     time.sleep(2)
-    assert "You won. Next: level 2" not in reads(game), "two seconds are enough"
+    assert "You won. Next: level 2" not in reads(game), "it only shows for two seconds"
 
 
 def test_ping_key(match):
-    game, keyboard = match(hears="pings"), Keyboard()
+    game, keyboard = match(ping=True), Keyboard()
     game.step(np.array([(0, 0, 0, 0, 1)] * 4))  # the agent pings with every player
-    assert game.words.tolist() == [0, 1, 1, 1], "but it must not ping for the person"
+    assert game.words.tolist() == [0, 1, 1, 1], "the agent must not ping for the person"
     keyboard.hold("1", True)
     for _ in range(3):
         game.step(QUIET)
@@ -227,14 +249,14 @@ def test_ping_key(match):
 
 
 def test_a_short_tap_pings(match, monkeypatch):
-    game, held = match(hears="pings"), iter([{pygame.K_1}, set(), set(), set()])  # in each of the 4 tics of a step
+    game, held = match(ping=True), iter([[1], [], [], []])  # in each of the 4 tics of a step
     monkeypatch.setattr(game.window, "keys", lambda: ([], next(held)))
     game.step(QUIET)
     assert game.words[0] == 1
 
 
 def test_only_1_pings(match):
-    game, keyboard = match(hears="pings"), Keyboard()
+    game, keyboard = match(ping=True), Keyboard()
     keyboard.hold("2", True)
     for _ in range(3):
         game.step(QUIET)
@@ -264,24 +286,27 @@ def test_a_tap_between_two_looks_at_the_keyboard():
         keyboard.hold(key, True)
         keyboard.hold(key, False)
     time.sleep(0.1)
-    assert window.keys() == (["ATTACK"], {pygame.K_1, pygame.K_SPACE})
-    assert window.keys() == ([], set()), "one tap is not two"
+    assert window.keys() == (["ATTACK"], [1])
+    assert window.keys() == ([], []), "a tap only counts once"
 
 
-def test_the_last_button_somebody_pressed_comes_last():
+def test_the_last_key_comes_last():
     window, keyboard = Window(), Keyboard()
 
     def after(key, down):
         keyboard.hold(key, down)
         time.sleep(0.1)
-        return window.keys()[0]
+        return window.keys()
 
-    assert after("Up", True) == ["MOVE_FORWARD"]
-    assert after("Right", True) == ["MOVE_FORWARD", "TURN_RIGHT"]
-    assert after("Up", False) == ["TURN_RIGHT"]
-    assert after("Up", True) == ["TURN_RIGHT", "MOVE_FORWARD"]
-    assert after("Right", False) == ["MOVE_FORWARD"]
-    assert after("Up", False) == []
+    assert after("Up", True) == (["MOVE_FORWARD"], [])
+    assert after("Right", True) == (["MOVE_FORWARD", "TURN_RIGHT"], [])
+    assert after("Up", False) == (["TURN_RIGHT"], [])
+    assert after("Up", True) == (["TURN_RIGHT", "MOVE_FORWARD"], [])
+    assert after("Right", False) == (["MOVE_FORWARD"], [])
+    assert after("Up", False) == ([], [])
+    assert after("7", True) == ([], [7])
+    assert after("4", True) == ([], [7, 4])
+    assert after("7", False) == ([], [4])
 
 
 def test_slow_steps_do_not_slow_down_the_game(monkeypatch):
@@ -301,8 +326,8 @@ def test_slow_steps_do_not_slow_down_the_game(monkeypatch):
 
 
 def test_other_keys_do_nothing(match):
-    game = match(hears="words")
-    player, keyboard, speed = game.players[0], Keyboard(), {}
+    game = match(ping=True)
+    player, keyboard, speed = game.programs[0], Keyboard(), {}
     # Normally Shift makes you run in Doom, Alt makes you step sideways, and T opens the chat.
     for key in [None, *"1234567", "Shift_L", "Alt_L", "Caps_Lock", "t"]:
         held = [one for one in (key, "Left") if one]
@@ -320,8 +345,8 @@ def test_other_keys_do_nothing(match):
             keyboard.hold(one, False)
         game.step(QUIET)
         game.step(QUIET)
-        if key and not key.isdigit():
-            assert game.words[0] == 0, f"{key} said a word"
+        if key != "1":
+            assert game.words[0] == 0, f"{key} pinged"
     assert speed[None] > 2
     # Running turns twice as fast.
     assert all(one == pytest.approx(speed[None], rel=0.35) for one in speed.values()), speed
@@ -357,7 +382,7 @@ def test_an_agent_with_other_buttons(tmp_path, monkeypatch, capsys):
 
 @contextmanager
 def running(*command):
-    """One of the scripts, started the way a person would. In the end, nothing that it started is left."""
+    """Start one of the scripts, and in the end kill everything it has started."""
     program = subprocess.Popen(
         [sys.executable, "-u", *command],
         cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True,
@@ -370,12 +395,12 @@ def running(*command):
 
 @pytest.fixture
 def playing(tmp_path, screen):
-    """Somebody who has just started a match with the included team, because there is no other one."""
-    with running("play.py", "doom-2v2-talk", "--runs", tmp_path) as program:
+    """play.py, once a match with the included team has started."""
+    with running("play.py", "doom-2v2-ping", "--runs", tmp_path) as program:
         deadline = time.time() + 40
         while copies_of_doom(program) < 4 and time.time() < deadline:
             time.sleep(0.2)
-        time.sleep(8)  # until everybody has joined the match
+        time.sleep(8)  # until all players have joined the match
         assert program.poll() is None, program.stderr.read()[-1500:]
         yield program
         time.sleep(1)
@@ -406,11 +431,12 @@ def test_rivals_in_surround_are_more_careless_on_lower_levels(number, share):
 
 
 class PretendMatch(TeamGame):
-    """Remembers what everybody presses. It is a draw after 4 steps, and then somebody closes the window."""
+    """Remembers what all players press. It ends in a draw after 4 steps, and then the window is closed."""
 
-    def __init__(self, window, hears):
+    def __init__(self, window):
         super().__init__(matches=1, choices=[3])
-        self.pressed = PretendMatch.pressed = []
+        self.pressed = []
+        PretendMatch.latest = self
 
     def reset(self):
         return np.zeros((4, 84, 84, 1), np.uint8)
@@ -419,17 +445,18 @@ class PretendMatch(TeamGame):
         if len(self.pressed) == 4:
             raise KeyboardInterrupt
         self.pressed.append(self.actions[:, 0].tolist())
-        almost_nothing = np.full(4, -1e-9, np.float32)  # what adding and subtracting the same damage can leave
+        rounding_error = np.full(4, -1e-9, np.float32)
         infos = [{"terminal_observation": np.zeros((84, 84, 1), np.uint8)} for _ in range(4)]
-        return self.reset(), almost_nothing, np.full(4, len(self.pressed) == 4), infos
+        return self.reset(), rounding_error, np.full(4, len(self.pressed) == 4), infos
 
 
 def test_a_draw_on_level_4(tmp_path, monkeypatch, capsys):
     (tmp_path / "doom-2v2").mkdir()
     (tmp_path / "doom-2v2" / "agent.zip").touch()
     choices = (np.full((4, 1), step) for step in range(9))
-    agent = SimpleNamespace(predict=lambda pictures: (next(choices), None), action_space=play.buttons("doom-2v2"))
-    monkeypatch.setattr(play, "WithPerson", PretendMatch)
+    agent = SimpleNamespace(
+        predict=lambda pictures: (next(choices), None), action_space=play.buttons("doom-2v2"), best_words=[0, 6, 7, 4])
+    monkeypatch.setitem(DOOM_GAMES, "doom-2v2", PretendMatch)
     monkeypatch.setattr(play.PPO, "load", lambda file: agent)
     monkeypatch.setattr(play.signal, "signal", lambda *_: None)
     monkeypatch.setattr(sys, "argv", ["play.py", "doom-2v2", "--runs", str(tmp_path), "--level", "4"])
@@ -438,7 +465,9 @@ def test_a_draw_on_level_4(tmp_path, monkeypatch, capsys):
     printed = capsys.readouterr().out
     assert f"This is the agent in {tmp_path / 'doom-2v2'}\n" in printed
     assert printed.endswith("\nIt is a draw. Next: level 4\n")
-    assert PretendMatch.pressed == [[0, 0, 0, 0], [1, 0, 1, 0], [2, 2, 2, 2], [3, 2, 3, 2]], "only the rivals are slow"
+    played = PretendMatch.latest
+    assert played.pressed == [[0, 0, 0, 0], [1, 0, 1, 0], [2, 2, 2, 2], [3, 2, 3, 2]], "only the rivals are slow"
+    assert played.best_words == [0, 6, 7, 4]
 
 
 def copies_of_doom(program):
@@ -449,7 +478,7 @@ def copies_of_doom(program):
 def test_escape(playing):
     Keyboard().hold("Escape", True)
     said, _ = playing.communicate(timeout=20)
-    assert playing.returncode == 0 and "Thanks for playing" in said
+    assert playing.returncode == 0 and said.endswith("stopped\n")
     assert "the agent that comes with the project" in said
 
 
@@ -481,16 +510,16 @@ def test_duel(game, key, monkeypatch):
         draws.add(len(pictures))
         return np.zeros((len(pictures), 1), int), None
 
-    still = SimpleNamespace(predict=predict)
+    agent = SimpleNamespace(predict=predict)
     monkeypatch.setattr(Window, "show", show)
     started = time.time()
     with pytest.raises(KeyboardInterrupt):
-        play.play_duel(game, still, window, play.Level(5))
+        play.play_duel(game, agent, window, play.Level(5))
     assert 1 < time.time() - started < 6, "90 pictures at 60 per second take 1.5 seconds"
     keyboard.hold(key, False)
     before, after = (pictures[n][:, 370:].astype(int) for n in (28, -1))  # nothing gets that far down by itself
     assert (abs(before - after).sum(axis=2) > 60).mean() > 0.001, "nothing moved"
-    assert draws == {5 if game == "surround-1v1" else 1}, "a careless move costs most in Surround"
+    assert draws == {5 if game == "surround-1v1" else 1}, "only in Surround, the agent draws five times"
 
 
 def test_a_match_ends_and_the_next_one_starts(monkeypatch, capsys):
@@ -524,7 +553,7 @@ def test_a_match_ends_and_the_next_one_starts(monkeypatch, capsys):
 
 @pytest.mark.parametrize("game", ["breakout", "doom-2v2-ping"])
 def test_watching(game, tmp_path, monkeypatch):
-    monkeypatch.delenv("PYGAME_HIDE_SUPPORT_PROMPT")  # play.py has set it in here, but it is not set for a person
+    monkeypatch.delenv("PYGAME_HIDE_SUPPORT_PROMPT")  # importing play.py has set it, but a person starts without it
     with running("watch.py", game, "--runs", tmp_path) as program:
         keyboard = Keyboard()
         time.sleep(3)
@@ -532,7 +561,7 @@ def test_watching(game, tmp_path, monkeypatch):
         keyboard.hold("Escape", True)
         said, problems = program.communicate(timeout=60)
         assert said.startswith("This is the agent that comes with the project"), problems[-1500:]
-        assert said.endswith("Thanks for watching!\n"), problems[-1500:]
+        assert said.endswith("stopped\n"), problems[-1500:]
         assert program.returncode == 0 and copies_of_doom(program) == 0
 
 
@@ -543,7 +572,7 @@ def test_stopped_while_starting(tmp_path):
             time.sleep(0.1)
         os.killpg(program.pid, signal.SIGINT)  # Ctrl+C reaches the script and everything it started
         said, problems = program.communicate(timeout=20)
-        assert said.endswith("Thanks for playing!\n") and "Traceback" not in problems
+        assert said.endswith("stopped\n") and "Traceback" not in problems
         assert copies_of_doom(program) == 0, "Doom is still running"
 
 

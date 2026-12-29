@@ -101,15 +101,16 @@ def test_misled_players_hear_the_next_match():
     assert (pictures == before).all(), "the other team needs these pictures too"
 
 
-@pytest.mark.parametrize("game, choice", [
-    ("doom-2v2-talk", (1, 5)), ("doom-2v2-ping", (1, 1)), ("doom-2v2-told", (1,)), ("pong-2v2-talk", (1, 5)),
+@pytest.mark.parametrize("game, choice, itself", [
+    ("doom-2v2-talk", (1, 5), "but misled"), ("pong-2v2-talk", (1, 5), "but misled"),
+    ("doom-2v2-ping", (1, 1), "but without pings"),
 ])
-def test_playing_the_silent_team(game, choice, run):
+def test_playing_the_silent_team(game, choice, itself, run):
     games, agent, silent = CountingGame(rows=len(choice)), Agent(*choice), Agent(1)
     equal = "0 won, 2 drawn, 0 lost, +0.0 points per match"  # both always press 1
     assert run(games, {game: agent, game[:8]: silent}) == [
         f"{game} against random buttons: 2 won, 0 drawn, 0 lost, +12.0 points per match",
-        f"{game} against itself, but misled: {equal}",
+        f"{game} against itself, {itself}: {equal}",
         f"{game} against the silent team: {equal}",
     ]
     assert all(pictures[:, :8].any() for pictures in agent.seen), "every other team hears something"
@@ -119,6 +120,13 @@ def test_playing_the_silent_team(game, choice, run):
     if game.endswith("-talk"):
         # The talking team has players 0 and 2 in the first match, and 1 and 3 in the second. Only they speak.
         assert (np.array(games.said)[:, :, 0] == [5, 0, 5, 0, 0, 5, 0, 5]).all()
+
+
+def test_only_one_side_pings(run):
+    games = CountingGame(rows=2)
+    lines = run(games, {"doom-2v2-ping": Agent(1, 1)}, matches=1)
+    assert lines[-1].startswith("doom-2v2-ping against itself, but without pings:"), "also with only one match"
+    assert (np.array(games.said)[:, :, 0] == [1, 0, 1, 0, 0, 1, 0, 1]).all()
 
 
 def test_playing_the_included_team(run, tmp_path):

@@ -9,8 +9,8 @@ depends on the version:
     nothing   doom-2v2
     words     doom-2v2-talk: with every step, their teammate says one of 7 words or stays quiet. A second marker shows
               which way the teammate is looking
-    pings     doom-2v2-ping: with every step, their teammate can point at the rival they see
-    rivals    doom-2v2-told: the code always points at the nearest rival, even if nobody sees them
+    pings     doom-2v2-ping: with every step, their teammate can ping the rival they see. Then a white block at the
+              edge of the view shows on which side that rival is
 """
 import math
 import os
@@ -30,7 +30,8 @@ from .arena import ARENA, WHITE, YELLOW, build_arena, seen_from_above
 from .common import WORDS, TeamGame, draw_word, shrink
 from .doom import BUTTONS, CHOICES, TICS, pressed
 
-HEARS = {"nothing": [], "words": [WORDS], "pings": [2], "rivals": []}  # and how many options that adds to a step
+HEARS = {"nothing": [], "words": [WORDS], "pings": [2]}  # and how many options that adds to a step
+PING_LASTS = 26  # steps, which is 3 seconds
 RULES = (
     "-deathmatch +teamplay 1 "  # two teams
     "+teamdamage 0 "  # teammates cannot hurt each other
@@ -98,22 +99,22 @@ def turn_to(player, place):
     return turn_to_angle(player, math.degrees(math.atan2(place[1] - player[4], place[0] - player[3])))
 
 
-def direction(player, place):
-    """The same as a word: 4 is straight ahead, 3 to 1 is further and further to the left, and 5 to 7 further and
-    further to the right."""
-    return 4 - ((round(turn_to(player, place) / (360 / 7)) + 3) % 7 - 3)
+def teammate_of(p):
+    return p - p % 4 + (p + 2) % 4
 
 
 class TeamDoom(TeamGame):
     """Players 0 and 2 are the red team, 1 and 3 the blue team. The next match has players 4 to 7, and so on."""
 
     patience = 60  # a match that gives no answer for this many seconds is frozen
+    hide_pings = False  # the lessons change this while a team trains
 
     def __init__(self, matches, hears="nothing", seconds=60, smooth=False):
         super().__init__(matches, CHOICES + HEARS[hears])
         self.hears = hears
         self.length = int(seconds * 35 / TICS)  # in steps
         self.smooth = smooth  # draw every tic, for films
+        self.first_seed = np.random.randint(2**30)  # so that players appear at other places every time
         self.threads = ThreadPoolExecutor(self.num_envs)
         self.folder = tempfile.TemporaryDirectory()
         self.log = Path(self.folder.name) / "doom.log"
@@ -139,7 +140,7 @@ class TeamDoom(TeamGame):
         doom.set_doom_scenario_path(str(self.map))
         doom.set_doom_map("map01")
         doom.set_doom_config_path(str(Path(self.folder.name) / f"{p}.ini"))  # or all players would share one file
-        doom.set_seed(match)  # so that matches start differently
+        doom.set_seed(self.first_seed + match)
         doom.set_mode(vzd.Mode.PLAYER)  # the game waits for the agent instead of running by itself
         doom.set_window_visible(False)
         doom.set_screen_resolution(vzd.ScreenResolution.RES_160X120)
@@ -188,6 +189,7 @@ class TeamDoom(TeamGame):
         self._restart()
         self.steps = 0
         self.words = np.zeros(self.num_envs, int)  # what every player said last, where 1 can also be a ping
+        self.pings = [None] * self.num_envs  # the last ping every player got: which rival, where, and until which step
         pictures = self._look()
         self.at_the_start = self.facts
         return pictures
@@ -239,6 +241,7 @@ class TeamDoom(TeamGame):
     def _look(self):
         """What every player sees now."""
         self._read()
+        self._ping()
         return np.stack([self._picture(p) for p in range(self.num_envs)])
 
     def _in_view(self, p):
@@ -257,12 +260,14 @@ class TeamDoom(TeamGame):
                     seen.append((first + away.argmin(), label))
         return seen
 
+    def _rivals_in_view(self, p):
+        return [(other, label) for other, label in self._in_view(p) if other % 2 != p % 2]
+
     def sights(self):
         """Where every player sees a rival, as a number from SIGHTS. If they see two, the larger one counts."""
         sights = np.zeros(self.num_envs, int)
         for p, state in enumerate(self.states):
-            rivals = [label for other, label in self._in_view(p) if other % 2 != p % 2]
-            if rivals:
+            if rivals := [label for _, label in self._rivals_in_view(p)]:
                 nearest = max(rivals, key=lambda label: label.width)
                 across = (nearest.x + nearest.width / 2) / state.screen_buffer.shape[1]  # from 0 to 1
                 sights[p] = 1 if across < 3 / 8 else 2 if across <= 5 / 8 else 3
@@ -273,22 +278,27 @@ class TeamDoom(TeamGame):
         if self.hears != "pings" or not self.words[p]:
             return None
         middle = self.states[p].screen_buffer.shape[1] / 2  # a person has a larger screen than agents
-        rivals = [(abs(label.x + label.width / 2 - middle), other)
-                  for other, label in self._in_view(p) if other % 2 != p % 2]
+        rivals = [(abs(label.x + label.width / 2 - middle), other) for other, label in self._rivals_in_view(p)]
         return min(rivals)[1] if rivals else None
 
-    def _nearest_rival(self, p):
-        first = p - p % 4
-        alive = [other for other in range(first, first + 4) if other % 2 != p % 2 and self.facts[other, 2] > 0]
-        return min(alive, key=lambda other: math.dist(self.facts[p, 3:5], self.facts[other, 3:5]), default=None)
+    def _ping(self):
+        """A ping marks the place where that rival is now. It stays for 3 seconds, or until they die."""
+        for p in range(self.num_envs):
+            rival = self._pinged(teammate_of(p))
+            if rival is not None:
+                self.pings[p] = rival, self.facts[rival, 3:5].copy(), self.steps + PING_LASTS
+            elif self.pings[p]:
+                rival, _, end = self.pings[p]
+                if self.steps >= end or self.facts[rival, 2] <= 0:
+                    self.pings[p] = None
 
-    def _heard(self, p):
-        """The word for player p."""
-        teammate = p - p % 4 + (p + 2) % 4
-        if self.hears == "words":
-            return self.words[teammate]
-        rival = self._nearest_rival(p) if self.hears == "rivals" else self._pinged(teammate)
-        return direction(self.facts[p], self.facts[rival, 3:5]) if rival is not None else 0
+    def _ping_side(self, p):
+        """On which side player p sees the ping they got: "left", "right" or None. There is none while they see a rival
+        themselves, or already look that way."""
+        if self.hide_pings or not self.pings[p] or self._rivals_in_view(p):
+            return None
+        turn = turn_to(self.facts[p], self.pings[p][1])
+        return "left" if turn > 25 else "right" if turn < -25 else None
 
     def _picture(self, p):
         """What player p sees. Rivals are painted white and the teammate black: red and blue look alike in grey."""
@@ -296,18 +306,22 @@ class TeamDoom(TeamGame):
         for other, label in self._in_view(p):
             view[self.states[p].labels_buffer == label.value] = 0 if other % 2 == p % 2 else 255
         picture = shrink(view)
-        draw_word(picture, self._heard(p))  # empty in doom-2v2, so all versions see the same part of the screen
+        # Without words this strip stays empty, so all versions see the same part of the screen.
+        draw_word(picture, self.words[teammate_of(p)] if self.hears == "words" else 0)
         # Below it are the markers for the teammate. The middle is straight ahead.
         picture[8:12] = 0
         for turn, brightness in self._markers(p):
             middle = 42 - round(turn / 180 * 38)
             picture[8:12, middle - 2 : middle + 2] = brightness
+        if side := self._ping_side(p):
+            edge = 8 if side == "left" else 70
+            picture[40:49, edge : edge + 6] = 255  # as white as a rival, because players turn to those anyway
         return picture
 
     def _markers(self, p):
         """What player p gets to know about their teammate while they live: which way they are, in white. A word is no
         use without knowing where the speaker looks. So with words, a grey marker shows which way that is, too."""
-        me, teammate = self.facts[p], self.facts[p - p % 4 + (p + 2) % 4]
+        me, teammate = self.facts[p], self.facts[teammate_of(p)]
         if teammate[2] <= 0:
             return []
         looking = [(turn_to_angle(me, teammate[5]), 128)] if self.hears == "words" else []
@@ -335,23 +349,23 @@ class TeamDoom(TeamGame):
 
     def get_images(self):
         """Each match for people watching: a map from above, then the red team's two views on the left and the blue
-        team's on the right. In each view, a white marker shows which way the teammate is, a grey one which way they
-        look if they can talk, and a yellow one which way the rival is that the player hears about."""
+        team's on the right. In each view, a white marker shows which way the teammate is, and a grey one which way
+        they look if they can talk. A yellow block is a ping. The agents see it in white."""
         matches = []
         for first in range(0, self.num_envs, 4):
             views = [self.states[p].screen_buffer.copy() for p in range(first, first + 4)]
             for player, view in enumerate(views):
                 view[:4] = BLUE if player % 2 else RED
-                me, teammate, heard = first + player, first + (player + 2) % 4, self._heard(first + player)
+                me = first + player
                 for turn, brightness in self._markers(me):
                     middle, row = 80 - round(turn / 180 * 74), 5 if brightness == 255 else 9
                     view[row : row + 3, middle - 5 : middle + 5] = brightness
-                if heard and self.hears != "words":
-                    middle = 80 + round((heard - 4) / 3.5 * 74)
-                    view[9:12, middle - 5 : middle + 5] = YELLOW
-                if self.words[me] and self._heard(teammate):  # a ping without a rival in view does nothing
-                    word = "ping" if self.hears == "pings" else str(self.words[me])
-                    cv2.putText(view, word, (5, 28), cv2.FONT_HERSHEY_SIMPLEX, 0.6, WHITE, 2)
+                if side := self._ping_side(me):
+                    edge = 15 if side == "left" else 133
+                    view[57:70, edge : edge + 12] = YELLOW
+                if self._pinged(me) is not None or self.hears == "words" and self.words[me]:
+                    says = "ping" if self.hears == "pings" else str(self.words[me])
+                    cv2.putText(view, says, (5, 28), cv2.FONT_HERSHEY_SIMPLEX, 0.6, WHITE, 2)
             matches.append(np.vstack([self._map(first), np.hstack(views[:2]), np.hstack(views[2:])]))
         return matches
 

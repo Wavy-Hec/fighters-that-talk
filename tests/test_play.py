@@ -184,18 +184,20 @@ def test_where_the_teammate_is_and_what_they_say(match, reads):
     game.facts[2, 2], game.words[2] = 0, 5
     texts = reads(game)
     assert "teammate" not in texts and "says 5" in texts, "the agents also hear the dead"
+    game.reset()
+    assert "says 5" not in reads(game), "in the next match, nobody has said anything yet"
 
 
 def test_where_the_pinged_rival_is(match, reads):
     game = match(hears="pings")
-    game._pinged = lambda p: None
     assert "rival" not in reads(game)
-    game.facts[0, 3:6], game.facts[1, 3:5] = (0, 0, 90), (-500, 0)
-    game._pinged = lambda p: {2: 1}.get(p)  # the teammate points at player 1
-    assert reads(game)["rival"] == pytest.approx(200), "on the left"
-    game._pinged = lambda p: None
-    game.facts[0, 5] = 180  # you turn to the left, while nobody pings any more
-    assert reads(game)["rival"] == pytest.approx(400), "now they are straight ahead"
+    game.facts[0, 3:6] = 0, 0, 90
+    game.pings[0] = 1, (-500, 0), 26  # the teammate pinged player 1 there, until step 26
+    game.words[2] = 1
+    texts = reads(game)
+    assert texts["rival"] == pytest.approx(200) and "says 1" not in texts, "on the left"
+    game.facts[0, 5] = 180  # you turn to the left
+    assert reads(game)["rival"] == pytest.approx(400), "now it is straight ahead"
     game.reset()
     assert "rival" not in reads(game), "in the next match, everybody is somewhere else"
 
@@ -215,12 +217,19 @@ def test_score_clock_and_result(match, reads):
 
 def test_ping_key(match):
     game, keyboard = match(hears="pings"), Keyboard()
-    game.step(QUIET)
-    assert game.words[0] == 0
+    game.step(np.array([(0, 0, 0, 0, 1)] * 4))  # the agent pings with every player
+    assert game.words.tolist() == [0, 1, 1, 1], "but it must not ping for the person"
     keyboard.hold("1", True)
     for _ in range(3):
         game.step(QUIET)
     keyboard.hold("1", False)
+    assert game.words[0] == 1
+
+
+def test_a_short_tap_pings(match, monkeypatch):
+    game, held = match(hears="pings"), iter([{pygame.K_1}, set(), set(), set()])  # in each of the 4 tics of a step
+    monkeypatch.setattr(game.window, "keys", lambda: ([], next(held)))
+    game.step(QUIET)
     assert game.words[0] == 1
 
 
@@ -246,6 +255,17 @@ def test_a_quick_tap_on_escape():
         pygame.event.post(pygame.event.Event(kind, key=pygame.K_ESCAPE))
     with pytest.raises(KeyboardInterrupt):
         window.keys()
+
+
+def test_a_tap_between_two_looks_at_the_keyboard():
+    window, keyboard = Window(), Keyboard()
+    window.keys()
+    for key in ("1", "space"):
+        keyboard.hold(key, True)
+        keyboard.hold(key, False)
+    time.sleep(0.1)
+    assert window.keys() == (["ATTACK"], {pygame.K_1, pygame.K_SPACE})
+    assert window.keys() == ([], set()), "one tap is not two"
 
 
 def test_the_last_button_somebody_pressed_comes_last():

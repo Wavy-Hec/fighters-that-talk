@@ -92,10 +92,18 @@ class SpeakingLessons(BaseCallback):
 
 
 class PingLessons(SpeakingLessons):
-    """Lessons for teams that ping. What a ping means is fixed: there is a rival, that way. So they only teach when to
-    ping. The two cases, with a rival and without, count equally in total, however many pictures there are of each."""
+    """Lessons for teams that ping. What a ping means is fixed: there is a rival, on that side. So they only teach when
+    to ping. The two cases, with a rival and without, count equally in total, however many pictures there are of each.
+
+    While a team trains, nobody sees the pings. Afterwards players turn to them because they are as white as a rival.
+    Teams that saw pings in training hardly did, probably because a crate hides most pinged rivals. So turning to them
+    seldom paid off."""
 
     options = 2  # quiet or ping
+
+    def _on_training_start(self):
+        super()._on_training_start()
+        self.training_env.set_attr("hide_pings", True)
 
     def what_words_tell(self):
         nowhere, *somewhere = self.counts.sum(axis=0) / self.counts.sum()  # how often players saw a rival there

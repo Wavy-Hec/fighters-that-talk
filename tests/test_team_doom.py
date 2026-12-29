@@ -19,7 +19,7 @@ import vizdoom as vzd
 
 from games import team_doom
 from games.common import read_word
-from games.team_doom import BLUE, RED, WHITE, YELLOW, TeamDoom, direction, own_points, team_points, turn_to
+from games.team_doom import BLUE, RED, WHITE, YELLOW, TeamDoom, own_points, team_points, turn_to
 
 ROOT = Path(__file__).parent.parent
 # One choice from every row: walk, step sideways, turn, shoot.
@@ -33,6 +33,7 @@ def match():
     games = []
 
     def start(**options):
+        np.random.seed(0)  # so that the players start at the same places every time
         games.append(TeamDoom(matches=1, **options))
         games[-1].reset()
         return games[-1]
@@ -115,6 +116,16 @@ def test_everybody_starts_alive(match):
         assert not any(doom.is_player_dead() for doom in game.players)
 
 
+def test_every_start_is_different():
+    places = set()
+    for _ in range(3):
+        games = TeamDoom(matches=2)
+        games.reset()
+        places |= {str(sorted(match[:, 3:5].tolist())) for match in (games.facts[:4], games.facts[4:])}
+        games.close()
+    assert len(places) > 3, "in several of these six matches, the players appeared at the same places"
+
+
 def test_match_goes_on_after_a_kill(match):
     game, swings, deaths = match(seconds=600), 0, 0
     for _ in range(1500):
@@ -180,8 +191,9 @@ def test_team_colours(match):
         for p in range(4):
             for other in {0, 1, 2, 3} - {p}:
                 label, state = seen_by(game, p, other), game.players[p].get_state()
-                if label and label.width >= 16:
-                    red, _, blue = state.screen_buffer[state.labels_buffer == label.value].mean(axis=0)
+                pixels = state.screen_buffer[state.labels_buffer == label.value] if label else []
+                if len(pixels) >= 100:  # large enough, and not behind somebody else
+                    red, _, blue = pixels.mean(axis=0)
                     redness["blue" if other % 2 else "red"].append(red - blue)
         if min(map(len, redness.values())) >= 9:
             break
@@ -206,21 +218,11 @@ def test_no_words_without_talk(match):
     assert not pictures[:, :8].any() and all(picture[12:].any() for picture in pictures)
 
 
-@pytest.mark.parametrize("facing, way, word", [
-    (90, 90, 4), (90, 115, 4), (90, 65, 4), (90, 140, 3), (90, 180, 2), (90, 250, 1), (90, 40, 5), (90, 0, 6),
-    (90, 300, 7), (350, 10, 4), (10, 350, 4),
-])
-def test_direction(facing, way, word):
-    player = np.array([0, 0, 100, 50, 70, facing])  # damage taken, deaths, health, x, y, angle
-    place = 50 + 300 * math.cos(math.radians(way)), 70 + 300 * math.sin(math.radians(way))
-    assert direction(player, place) == word
-
-
 class PretendMatches(TeamDoom):
     """Two matches without Doom. Every player looks north, and sees the bodies that `show` puts on their screen."""
 
     def __init__(self, hears="nothing"):
-        self.num_envs, self.hears, self.words = 8, hears, np.zeros(8, int)
+        self.num_envs, self.hears, self.words, self.pings = 8, hears, np.zeros(8, int), [None] * 8
         self.facts = np.zeros((8, 7))
         self.facts[:, 2] = 100
         self.facts[:, 3:5] = [[1000 * p, 0] for p in range(8)]
@@ -231,6 +233,9 @@ class PretendMatches(TeamDoom):
             labels_buffer=np.ones((120, 160), np.uint8),
             labels=[],
         ) for _ in range(8)]
+
+    def _read(self):
+        pass
 
     def show(self, viewer, x, y, category="Player", screen_x=80, width=0):
         self.states[viewer].labels.append(SimpleNamespace(
@@ -250,61 +255,131 @@ def test_where_they_see_a_rival():
     assert matches.sights().tolist() == [0, 1, 2, 3, 0, 3, 2, 0]
 
 
-def test_told_team_hears_the_nearest_rival():
-    matches = PretendMatches(hears="rivals")
-    matches.facts[4, 3:5], matches.facts[6, 3:5] = (0, 0), (0, 10)  # player 6 is the teammate
-    matches.facts[5, 3:5], matches.facts[7, 3:5] = (0, 300), (-500, 0)
-    assert read_word(matches._picture(4)) == 4
-    matches.facts[5, 2] = 0
-    assert read_word(matches._picture(4)) == 2, "the nearest rival is dead, and the other one is on the left"
-    matches.facts[7, 2] = 0
-    assert read_word(matches._picture(4)) == 0
+def sides(matches):
+    """On which side every player of the second match sees the white block of a ping."""
+    for state in matches.states:
+        state.labels_buffer[:] = 0  # so that nobody is painted white
+    pictures = matches._look()
+    assert not pictures[:, :8].any() and (pictures[:4, 12:] == 90).all(), "nobody pinged in the first match"
+    white = pictures[4:, 12:, :, 0] == 255
+    left, right = white[:, 28:37, 8:14].all(axis=(1, 2)), white[:, 28:37, 70:76].all(axis=(1, 2))
+    assert (white.sum(axis=(1, 2)) == 9 * 6 * (left | right)).all(), "nothing else is white"
+    return ["left" if on_left else "right" if on_right else "" for on_left, on_right in zip(left, right)]
 
 
-def test_ping_shows_the_rival_a_teammate_sees():
+def ping_on_the_left():
+    """Player 6 sees player 5 and pings them for player 4, who has to turn to the left to see them."""
     matches = PretendMatches(hears="pings")
-    matches.facts[4, 3:5], matches.facts[6, 3:5] = (0, 0), (900, 900)  # player 6 pings for player 4
-    matches.facts[5, 3:5], matches.facts[7, 3:5] = (-300, 0), (300, 0)
-    assert read_word(matches._picture(4)) == 0, "nobody pinged"
+    matches.facts[4:, 3:5] = (700, 200), (400, 200), (700, 1000), (1000, 200)
+    matches.show(6, 400, 200, screen_x=60)
     matches.words[6] = 1
-    assert read_word(matches._picture(4)) == 0, "the teammate sees nobody"
-    matches.show(6, -300, 0, screen_x=20)
-    assert read_word(matches._picture(4)) == 2, "player 5 is on the left of player 4"
-    matches.show(6, 300, 0, screen_x=70)
-    assert read_word(matches._picture(4)) == 6, "player 7 is closer to where the teammate aims"
+    return matches
+
+
+def test_ping_shows_on_which_side_the_rival_is():
+    matches = ping_on_the_left()
+    assert sides(matches) == ["left", "", "", ""]
+    matches.show(6, 1000, 200, screen_x=30, width=100)
+    assert sides(matches) == ["right", "", "", ""], "the middle of player 7 is closer to where the teammate aims"
+
+
+def test_who_can_ping_whom():
+    matches = ping_on_the_left()
+    matches.facts[6, 2] = 0
+    assert sides(matches) == ["left", "", "", ""], "players who have just died can still ping"
+    matches = ping_on_the_left()
     matches.words[6] = 0
+    assert sides(matches) == [""] * 4, "nobody pinged"
     matches.words[5] = 1
-    assert [read_word(matches._picture(p)) for p in range(8)] == [0] * 8, "only a teammate can ping for you"
+    assert sides(matches) == [""] * 4, "player 5 pings, but sees nobody"
     matches.words[5], matches.words[6] = 0, 1
     matches.states[6].labels.clear()
-    matches.show(6, 0, 0)
-    assert read_word(matches._picture(4)) == 0, "you cannot ping your teammate"
+    matches.show(6, 700, 200)
+    assert sides(matches) == [""] * 4, "you cannot ping your teammate"
+
+
+def test_a_word_is_not_a_ping():
+    matches = ping_on_the_left()
+    matches.hears = "words"
+    assert read_word(matches._look()[4]) == 1 and matches.pings == [None] * 8
+
+
+def test_ping_stays_for_3_seconds():
+    matches = ping_on_the_left()
+    sides(matches)
+    matches.steps = 10
+    assert sides(matches) == ["left", "", "", ""], "player 6 pings again, so the 3 seconds start again"
+    matches.words[6], matches.facts[5, 3:5] = 0, (1000, 200)
+    matches.steps = 35
+    assert sides(matches) == ["left", "", "", ""], "it shows where the rival was, not where they are now"
+    matches.steps = 36
+    assert sides(matches) == [""] * 4
+
+
+def test_the_next_ping_replaces_the_last_one():
+    matches = ping_on_the_left()
+    sides(matches)
+    matches.facts[5, 3:5] = 1000, 200
+    matches.states[6].labels.clear()
+    matches.show(6, 1000, 200)
+    assert sides(matches) == ["right", "", "", ""], "the rival has moved to the other side"
+
+
+def test_ping_ends_when_that_rival_dies():
+    matches = ping_on_the_left()
+    sides(matches)
+    matches.words[6], matches.facts[7, 2] = 0, 0
+    assert sides(matches) == ["left", "", "", ""], "the other rival died"
+    matches.facts[5, 2] = 0
+    assert sides(matches) == [""] * 4
+    matches.facts[5, 2] = 100
+    assert sides(matches) == [""] * 4, "they are back, but at another place"
+
+
+def test_when_a_ping_is_hidden():
+    matches = ping_on_the_left()
+    sides(matches)
+    matches.words[6] = 0  # from here on, it is still the same ping
+    matches.show(4, 1000, 200)
+    assert sides(matches) == [""] * 4, "player 4 sees a rival, and should not turn away from them"
+    matches.states[4].labels.clear()
+    matches.show(4, 700, 1000)  # now they only see their teammate
+    for facing, side in {154: "left", 156: "", 204: "", 206: "right"}.items():  # that place is at 180 degrees
+        matches.facts[4, 5] = facing
+        assert sides(matches) == [side, "", "", ""], "within 25 degrees, player 4 already looks that way"
+    matches.hide_pings = True
+    assert sides(matches) == [""] * 4, "nobody sees pings while a team trains"
 
 
 def test_ping_from_a_larger_screen():
-    matches = PretendMatches(hears="pings")
-    matches.facts[4, 3:5], matches.facts[5, 3:5], matches.facts[7, 3:5] = (0, 0), (-300, 0), (300, 0)
-    matches.states[6].screen_buffer = np.zeros((600, 800, 3), np.uint8)  # player 6 is a person who pings for player 4
-    matches.words[6] = 1
-    matches.show(6, -300, 0, screen_x=100)
-    matches.show(6, 300, 0, screen_x=390)
-    assert read_word(matches._picture(4)) == 6, "player 7 is in the middle of an 800 pixels wide screen"
+    matches = ping_on_the_left()
+    matches.states[6] = SimpleNamespace(  # player 6 is a person
+        screen_buffer=np.full((600, 800, 3), 90, np.uint8), labels_buffer=np.ones((600, 800), np.uint8), labels=[])
+    matches.show(6, 400, 200, screen_x=100)
+    matches.show(6, 1000, 200, screen_x=390)
+    assert sides(matches) == ["right", "", "", ""], "player 7 is in the middle of an 800 pixels wide screen"
 
 
-def test_told_team_hears_where_rivals_are(match):
-    game, places = match(hears="rivals", seconds=600), {3: [], 4: [], 5: []}
-    for _ in range(1500):
-        pictures, *_ = game.step(np.array([hunt(game, p, []) for p in range(4)]))
-        for p in range(4):
-            rivals = [q for q in (1 - p % 2, 3 - p % 2) if game.facts[q, 2] > 0]
-            nearest = min(rivals, key=lambda q: math.dist(game.facts[q, 3:5], game.facts[p, 3:5]), default=None)
-            label = seen_by(game, p, nearest) if nearest is not None else None
-            if label:
-                places[read_word(pictures[p])].append(label.x + label.width / 2)
-        if min(map(len, places.values())) >= 5:
+def test_turning_to_the_side_of_a_ping_finds_the_rival(match):
+    game, found = match(hears="pings", seconds=600), 0
+
+    def ping():
+        """As if player 2 always pinged player 1, even without seeing them."""
+        game.pings[0] = 1, game.facts[1, 3:5], game.steps + 1
+
+    game._ping = ping
+    for _ in range(40):
+        pictures = game.reset()
+        for _ in range(25):  # a full turn takes about 25 steps
+            left, right = (pictures[0, 40:49, 8:14] == 255).all(), (pictures[0, 40:49, 70:76] == 255).all()
+            if not left and not right:
+                break
+            pictures, *_ = game.step(np.array([TURN_LEFT if left else TURN_RIGHT, NOTHING, NOTHING, NOTHING]))
+        assert not left and not right, "the ping never went away, so it must be on the wrong side"
+        found += seen_by(game, 0, 1) is not None
+        if found == 3:
             break
-    # The screen is 160 wide and shows 90 degrees. Straight ahead is 51 of those, so about 41 to 118.
-    assert max(places[3]) < 48 and min(places[4]) > 34 and max(places[4]) < 125 and min(places[5]) > 111, places
+    assert found == 3, "sometimes a crate hides the rival, but not that often"
 
 
 @pytest.mark.parametrize("facing, direction, turn", [
@@ -341,7 +416,7 @@ def test_grey_marker_shows_which_way_the_teammate_looks():
         assert marker_in(picture) == pytest.approx(22.5, abs=1)
         assert marker_in(picture, 128) == pytest.approx(column, abs=1)
     matches.facts[6, 5] = 0
-    for hears in ("nothing", "pings", "rivals"):
+    for hears in ("nothing", "pings"):
         matches.hears = hears
         assert marker_in(matches._picture(4), 128) is None, "only words need it"
     matches.hears, matches.facts[6, 2] = "words", 0
@@ -477,32 +552,43 @@ def test_points_so_far():
 
 
 def test_film_shows_what_players_hear():
-    def dash(colour):
-        """Where the dash with this colour is in the view of player 4, who is in the second match."""
-        view = matches.get_images()[1][240:360, :160]
-        columns = np.flatnonzero((view[4:20, 30:] == colour).all(axis=2).any(axis=0)) + 30
+    def view():
+        """What the film shows of player 4, who is in the second match."""
+        return matches.get_images()[1][240:360, :160]
+
+    def marker(colour):
+        columns = np.flatnonzero((view()[4:20, 30:] == colour).all(axis=2).any(axis=0)) + 30
         return columns.mean() if len(columns) else None
+
+    def ping():
+        columns = np.flatnonzero((view() == YELLOW).all(axis=2).any(axis=0))
+        return None if not len(columns) else "left" if columns.max() < 40 else "right" if columns.min() > 120 else "?"
 
     def text():
         """If something is written in the view of player 6, the teammate."""
         return (matches.get_images()[1][360 + 13 : 360 + 40, 5:60] == WHITE).all(axis=2).any()
 
     matches = PretendMatches(hears="pings")
-    matches.facts[4, 3:5], matches.facts[6, 3:5], matches.facts[5, 3:5] = (0, 0), (300, 0), (0, 300)
+    matches.facts[4:7, 3:5] = (700, 200), (400, 200), (1000, 200)
     matches.words[6] = 1
-    assert dash(YELLOW) is None and not text(), "they press the button, but they see nobody"
+    matches._look()
+    assert marker(WHITE) == pytest.approx(80 + 37, abs=1), "the teammate is on the right"
+    assert not ping() and not text(), "they press the button, but they see nobody"
+    matches.show(6, 400, 200)
+    matches._look()
+    assert ping() == "left" and text()
+    matches.facts[4, 5] = 270
+    assert ping() == "right", "player 4 looks the other way now"
+    matches.facts[4, 5] = 180
+    assert not ping(), "the film shows no block that the agents do not see"
+    matches.facts[4, 5] = 90
     matches.words[6] = 0
-    matches.show(6, 0, 300)
-    assert dash(WHITE) == pytest.approx(80 + 37, abs=1), "the teammate is on the right"
-    assert dash(YELLOW) is None and not text(), "nobody pinged"
-    matches.words[6] = 1
-    assert dash(YELLOW) == pytest.approx(80, abs=1) and text(), "the pinged rival is straight ahead"
-    matches.facts[6, 3:5] = 0, 200
-    assert dash(WHITE) == dash(YELLOW) == pytest.approx(80, abs=1), "one must not hide the other"
-    matches.hears = "words"
-    assert dash(YELLOW) is None and text(), "a word can mean anything"
+    assert ping() == "left" and not text(), "a ping stays for a while"
+    matches.hears, matches.pings[4] = "words", None
+    matches.words[6] = 3
+    assert not ping() and text(), "a word can mean anything"
     matches.facts[6, 5] = 0
-    assert dash((128, 128, 128)) == pytest.approx(80 + 37, abs=1), "the teammate looks to the right"
+    assert marker((128, 128, 128)) == pytest.approx(80 + 37, abs=1), "the teammate looks to the right"
 
 
 def doom_copies(*whose):

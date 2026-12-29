@@ -174,3 +174,4 @@ def test_players_learn_to_ping_when_they_see_a_rival(tmp_path, monkeypatch):
     agent.learn(8 * 32 * agent.n_envs, PingLessons())
     nowhere, *rival = how_often_they_ping()
     assert nowhere < 0.3 and min(rival) > 0.6
+    assert agent.env.unwrapped.hide_pings, "players would learn that a ping is not a rival"

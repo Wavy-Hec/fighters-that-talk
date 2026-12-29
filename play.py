@@ -29,7 +29,7 @@ DOOM_HELP = """
   Walk and turn    arrow keys, not the mouse. W A S D walk and step sideways
   Shoot            Ctrl or space
   Talk             in doom-2v2-talk, hold 1 to 7 to say that word
-  Ping             in doom-2v2-ping, hold 1 to show your teammate the rival you see
+  Ping             in doom-2v2-ping, press 1 to show your teammate the rival you see
   Stop             Escape, or close the window
 
 You are on the red team. Every 100 damage and every kill is a point, and after a minute the team with more points wins.
@@ -85,14 +85,16 @@ class Window:
         self.show()
 
     def keys(self):
-        """The buttons that the person holds down, in the order in which they pressed them, and all their keys."""
+        """The buttons that the person holds down, in the order in which they pressed them, and all their keys. A quick
+        tap since the last look counts too."""
         for event in pygame.event.get():
             if event.type == pygame.QUIT or event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
                 raise KeyboardInterrupt
-        held = pygame.key.get_pressed()
-        self.down = [key for key in self.down if held[key]]
-        self.down += [key for key in KEYS if held[key] and key not in self.down]
-        return [KEYS[key] for key in self.down], held
+        held, tapped = pygame.key.get_pressed(), pygame.key.get_just_pressed()
+        keys = {key for key in (*KEYS, *WORD_KEYS["words"]) if held[key] or tapped[key]}
+        self.down = [key for key in self.down if key in keys]
+        self.down += [key for key in KEYS if key in keys and key not in self.down]
+        return [KEYS[key] for key in self.down], keys
 
     def wait(self, per_second):
         """Until the next picture is due. If the game was slow, it can catch up with 4 pictures, but not with more."""
@@ -128,7 +130,7 @@ class WithPerson(TeamDoom):
     def __init__(self, window, **options):
         super().__init__(matches=1, **options)
         self.window = window
-        self.news, self.fresh = None, 0  # the last ping or word of the teammate, and for how many more tics to show it
+        self.heard, self.fresh = 0, 0  # the last word of the teammate, and for how many more tics to show it
 
     def _settings(self, p):
         doom = super()._settings(p)
@@ -148,10 +150,12 @@ class WithPerson(TeamDoom):
 
     def _play(self):
         """Play 4 of Doom's 35 tics per second."""
+        self.words[0] = 0
         for _ in range(TICS):
-            down, held = self.window.keys()
+            down, keys = self.window.keys()
             self.players[0].set_action([button in down for button in BUTTONS])
-            self.words[0] = max([key - pygame.K_0 for key in WORD_KEYS[self.hears] if held[key]], default=0)
+            said = [key - pygame.K_0 for key in WORD_KEYS[self.hears] if key in keys]
+            self.words[0] = max(said, default=self.words[0])  # a short tap counts for the whole step
             self.window.wait(35)
             self._everyone(lambda p: self.players[p].advance_action(1, True))
             self._read()
@@ -167,17 +171,16 @@ class WithPerson(TeamDoom):
         window.draw(self.states[0].screen_buffer)
         pygame.draw.rect(window.picture, BLACK, (0, 0, WIDTH, 42))
         pygame.draw.line(window.picture, GREY, (WIDTH / 2, 0), (WIDTH / 2, 42))
-        me, teammate, rival = self.facts[0], self.facts[2], self._pinged(2)
+        me, teammate = self.facts[0], self.facts[2]
         if teammate[2] > 0:
             self._point("teammate", turn_to(me, teammate[3:5]), 2, WHITE)
-        if rival is not None or (self.hears == "words" and self.words[2]):
-            self.news, self.fresh = self.words[2] if rival is None else self.facts[rival, 3:5], 35  # one second
+        if self.pings[0]:
+            self._point("rival", turn_to(me, self.pings[0][1]), 22, YELLOW)
+        if self.hears == "words" and self.words[2]:
+            self.heard, self.fresh = self.words[2], 35  # one second
         if self.fresh:
-            if self.hears == "words":
-                looking = turn_to_angle(me, teammate[5])  # a word is about what they see there
-                self._point(f"says {self.news}", looking, 22, YELLOW)
-            else:
-                self._point("rival", turn_to(me, self.news), 22, YELLOW)
+            looking = turn_to_angle(me, teammate[5])  # a word is about what they see there
+            self._point(f"says {self.heard}", looking, 22, YELLOW)
             self.fresh -= 1
 
         red, blue = self.points_so_far(0)

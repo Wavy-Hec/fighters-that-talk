@@ -2,7 +2,7 @@
 
 This program learns to play Doom, Pong, Pokémon Red and other games by trial and error. While it plays, all it gets is a small grey picture of the screen, and all it can do is press buttons.
 
-In some of the games, teammates can also talk. Either they say one of seven words, and settle during training which word stands for what they see. Or they ping a rival, and their teammate sees which way that rival is.
+In some of the games, teammates can also talk. Either they say one of seven words, and settle during training which word stands for what they see. Or they ping a rival, and their teammate sees on which side that rival is.
 
 You can [play yourself](#play-it-yourself): join a match with a trained teammate, or box against a trained rival. Or [train your own player](#train-your-own), called an agent: the easiest game takes 5 minutes.
 
@@ -35,29 +35,32 @@ At first it presses random buttons, and in this clip it never leaves the bedroom
 
 ## Does talking help?
 
-In 2v2 Pong, yes. In 2v2 Doom, not yet: teams with pings or words won less than half of their matches against teams that never say anything. That can still be luck.
+In 2v2 Pong, yes. In 2v2 Doom, pings help a little, but words don't yet.
 
-<p align="center">
-<img src="gifs/pong-2v2-talk.gif" width="300" alt="Pong with two paddles on each side, and a number next to each player"><br>
-<a href="docs/rules.md#2v2-pong"><b>pong-2v2-talk</b></a><br>
-<sub>trained for 1,000,000 steps</sub>
-</p>
+<table align="center">
+<tr valign="top">
+<td align="center" width="50%"><img src="gifs/pong-2v2-talk.gif" width="300" alt="Pong with two paddles on each side, and a number next to each player"><br><a href="docs/rules.md#2v2-pong"><b>pong-2v2-talk</b></a><br><sub>1,000,000 steps</sub></td>
+<td align="center" width="50%"><img src="gifs/doom-2v2-ping.gif" width="300" alt="A Doom match: on the map, yellow arrows point from players to the rivals they ping, and below, a yellow block at the edge of a view shows on which side that rival is"><br><a href="docs/rules.md#2v2-doom"><b>doom-2v2-ping</b></a><br><sub>1,000,000 steps</sub></td>
+</tr>
+</table>
 
-In this game, one teammate only sees the top half of the court and the other only the bottom half, so each can tell the other where the ball is. The upper number comes from the player who sees the top half. In this team, `7` and `5` mean "not in my half", `3` "on the rivals' side" and `1` "in the middle". They stay quiet when the ball is close to their own side.
+In Pong, one teammate only sees the top half of the court and the other only the bottom half, so each can tell the other where the ball is. The upper number comes from the player who sees the top half. In this team, `7` and `5` mean "not in my half", `3` "on the rivals' side" and `1` "in the middle". They stay quiet when the ball is close to their own side.
 
-To find out if talking helps, several teams of each kind played teams that never say anything and trained just as long:
+In Doom, a yellow arrow on the map is a ping, and in the teammate's view, a yellow block at the edge shows on which side that rival is. The agents see it in white.
+
+To find out if talking helps, several teams of each kind played teams that never say anything and trained just as long. In Doom, that was only 300,000 steps:
 
 | | Matches won |
 |---|:-:|
 | 2v2 Pong, words | 75% |
-| 2v2 Doom, pings | 46% |
+| 2v2 Doom, pings | 58% |
 | 2v2 Doom, words | 36% |
 
-A draw counts as half a win.
+A draw counts as half a win. In Doom, both numbers can still be luck. But the ping teams also won 57% of their matches against themselves without pings.
 
 **Words** get their meaning during training. With points alone, they stayed random. So teams with words also get [speaking lessons](docs/rules.md#the-2v2-games): the code looks up where each player sees a rival, or the ball, and makes the words that tell this best more likely. Which word means what is still up to the players, so in every team the words mean something else.
 
-**Pings** always mean the same: your teammate sees which way the rival is from where *they* stand. In lessons, the players practise when to ping. What to do when they hear one, they learn from points.
+**Pings** always mean the same: a white block at the edge of your teammate's view shows on which side the rival is. Rivals are painted white too, so agents turn to the block anyway, and nobody has to learn what a ping means. In lessons, the players practise when to ping, but nobody sees pings while a team trains.
 
 [This page](docs/results.md) has the numbers, how sure they are, and what was changed and why.
 
@@ -65,7 +68,7 @@ A draw counts as half a win.
 
 Tested on Linux with Python 3.12, but not on a Mac. Any version from 3.11 to 3.14 should work, and `python3 --version` shows yours. One of the packages does not exist for Windows. There, first install [WSL](https://learn.microsoft.com/windows/wsl/install), which gives you an Ubuntu terminal, and do everything in that. This way is not tested yet.
 
-On GitHub, press the green Code button, choose Download ZIP (about 110 MB) and unpack it. Open a terminal in the folder that has `play.py` in it. On Windows, open that folder in the Explorer, type `wsl` in the address bar and press Enter. On Ubuntu, first add two things it may not come with, one for Python and one for the sound in Doom:
+On GitHub, press the green Code button, choose Download ZIP (about 100 MB) and unpack it. Open a terminal in the folder that has `play.py` in it. On Windows, open that folder in the Explorer, type `wsl` in the address bar and press Enter. On Ubuntu, first add two things it may not come with, one for Python and one for the sound in Doom:
 
 ```bash
 sudo apt update && sudo apt install python3-venv libopenal1
@@ -100,7 +103,7 @@ python play.py doom-2v2-ping
 <img src="docs/play.png" width="560" alt="The window when you play: your pistol, a rival between the crates, both teams' points, the time left, and at the top a strip with the words teammate and rival">
 </p>
 
-- **Keys:** walk and turn with the arrow keys, not the mouse. `W` `A` `S` `D` walk and step sideways. Shoot with the space bar or `Ctrl`. Hold `1` to ping the rival you see. `Escape` stops the game.
+- **Keys:** walk and turn with the arrow keys, not the mouse. `W` `A` `S` `D` walk and step sideways. Shoot with the space bar or `Ctrl`. Press `1` to ping the rival you see. `Escape` stops the game.
 - **Points:** your team gets one for every 100 damage and one for every kill. After a minute, the team with more points wins, and the next match starts by itself.
 - **The strip at the top** shows which way your teammate is, and the rival they ping. The middle is straight ahead, and both ends are behind you.
 

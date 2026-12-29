@@ -5,18 +5,18 @@
 Can teammates help each other by talking, if nobody tells them what a word means? To find out, talking teams and ping teams played silent teams. Talking teams say words, ping teams point at rivals, and silent teams never say anything.
 
 - **In [2v2 Pong](rules.md#2v2-pong), yes.** All four talking teams won most of their matches against silent teams, 75% in total.
-- **In [2v2 Doom](rules.md#2v2-doom):** not yet. Teams with pings won 46% of their matches against silent teams, and teams with words 36%. That can still be luck. [More about why](#why-does-talking-not-help-in-doom)
+- **In [2v2 Doom](rules.md#2v2-doom), pings help a little, and words don't yet.** Teams with pings won 57% of their matches against themselves without pings. Against silent teams, they won 58%, and teams with words 36%. Both can still be luck. More about [pings](#why-pings-help-in-doom-and-why-not-more) and [words](#words-said-too-little-in-doom).
 
 ## How it was tested
 
 In Pong, one teammate sees only the top half of the court, the other only the bottom half. Words are about where the ball is.
 
-In Doom, players see only what is in front of them. Words are about where the speaker sees a rival: left, middle, right or nowhere. A ping shows which way the rival is from where the teammate stands.
+In Doom, players see only what is in front of them. Words are about where the speaker sees a rival: left, middle, right or nowhere. A ping shows the teammate on which side of them the rival is.
 
 There were two tests:
 
 - **Against silent teams:** who is better? Every talking and every ping team played every silent team.
-- **Against itself, but [misled](rules.md#testing-the-words):** does a team use what it hears? The players on one side heard words or pings from another match instead of their teammate's. If the side with the truth wins clearly more than half, the team uses what it hears. That does not show that talking helps: the misled side may lose only because false words hurt it.
+- **Against itself:** does a team use what it hears? Of a ping team, one side saw no pings, just as in training. So if it loses, pings help. Of a talking team, one side was [misled](rules.md#testing-the-words): its players heard words from another match instead of their teammate's. If the misled side loses, that does not show yet that talking helps, because false words may only have hurt it.
 
 | | Pong | Doom |
 |---|:-:|:-:|
@@ -28,51 +28,46 @@ A step is one choice of what to press.
 
 ## Results
 
-| | Won against silent teams | Range | Won with the truth |
+| | Won against silent teams | Range | Won against itself |
 |---|:-:|:-:|:-:|
 | Pong, words | 75% (383 of 512) | 60% to 90% | 106 of 128 |
-| Doom, pings | 46% (129 of 288) | 21% to 71% | 29 of 48 |
+| Doom, pings | 58% (165 of 288) | 37% to 79% | 216 of 384 |
 | Doom, words | 36% (69 of 192) | 19% to 54% | 15 of 32 |
 
 The range is where the share would probably be with many more teams. If it includes 50%, nobody can say yet who is better. In the percentages, a draw counts as half a win.
 
-The last column shows that the Pong teams use what they hear. In Doom, nobody can say yet.
+The last column counts the wins of the side with the real words or with pings. For Doom pings, its range is 53% to 60%. So the Pong teams use the words they hear, and the Doom teams their pings. With words in Doom, nobody can say yet.
 
 In Doom, only talking teams have a grey marker at the top of their picture. It shows which way their teammate looks. So a difference can come from the words, the marker or both.
 
 ## How sure it is
 
-The same training turns out very differently each time. So the number of teams matters more than the number of matches.
+The same training turns out very differently each time. In an older test, six ping teams were trained in the same way, and each played 144 matches against silent teams. One won 99 of them, another only 41. So the number of teams matters more than the number of matches.
 
-An older test showed how easy it is to be fooled. Three ping teams won 122 and lost 91 matches against three silent teams. With three more of each kind, trained in the same way, it was only 462 of 864.
-
-For experts: the range is a 95% interval from a model with random effects for both teams.
+For experts: the range is a 95% interval from a model with random effects for both teams. Where teams play against themselves, it is a t-interval over the teams.
 
 ### Why one side is misled, not muted
 
 Hearing nothing can confuse a team that is used to words. Older talking teams in Doom won 306 and lost 256 matches against their muted selves, which looked as if talking helped. Against their misled selves, they won 269 and lost 295.
 
-## Why does talking not help in Doom?
+## Why pings help in Doom, and why not more
 
-Not because pings are worthless. Scripted players follow fixed rules, and go where a ping points. They won 42 of 56 matches against the same players without pings.
+At first there was no sign that they help. A ping was a small white block in the strip at the top of the picture. It had seven places for seven directions, and it was only there while the teammate held the button. Agents had to learn what it means, and hardly did. Six teams won only 46% of their matches against silent teams, and lessons in following pings made it worse. [An older version of this page](https://github.com/Wavy-Hec/fighters-that-talk/blob/054fb02/docs/results.md#why-does-talking-not-help-in-doom) has the numbers.
 
-But the agents make little use of them. When a player sees nobody, a ping comes only about a third of the time, because their teammate often sees nobody either. And when it comes from the side, the player turns the right way only about half of the time, and the wrong way more than a quarter of the time.
+Now a ping is a white block at the edge of the view, on the side where the rival is, and it stays for 3 seconds. Rivals are painted white too, and agents learn to turn to them, because that is how they get points. So nobody has to learn what a ping means: silent teams that had never seen such a block turned towards it about 9 out of 10 times.
 
-Even always knowing where the nearest rival is helped less than you would think. In older tests, three teams that [the game itself told this](rules.md#2v2-doom) won 126 of 216 matches against silent teams, and one of the three lost more than it won.
+So a first test needed no training at all. Each of the six silent teams played against itself, and only one side saw blocks. In the first two rows, the game pinged every rival that a player saw:
 
-So some teams also got lessons in following pings, on top of the [lessons in when to ping](rules.md#the-2v2-games). That did not help. They won even fewer matches, though with so few teams that can be luck, too:
+| What the block shows | Won by that side | Range |
+|---|:-:|:-:|
+| The rival their teammate sees | 61% (233 of 384) | 52% to 71% |
+| A rival from another match | 50% (191 of 384) | 45% to 56% |
+| The nearest rival, even if nobody sees them | 86% (164 of 192) | 78% to 94% |
 
-| Players practised | Won against silent teams |
-|---|:-:|
-| only when to ping (6 teams) | 46% |
-| also which way to turn (3 teams) | 22% |
-| also to turn and to walk there (2 teams) | 27% |
+- **The second row** is there because turning more often might already help. But it won only half of the matches.
+- **The last row** shows what perfect directions are worth. No teammate can tell that much. When a player sees nobody, there is no ping 38% of the time: their teammate has seen nobody for 3 seconds, or the rival they saw died. And when a block shows, a crate is in between 84% of the time, so turning alone does not show the rival.
 
-- **They did learn it.** About 9 out of 10 of their turns went the right way. But it hardly helped them: against their misled selves, these five teams won only 22 of 40 matches.
-- **The first version taught them to turn, and they turned all the time.** Silent teams choose not to turn about a quarter of the time. These teams almost never did, so they could hardly aim. The versions in the table no longer have this mistake.
-- **Learning to fight first did not help either.** Four silent teams were trained further, each in two ways: without pings as before, and with pings and these lessons. The versions with pings won only 22 of 88 matches against the versions without.
-
-So there are no such lessons in the project. Players learn from their points what to do with a ping or a word.
+**Why nobody sees pings in training:** two teams saw them while they trained, and hardly learned to follow them. After 300,000 steps, they turned towards a block only 58% of the time and away from it 20%. The likely reason is that most pinged rivals are behind a crate, so turning seldom led to points. So now, players learn to fight like a silent team and practise when to ping. They see pings only after their training, as in the tests above.
 
 ## What was changed, and why
 
@@ -102,7 +97,7 @@ This is what players in the [included talking team](../agents/README.md#what-the
 
 ### Pings came at random
 
-Three teams pinged 53%, 45% and 52% of the time, whether the player saw a rival or not. With lessons in pinging, it was 70% to 86% when they saw one and 10% to 16% when they did not.
+Three teams pinged 53%, 45% and 52% of the time, whether the player saw a rival or not. With [lessons in when to ping](rules.md#the-2v2-games), it was 70% to 86% when they saw one and 10% to 16% when they did not.
 
 ### Words said too little in Doom
 
@@ -116,9 +111,9 @@ A test used 12,094 moments from real matches in which only the speaker saw the r
 | The same, plus a word that is always right | 41 degrees |
 | Where the speaker is and which way they look | 20 degrees |
 | Both, plus a word that is always right | 19 degrees |
-| A ping | 13 degrees |
+| One of seven directions, as in the first version of pings | 13 degrees |
 
-That is why talking teams now have the grey marker. But there is no sign yet that the words make a difference in a match: with the truth, these teams won only 15 of 32.
+That is why talking teams now have the grey marker. But there is no sign yet that the words make a difference in a match: against their misled selves, these teams won only 15 of 32.
 
 ### Players got points for what others did
 

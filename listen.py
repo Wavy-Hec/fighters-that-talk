@@ -5,7 +5,7 @@
 To see if they listen, it swaps the word a player hears for one from another moment, and counts how often that changes
 the next choice of buttons. Every trained agent reacts a little to any change in its picture, and more the longer it has
 trained. So the silent team from doom-2v2 or pong-2v2, which never hears anything, is shown the same pictures. Only a
-clearly higher number than that means that teammates listen. In doom-2v2-ping it does the same with pings.
+clearly higher number than that means that teammates listen.
 
 To see what a word means, it counts where players see a rival when they say it, or the ball in Pong. It also saves
 words.png in runs/: what is different on the screen when a player says each word.
@@ -25,7 +25,7 @@ from stable_baselines3 import PPO
 from games import TEAM_GAMES, find_agent, open_games
 from games.common import SIGHTS, WORDS, draw_word, read_word
 
-SAYS = {"talk": ["quiet", *"1234567"], "ping": ["quiet", "ping"]}  # what a player can say in each kind of game
+SAYS = ["quiet", *"1234567"]  # what a player can say
 RARE = 0.005  # whatever has a smaller share than this is left out, because it would be shown as 0%
 
 
@@ -35,7 +35,7 @@ class Agent:
     def __init__(self, file):
         self.ppo = PPO.load(file)
         self.predict = self.ppo.predict
-        self.talks = file.parent.name.split("-")[-1] in SAYS
+        self.talks = file.parent.name.endswith("-talk")
 
     def chances(self, pictures):
         """One row per picture, with the chance of every combination of buttons."""
@@ -105,12 +105,12 @@ def told(sights, said):
     return 1 - after / before if before else 0
 
 
-def dictionary(seen, said, words):
+def dictionary(seen, said):
     """One tile for every word. It is light where the screen is lighter than usual when a player says that word, and
     dark where it is darker."""
     now = seen[:, :, :, -1].astype(np.float32)
-    tiles = np.zeros((words, 84, 84), np.float32)
-    for word in range(words):
+    tiles = np.zeros((WORDS, 84, 84), np.float32)
+    for word in range(WORDS):
         if (said == word).mean() >= RARE:
             tiles[word] = now[said == word].mean(axis=0) - now.mean(axis=0)
     return np.clip(128 + 6 * tiles, 0, 255).astype(np.uint8)
@@ -128,7 +128,7 @@ def draw(tiles, labels):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("game", choices=[name for name in TEAM_GAMES if name.split("-")[-1] in SAYS])
+    parser.add_argument("game", choices=[name for name in TEAM_GAMES if name.endswith("-talk")])
     parser.add_argument("--steps", type=int, default=500, help="how many steps to watch every player for")
     parser.add_argument("--runs", type=Path, default=Path("runs"), help="where agents are saved")
     args = parser.parse_args()
@@ -142,25 +142,24 @@ def main():
     finally:
         games.close()
     before, after = swap_words(seen)
-    silent_game, _, kind = args.game.rpartition("-")
-    word = "ping" if kind == "ping" else "word"
-    print(f"{args.game}: a different {word} changes the next choice {reaction(agent, before, after):.1%} of the time")
+    silent_game = args.game.removesuffix("-talk")
+    print(f"{args.game}: a different word changes the next choice {reaction(agent, before, after):.1%} of the time")
     silent = file.parent.parent / silent_game / "agent.zip"
     if silent.exists():
         print(f"{silent_game}, which never hears anything: {reaction(Agent(silent), before, after):.1%}")
     else:
         print(f"To know if that is a lot, also train the silent team for as many steps: python train.py {silent_game}")
 
-    shares = np.bincount(said, minlength=len(SAYS[kind])) / len(said)
-    labels = [f"{name} ({share:.0%})" for name, share in zip(SAYS[kind], shares)]
+    shares = np.bincount(said, minlength=WORDS) / len(said)
+    labels = [f"{name} ({share:.0%})" for name, share in zip(SAYS, shares)]
     thing = "the ball then (their own side is on the right)" if args.game.startswith("pong") else "a rival then"
     print(f"what they say, and where they see {thing}:")
     for number in np.flatnonzero(shares >= RARE):
         print(f"  {labels[number]}: {meaning(sights, said, number)}")
-    print(f"a {word} tells {told(sights, said):.0%} of that (0% is nothing, and 100% is everything)")
+    print(f"a word tells {told(sights, said):.0%} of that (0% is nothing, and 100% is everything)")
     out = args.runs / args.game / "words.png"
     out.parent.mkdir(parents=True, exist_ok=True)
-    draw(dictionary(seen, said, len(labels)), labels).save(out)
+    draw(dictionary(seen, said), labels).save(out)
     print(f"saved {out}: what is different on the screen when they say it")
 
 

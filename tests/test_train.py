@@ -51,7 +51,7 @@ def test_every_script(game, tmp_path):
 
     result = run("versus.py", game, "--games", 2, "--runs", tmp_path)
     assert ("points per match" if game in TEAM_GAMES else "over 2 tries") in result
-    if game.endswith(("-talk", "-ping")):
+    if game.endswith("-talk"):
         assert f"{game}: a different" in run("listen.py", game, "--steps", 20, "--runs", tmp_path)
         assert agent.with_name("words.png").exists()
 

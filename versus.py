@@ -5,10 +5,11 @@
 
 In a solo game they all play on their own and you get their average scores. In a 1v1 or 2v2 game your agent plays
 against the others. If you have not trained one, this scores the agent that comes with the project.
-A team that hears words, pings or directions also plays against itself, with the other side misled: those players
-hear what is meant for players in another match. Both sides hear equally much, so that shows if the team uses what it
-hears. It also plays the silent team from doom-2v2 or pong-2v2, which never hears anything: the included team plays the
-included one, and your team plays yours, if you have trained both.
+A team that talks also plays against itself, with the other side misled: those players hear what is meant for players in
+another match. Both sides hear equally much, so that shows if the team uses what it hears. A team that pings plays
+against itself, with a ping button on the other side that does nothing. Both also play the silent team from doom-2v2 or
+pong-2v2, which never hears anything: the included team plays the included one, and your team plays yours, if you have
+trained both.
 """
 import argparse
 import sys
@@ -56,6 +57,17 @@ def misled(agent):
     return choose
 
 
+def without_pings(agent):
+    """The same team, but nothing happens when its players ping."""
+
+    def choose(pictures):
+        choices = agent.predict(pictures)[0]
+        choices[:, -1] = 0
+        return choices
+
+    return choose
+
+
 def silent_team(file, games):
     """The team that never heard anything in its training. So here it hears nothing either, and says nothing."""
     agent = PPO.load(file)
@@ -94,9 +106,11 @@ def main():
     try:
         if args.game in TEAM_GAMES:
             silent_game, _, hears = args.game.rpartition("-")
-            if hears in ("talk", "ping", "told"):
-                if args.games > 1:
+            if hears in ("talk", "ping"):
+                if hears == "talk" and args.games > 1:
                     rivals["itself, but misled"] = misled(agent)
+                if hears == "ping":
+                    rivals["itself, but without pings"] = without_pings(agent)
                 silent = file.parent.parent / silent_game / "agent.zip"
                 if silent.exists():
                     rivals["the silent team"] = silent_team(silent, games)

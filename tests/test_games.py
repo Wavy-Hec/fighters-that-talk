@@ -5,6 +5,7 @@ from itertools import islice
 from pathlib import Path
 from types import SimpleNamespace
 
+import gymnasium as gym
 import numpy as np
 import pytest
 import vizdoom as vzd
@@ -92,6 +93,15 @@ def test_the_window_has_the_shape_of_the_screen(name):
     assert window_width / window_height == pytest.approx(width / height)
 
 
+def test_first_start_in_a_new_folder(tmp_path, monkeypatch):
+    """Doom keeps files in _vizdoom. If several copies start at once and all try to create it, one of them crashes."""
+    monkeypatch.chdir(tmp_path)
+    make, ready = gym.make, []
+    monkeypatch.setattr("games.doom.gym.make", lambda *a, **b: ready.append(Path("_vizdoom").is_dir()) or make(*a, **b))
+    SOLO_GAMES["doom-basic"]().close()
+    assert ready == [True]
+
+
 def test_doom_basic_has_one_button_at_a_time():
     game = SOLO_GAMES["doom-basic"]()
     assert game.action_space.n == 4  # nothing, left, right, shoot
@@ -138,6 +148,23 @@ def test_medkits_earn_points():
         assert points == pytest.approx(4 + max(0, gained))  # 1 point for each of the 4 tics, and the medkit
         extra += points - 4
     assert extra > 0, "the player never found a medkit"
+    game.close()
+
+
+def test_only_fired_bullets_cost_points():
+    game = SOLO_GAMES["doom-defend"]()
+    game.reset(seed=0)
+    player = game.unwrapped.game
+    for _ in range(8):
+        before = player.get_game_variable(vzd.GameVariable.AMMO2)
+        _, points, *_ = game.step(1)  # shoot
+        fired = before - player.get_game_variable(vzd.GameVariable.AMMO2)
+        assert points + fired / 4 in (0, 1), "a hit is worth 1 point"
+    assert player.get_game_variable(vzd.GameVariable.AMMO2) < 26
+    died = False
+    while not died:
+        _, points, died, *_ = game.step(0)
+    assert points == -1, "the bullets that are left must not cost anything"
     game.close()
 
 

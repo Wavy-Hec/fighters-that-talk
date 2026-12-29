@@ -1,5 +1,6 @@
 """Doom levels made for learning agents. The free Freedoom art comes with the vizdoom package."""
 import signal
+from pathlib import Path
 
 import gymnasium as gym
 import vizdoom.gymnasium_wrapper  # importing it adds the Doom levels to gymnasium
@@ -35,19 +36,32 @@ def pressed(choices):
     return [choice == n for choice, row in zip(choices, CONTROLS) for n in range(1, len(row) + 1)]
 
 
-class MedkitPoints(gym.Wrapper):
-    """Adds 1 point for every bit of health picked up. The health level itself pays the same for every moment
-    alive, and the agent cannot see its health, so it never found out what medkits are for."""
+# Points that this project adds in two levels, because there the agent never found out what matters: its health in one,
+# and how many bullets it has left in the other. It cannot see either of them.
+EXTRA_POINTS = {
+    LEVELS["doom-health"]: lambda change: max(0, change),  # 1 point for every bit of health it picks up
+    LEVELS["doom-defend"]: lambda change: min(0, change) / 4,  # a quarter point off for every bullet it fires
+}
+
+
+class ExtraPoints(gym.Wrapper):
+    """Adds points whenever the first number that the level reports changes."""
+
+    def __init__(self, game, points):
+        super().__init__(game)
+        self.points = points
 
     def reset(self, **options):
         seen, info = self.env.reset(**options)
-        self.health = seen["gamevariables"][0]
+        self.number = seen["gamevariables"][0]
         return seen, info
 
     def step(self, button):
         seen, points, over, out_of_time, info = self.env.step(button)
-        before, self.health = self.health, seen["gamevariables"][0]
-        return seen, points + max(0, self.health - before), over, out_of_time, info
+        if not (over or out_of_time):  # once a try has ended, every number is 0
+            before, self.number = self.number, seen["gamevariables"][0]
+            points += self.points(self.number - before)
+        return seen, points, over, out_of_time, info
 
 
 class Doom(gym.Wrapper):
@@ -82,6 +96,7 @@ class Doom(gym.Wrapper):
 def make(level, smooth=False):
     """Start a level. If it is smooth, Doom draws every tic, for films."""
     signal.signal(signal.SIGTERM, signal.default_int_handler)  # "kill" works like Ctrl+C, so it also closes Doom
+    Path("_vizdoom").mkdir(exist_ok=True)  # Doom's own files. If two copies try to create this at once, one crashes
     # Holding a button for 4 tics in one go is fastest, but then Doom only draws the last one. A film needs them all,
     # so then every tic is a press of its own.
     tics, repeat = (1, TICS) if smooth else (TICS, 1)
@@ -91,6 +106,6 @@ def make(level, smooth=False):
         game = TransformAction(game, pressed, gym.spaces.MultiDiscrete(CHOICES))
     else:
         game = gym.make(level, max_buttons_pressed=1, **options)
-    if level == LEVELS["doom-health"]:
-        game = MedkitPoints(game)
+    if level in EXTRA_POINTS:
+        game = ExtraPoints(game, EXTRA_POINTS[level])
     return Monitor(Doom(game, repeat))

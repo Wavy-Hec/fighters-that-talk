@@ -55,7 +55,7 @@ Shoot the one monster in the room.
 
 Hold the middle of a round room.
 
-- Points: +1 per kill, -1 for dying. There are 26 bullets, so 26 is the best possible score.
+- Points: +1 per kill, -1 for dying, and a quarter point off for every bullet it fires. The level itself does not charge for bullets. This project added that, because the agent cannot see how many are left, and without it, it fired all of them in the first 10 seconds. There are 26 bullets, so 19.5 is the best possible score.
 - Buttons: turn left, turn right, shoot.
 - Time: one minute.
 

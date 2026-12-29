@@ -7,7 +7,7 @@ This is how many points they get per try, compared with random buttons. Both are
 | Game | Agent | Random buttons |
 |---|--:|--:|
 | `doom-basic` | 78 | -158 |
-| `doom-defend` | 5.6 | 0.2 |
+| `doom-defend` | 12.9 | -3.0 |
 | `doom-health` | 2,532 | 458 |
 | `doom-corridor` | 998 | -40 |
 | `doom-deathmatch` | 9.3 | 3.1 |

@@ -5,7 +5,7 @@
 Can teammates help each other by talking, if nobody tells them what a word means? To find out, talking teams and ping teams played silent teams. Talking teams say words, ping teams point at rivals, and silent teams never say anything.
 
 - **In [2v2 Pong](rules.md#2v2-pong), yes.** All four talking teams won most of their matches against silent teams, 75% in total.
-- **In [2v2 Doom](rules.md#2v2-doom), pings help a little, and words don't yet.** Teams with pings won 57% of their matches against themselves without pings. Against silent teams, they won 58%, and teams with words 36%. Both can still be luck. More about [pings](#why-pings-help-in-doom-and-why-not-more) and [words](#words-said-too-little-in-doom).
+- **In [2v2 Doom](rules.md#2v2-doom), pings help a little, and words don't yet.** Teams with pings won 57% of their matches against themselves without pings. Against silent teams, they won 58%, and teams with words 36%. Both can still be luck. More about [pings](#why-pings-help-in-doom-and-why-not-more) and [words](#words-that-show-up-like-a-ping).
 
 ## How it was tested
 
@@ -114,6 +114,22 @@ A test used 12,094 moments from real matches in which only the speaker saw the r
 | One of seven directions, as in the first version of pings | 13 degrees |
 
 That is why talking teams now have the grey marker. But there is no sign yet that the words make a difference in a match: against their misled selves, these teams won only 15 of 32.
+
+### Words that show up like a ping
+
+The white block works for pings, so words got a try with it too. The six silent teams learned only to speak, and their words told how far away the rival was: nearby, further away or far away. The game noted for every word how often the speaker saw a rival, and how far away. If it was more than half of the time, the teammate saw a block on the side where the rival should be, as long as the word was said.
+
+Then each of them played against itself, and the other side stayed quiet:
+
+| Who picks the words | Won by the side with words | Range |
+|---|:-:|:-:|
+| The players | 103 of 208, then stopped | |
+| The game, and always the right one | 54% (204 of 384) | 46% to 62% |
+
+- **The players repeated each other.** To them, a white block looks like a rival. So when they saw one, they said a word for a rival about half of the time, even if nobody was there. One word became a rumour. That is why this test was stopped early.
+- **A word is less exact than a ping.** It only says "in front of me, about this far away". Even with the right words, there was no rival where one in ten blocks pointed. With pings, there almost always was.
+
+If words cannot do more than this at their best, training new teams for them is not worth it. So this version is not in the project.
 
 ### Players got points for what others did
 

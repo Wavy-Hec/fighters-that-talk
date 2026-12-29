@@ -31,7 +31,8 @@ def main():
     parser.add_argument("game", choices=ALL_GAMES, metavar="game", help=", ".join(ALL_GAMES))
     parser.add_argument("--seconds", type=float, default=8, help="how long the GIF is")
     parser.add_argument("--runs", type=Path, default=Path("runs"), help="where agents are saved")
-    parser.add_argument("--out", type=Path, help="default: runs/<game>/<steps>-steps.gif")
+    parser.add_argument("--out", type=Path,
+                        help="default: runs/<game>/<steps>-steps.gif, with included- in front if it is not your agent")
     args = parser.parse_args()
 
     file, whose = find_agent(args.runs, args.game)

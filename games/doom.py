@@ -70,10 +70,11 @@ class Doom(gym.Wrapper):
     def __init__(self, game, repeat):
         super().__init__(game)
         self.repeat = repeat
+        self.frames = []
 
     def reset(self, **options):
         seen, info = self.env.reset(**options)
-        self.frames = [seen["screen"]]
+        self.frames.append(seen["screen"])  # after the end of the last try, so films show that too
         self.picture = shrink(seen["screen"])
         return self.picture, info
 

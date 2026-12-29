@@ -109,6 +109,18 @@ def test_the_window_has_the_shape_of_the_screen(name):
     assert window_width / window_height == pytest.approx(width / height)
 
 
+def test_a_film_shows_the_end_of_a_try():
+    """The next try starts in the same step in which the last one ends."""
+    games = open_games("doom-basic", copies=1, filming=True)
+    games.reset()
+    over = [False]
+    while not over[0]:
+        _, _, over, _ = games.step(np.array([0]))  # do nothing until the time limit
+    frames = games.get_attr("frames")[0]
+    games.close()
+    assert len(frames) == 4  # the last 3 tics that Doom drew, and the first screen of the next try
+
+
 def test_first_start_in_a_new_folder(tmp_path, monkeypatch):
     """If several copies of Doom try to create _vizdoom at once, one of them crashes."""
     monkeypatch.chdir(tmp_path)

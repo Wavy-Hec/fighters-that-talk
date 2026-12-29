@@ -11,7 +11,7 @@ This is how many points they get per try, compared with random buttons. Both are
 | `doom-health` | 2,532 | 458 |
 | `doom-corridor` | 1,809 | -40 |
 | `doom-deathmatch` | 10.1 | 2.9 |
-| `pong` | 4.5 | -20 |
+| `pong` | 18.7 | -20 |
 | `boxing` | 82 | -0.8 |
 | `space-invaders` | 295 | 168 |
 | `breakout` | 18.6 | 1.1 |

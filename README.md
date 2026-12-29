@@ -221,7 +221,7 @@ The game is not included. To train or watch `pokemon`, save your own copy (USA/E
 <td align="center" width="50%">
 <img src="gifs/pong.gif" width="240" alt="Pong with one paddle on each side"><br>
 <a href="docs/rules.md#atari"><b>pong</b></a><br>
-<sub>1,000,000 steps<br>the agent is green</sub>
+<sub>3,000,000 steps<br>the agent is green</sub>
 </td>
 <td align="center" width="50%">
 <img src="gifs/boxing.gif" width="240" alt="A white and a black boxer, seen from above"><br>

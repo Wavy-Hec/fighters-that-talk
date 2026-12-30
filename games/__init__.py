@@ -46,11 +46,13 @@ class Copies(SubprocVecEnv):
             self.closed = True
 
 
-def open_games(name, copies, filming=False):
+def open_games(name, copies, filming=False, saves=None):
+    """In training, saves is the folder for the saved games of Pokemon."""
     signal.signal(signal.SIGTERM, signal.default_int_handler)  # "kill" works like Ctrl+C, so it also closes the games
+    start = ALL_GAMES[name]
     if name == "pokemon":
         pokemon.read_game(pokemon.ROM)  # check the file now: an error in a copy ends in a long traceback
-    start = ALL_GAMES[name]
+        start = partial(start, saves=saves)
     if filming and name.startswith("doom"):
         start = partial(start, smooth=True)  # draw all of Doom's 35 tics per second, not just every 4th
     if name in TEAM_GAMES:

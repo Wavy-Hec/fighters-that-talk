@@ -20,7 +20,7 @@ from games import ALL_GAMES, check_buttons, find_agent, open_games, screens
 # Keep every n-th frame and show it for this many milliseconds. A GIF can only take multiples of 10.
 TEMPO = {
     "doom": (3, 90),  # 35 tics per second
-    "pokemon": (2, 80),  # a step is 400 milliseconds, so this is 10x speed
+    "pokemon": (4, 80),  # a step is 400 milliseconds, so this is 20x speed
     "surround": (1, 160),  # a step is one move, so this is 6 moves per second
     "atari": (1, 70),  # 15 steps per second
 }

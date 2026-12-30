@@ -1,7 +1,7 @@
 """Train an agent on any game.
 
     python train.py doom-basic
-    python train.py pokemon --steps 5_000_000 --copies 16
+    python train.py pokemon --steps 3_000_000 --copies 48  # needs about 10 GB of memory
 
 The agent is saved every 50,000 steps. You can stop with Ctrl+C at any time, and the same command carries on.
 """
@@ -58,7 +58,7 @@ def main():
         print(f"{file} already has {done:,} steps. To train it further, use a larger --steps. To start over, rename "
               f"the folder {folder}.")
         return
-    games = open_games(args.game, args.copies)
+    games = open_games(args.game, args.copies, saves=folder / "saves")
     check_buttons(saved, games, file)
     if args.game in TEAM_GAMES:
         games = PastSelves(games, folder / "past")

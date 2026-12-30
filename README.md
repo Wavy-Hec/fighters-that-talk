@@ -154,7 +154,7 @@ Training takes about 5 minutes on four cores. `record.py` then saves a clip in `
 <sub>120,000 steps</sub>
 </p>
 
-For another game, use the name under its clip. The default is 1,000,000 steps, which takes from half an hour (Atari) to 75 minutes (Pokémon) on four cores without a GPU. `Ctrl+C` stops, and the same command carries on from the last save.
+For another game, use the name under its clip. The default is 1,000,000 steps, which takes from half an hour (Atari) to an hour (Pokémon) on four cores without a GPU. `Ctrl+C` stops, and the same command carries on from the last save.
 
 All scripts use your own agent once there is one, and `--runs agents` gives the included one back. `--help` lists the other options.
 
@@ -193,36 +193,36 @@ All scripts use your own agent once there is one, and `--runs agents` gives the 
 
 ### Pokémon Red
 
-[`pokemon`](docs/rules.md#pokémon-red) at four stages of its training, at 10x speed. The points are the average of 8 tries.
+In [`pokemon`](docs/rules.md#pokémon-red), the goal is the first gym badge. A marker in the agent's picture shows where to go, but the clips leave it out. These are new games at four stages of the same training, at 20x speed. The checkpoints are averages over at least 8 whole games.
 
 <table align="center">
 <tr valign="top">
 <td align="center" width="50%">
-<img src="gifs/pokemon-0.gif" width="320" alt="The agent wanders around its bedroom, goes downstairs and comes straight back"><br>
+<img src="gifs/pokemon-0.gif" width="320" alt="The agent finds its way out of the house and wanders around Pallet Town"><br>
 <b>before training</b><br>
-<sub>15 points<br>random buttons</sub>
+<sub>4 of 25 checkpoints<br>random buttons</sub>
 </td>
 <td align="center" width="50%">
-<img src="gifs/pokemon-150000.gif" width="320" alt="The agent leaves its house, meets Professor Oak and ends up in his laboratory"><br>
+<img src="gifs/pokemon-150000.gif" width="320" alt="The agent picks Bulbasaur, fights its rival's Charmander and leaves the laboratory"><br>
 <b>150,000 steps</b><br>
-<sub>30 points<br>follows Professor Oak to his laboratory</sub>
+<sub>6 of 25 checkpoints<br>fights its rival</sub>
 </td>
 </tr>
 <tr valign="top">
 <td align="center" width="50%">
-<img src="gifs/pokemon-300000.gif" width="320" alt="The agent follows Professor Oak to his laboratory and looks at Charmander"><br>
-<b>300,000 steps</b><br>
-<sub>43 points<br>looks at Charmander</sub>
+<img src="gifs/pokemon-600000.gif" width="320" alt="The agent beats its rival and wild Pokémon, fetches a parcel in Viridian City, loses a fight and is back home"><br>
+<b>600,000 steps</b><br>
+<sub>13 of 25 checkpoints<br>fetches Professor Oak's parcel</sub>
 </td>
 <td align="center" width="50%">
-<img src="gifs/pokemon.gif" width="320" alt="The agent picks Charmander and fights a Squirtle"><br>
+<img src="gifs/pokemon.gif" width="320" alt="The agent brings Professor Oak the parcel, walks north and beats a trainer in Viridian Forest"><br>
 <b>1,000,000 steps</b><br>
-<sub>59 points<br>picks Charmander and beats Squirtle</sub>
+<sub>20 of 25 checkpoints<br>gets to Viridian Forest</sub>
 </td>
 </tr>
 </table>
 
-The game is not included. To train or watch `pokemon`, save your own copy (USA/Europe) as `roms/PokemonRed.gb`.
+The game is not included. To train or watch `pokemon`, save your own copy (USA/Europe) as `roms/PokemonRed.gb`. The agent in these clips trained with `--copies 48` instead of 8, which needs about 10 GB of memory.
 
 ### Atari
 

@@ -1,5 +1,8 @@
 """The solo games: what the agent sees, what earns points, and when a try ends."""
+import os
+import random
 import subprocess
+import time
 from functools import partial
 from itertools import islice
 from pathlib import Path
@@ -9,7 +12,6 @@ import gymnasium as gym
 import numpy as np
 import pytest
 import vizdoom as vzd
-from gymnasium.wrappers import TimeLimit
 from stable_baselines3 import PPO
 
 import watch
@@ -220,51 +222,244 @@ def test_pokemon_wrong_file(tmp_path):
         PokemonRed(rom=wrong)
 
 
+def strengthen(memory):
+    """Give the first Pokemon 999 of everything, so that it wins every fight."""
+    if memory[0xD163]:  # how many Pokemon the agent has
+        memory[0xD16C:0xD16E] = [3, 0xE7]  # health: 999 is 3 * 256 + 0xE7
+        memory[0xD18D:0xD197] = [3, 0xE7] * 5  # full health, attack, defence, speed and special
+        memory[0xD188:0xD18C] = [35] * 4  # how often it can still use each attack
+
+
+def walk(game, arrived):
+    """A scripted player who takes the shortest way until it has arrived. If it is stuck for two steps, because of a
+    text or because somebody is in the way, it tries something else. Returns the points it got."""
+    place, stuck, total = None, 0, 0
+    for _ in range(4000):
+        strengthen(game.memory)
+        before = place
+        place = game.memory[pokemon.MAP], game.memory[pokemon.X], game.memory[pokemon.Y]
+        stuck = stuck + 1 if place == before else 0
+        _, x, y = place
+        distances = pokemon.walking_distances(game.memory, game._target())
+        next_to = {"down": (x, y + 1), "up": (x, y - 1), "left": (x - 1, y), "right": (x + 1, y)}
+        closer = [button for button, spot in next_to.items() if distances.get(spot, 999) < distances.get((x, y), 0)]
+        if game.memory[pokemon.FIGHT] or not closer:
+            button = "a"
+        elif stuck < 2:
+            button = closer[0]
+        else:
+            button = random.choice([*closer, "a", "a", "b"])
+        _, points, *_ = game.step(game.BUTTONS.index(button))
+        assert 0 <= points < 3
+        total += points
+        if arrived():
+            return total
+    pytest.fail(f"lost at {place}, checkpoint {game.reached}")
+
+
 @needs_pokemon
-def test_pokemon_pays_for_new_tiles_only():
+def test_pokemon_way_to_the_first_badge():
+    """The shortest way from checkpoint to checkpoint leads to the badge, if the first Pokemon wins every fight."""
+    random.seed(0)
     game = PokemonRed()
     game.reset()
-    right, left = game.BUTTONS.index("right"), game.BUTTONS.index("left")
-    _, first_step, *_ = game.step(right)
-    _, walking_back, *_ = game.step(left)
-    _, same_step_again, *_ = game.step(right)
-    assert first_step > 0
-    assert walking_back == 0
-    assert same_step_again == 0
+    assert game.memory[pokemon.OPTIONS] == 0b10000001, "fast text and no animations in fights"
+    points = walk(game, lambda: game.reached == len(pokemon.CHECKPOINTS))
+    assert points > 80, "25 for the checkpoints, about 60 for getting closer, and the fights"
     game.close()
 
 
 @needs_pokemon
-def test_pokemon_tiles_are_new_again_after_reset():
-    game = PokemonRed()
-    right = game.BUTTONS.index("right")
-    game.reset()
-    _, first_try, *_ = game.step(right)
-    game.reset()
-    _, second_try, *_ = game.step(right)
-    assert second_try == first_try > 0
-    game.close()
-
-
-@needs_pokemon
-@pytest.mark.parametrize(
-    "where, worth", [(0xD18C, 1), (0xD747, 2), (0xD356, 10)], ids=["level", "story event", "badge"]
-)
-def test_pokemon_points(where, worth):
+def test_pokemon_route_2_has_two_parts():
+    """Only the forest connects them. After a lost fight behind it, the agent comes to the southern one again."""
     game = PokemonRed()
     game.reset()
-    game.game.memory[where] += 1
-    _, points, *_ = game.step(game.BUTTONS.index("b"))
-    assert points == pytest.approx(worth)
+    game.memory[pokemon.MAP] = pokemon.ROUTE_2
+    for row, target, is_new in ((71, (3, 43), False), (11, (8, -1), True)):
+        game.memory[pokemon.Y] = row
+        game.reached = 24  # on the way back to Brock
+        assert game._target() == target
+        game.reached = 21  # just out of the forest
+        assert game._reached_next() == is_new, "only the northern part is the next checkpoint"
     game.close()
 
 
 @needs_pokemon
-def test_pokemon_time_limit_is_not_death():
-    game = TimeLimit(PokemonRed(), 2)
+def test_pokemon_way_out_of_a_wrong_house(monkeypatch):
+    game = PokemonRed()
     game.reset()
-    assert [game.step(0)[2:4] for _ in range(2)] == [(False, False), (False, True)]  # (died, out of time)
+    memory, blues_house = game.memory, 39
+    walk(game, lambda: memory[pokemon.MAP] == pokemon.PALLET_TOWN)
+    monkeypatch.setattr(game, "_target", lambda: (13, 5))  # the door of the house next door
+    walk(game, lambda: memory[pokemon.MAP] == blues_house)
+    monkeypatch.undo()
+    assert game._target() == (memory[pokemon.X], memory[pokemon.Y] + 1), "back out through the door"
+    walk(game, lambda: memory[pokemon.MAP] == pokemon.PALLET_TOWN)
+    assert game._target() == (10, -1), "north, as before"
     game.close()
+
+
+@needs_pokemon
+def test_pokemon_way_back_from_a_wrong_road():
+    """Route 22 leads to a gate house. Whoever comes out of that has to go back to where they first came from."""
+    game = PokemonRed()
+    game.reset()
+
+    def arrive(number, column, row, facing):
+        game.memory[pokemon.MAP], game.memory[pokemon.X], game.memory[pokemon.Y] = number, column, row
+        game.memory[pokemon.FACING] = facing
+        game._remember_way_out()
+        return game._target()
+
+    route_22, gate_house, down, up, left = 33, 193, 0, 4, 8
+    assert arrive(route_22, 39, 9, left) == (40, 9)
+    assert arrive(gate_house, 4, 7, up) == (4, 8)
+    assert arrive(route_22, 8, 6, down) == (40, 9)
+    game.close()
+
+
+@needs_pokemon
+def test_pokemon_walking_distances():
+    """The agent starts at column 3 and row 6, right below a games console."""
+    game = PokemonRed()
+    game.reset()
+    to_the_stairs = pokemon.walking_distances(game.memory, (7, 1))
+    assert [to_the_stairs[spot] for spot in [(7, 1), (6, 1), (7, 2), (3, 6)]] == [0, 1, 1, 9]
+    assert (3, 5) not in to_the_stairs and (8, 1) not in to_the_stairs
+    behind_the_edge = pokemon.walking_distances(game.memory, (3, 8))
+    assert behind_the_edge[3, 7] == 1 and behind_the_edge[3, 6] == 2
+    game.close()
+
+
+@needs_pokemon
+def test_pokemon_points():
+    game = PokemonRed()
+
+    def points(*buttons):
+        return [game.step(game.BUTTONS.index(button))[1] for button in buttons]
+
+    for _ in range(2):  # every try earns them again
+        game.reset()
+        assert points("right", "left", "right", "right") == pytest.approx([0.1, 0, 0, 0.1]), "never twice"
+    game.reached = 1  # now the next checkpoint is downstairs
+    assert points("up", "up") == [0, 0], "only on the map of the next checkpoint"
+    game.close()
+
+
+@needs_pokemon
+def test_pokemon_points_for_hits():
+    """The other Pokemon has 20 health. FIGHT is 1 for a wild one, 2 for a trainer's and 0 without a fight."""
+    game = PokemonRed()
+    game.reset()
+
+    def points(fight, health):
+        game.memory[pokemon.FIGHT] = fight
+        game.memory[pokemon.HEALTH + 1] = health
+        game.memory[pokemon.FULL_HEALTH + 1] = 20
+        return game.step(game.BUTTONS.index("b"))[1]
+
+    assert [points(1, health) for health in (20, 15, 15, 0)] == pytest.approx([0, 0.25, 0, 0.75])
+    assert [points(2, health) for health in (20, 10)] == pytest.approx([0, 0.5]), "a trainer sends out another one"
+    assert [points(0, 10), points(1, 20), points(0, 20)] == [0, 0, 0], "nothing for running away"
+    game.close()
+
+
+@needs_pokemon
+def test_pokemon_marker(monkeypatch):
+    """The agent sees where to go: a black square with a white centre, at the edge if it's too far away."""
+    game = PokemonRed()
+    game.reset()  # to column 3 and row 6
+    marker = np.zeros((8, 8, 1), np.uint8)
+    marker[2:6, 2:6] = 255
+    for target, (left, top) in {(4, 6): (42, 35), (3, 4): (34, 16), (30, 6): (76, 35), (-9, 30): (0, 76)}.items():
+        monkeypatch.setattr(game, "_target", lambda target=target: target)
+        picture, *_ = game.step(game.BUTTONS.index("b"))
+        expected = shrink(game.render())
+        expected[top : top + 8, left : left + 8] = marker
+        assert (picture == expected).all(), target
+    game.memory[pokemon.FIGHT] = 1
+    assert (game._picture() == shrink(game.render())).all(), "no marker in a fight"
+    game.close()
+
+
+@needs_pokemon
+def test_pokemon_saved_games(tmp_path, monkeypatch):
+    """Two copies in the same training, with three checkpoints that are only story events."""
+    monkeypatch.setattr(pokemon, "CHECKPOINTS", [(pokemon.BEDROOM, 7, 1, event) for event in (0, 1, 2)])
+    saves = tmp_path / "saves"
+    game, other = PokemonRed(saves=saves), PokemonRed(saves=saves)
+    wait = game.BUTTONS.index("b")
+
+    def begin(*chances):
+        """The checkpoint where the other copy starts if random.random() returns these numbers."""
+        dice = iter(chances)
+        monkeypatch.setattr(pokemon.random, "random", lambda: next(dice))
+        other.reset()
+        assert other.memory[pokemon.STORY_EVENTS] == 2**other.reached - 1, "all events up to there have happened"
+        _, points, *_ = other.step(wait)
+        assert points == 0, "it only earns what is new since the save"
+        return other.reached
+
+    def reach_next(copy):
+        copy.memory[pokemon.STORY_EVENTS] += 2**copy.reached
+        _, points, badge, *_ = copy.step(wait)
+        return points, badge
+
+    assert begin() == 0, "nothing is saved yet"
+    game.reset()
+    assert [reach_next(game) for _ in range(3)] == [(1, False), (1, False), (1, True)], "the last one ends the game"
+    assert sorted(file.name for file in saves.iterdir()) == ["1.state", "2.state"]
+    new_game, go_on, furthest, practice = 0.4, 0.6, 0.4, 0.6
+    assert [begin(new_game), begin(go_on, furthest), begin(go_on, practice)] == [0, 2, 1]
+    for number in (1, 2):
+        os.utime(saves / f"{number}.state", (0, 0))
+    reach_next(other)
+    other.step(wait)
+    assert (saves / "2.state").stat().st_mtime > 0, "the latest save replaces the one before"
+    assert (saves / "1.state").stat().st_mtime == 0, "but it only saves when it reaches a checkpoint"
+    game.close()
+    other.close()
+
+
+@needs_pokemon
+def test_pokemon_practises_what_is_hard(tmp_path, monkeypatch):
+    """The longer ago the next checkpoint was reached, the more tries begin right before it."""
+    game = PokemonRed(saves=tmp_path)
+    for number, seconds in enumerate((5, 10, 5, 1000, 3000), start=6):  # up to 10
+        save = tmp_path / f"{number}.state"
+        save.touch()
+        os.utime(save, (time.time() - seconds,) * 2)
+    monkeypatch.setattr(pokemon.random, "random", lambda: 0.6)  # neither a new game nor the furthest checkpoint
+    picked = [int(game._pick_save().stem) for _ in range(2000)]
+    assert picked.count(9) > 1300 and picked.count(8) > 300
+    assert picked.count(6) + picked.count(7) < 100 and picked.count(10) == 0
+    game.close()
+
+
+@needs_pokemon
+def test_pokemon_tries_in_training(tmp_path, monkeypatch):
+    """In training, a try goes on for as long as it reaches new checkpoints. Everywhere else, it has a fixed length."""
+    monkeypatch.setattr(pokemon, "PATIENCE", 5)
+    monkeypatch.setattr(pokemon, "FULL_TRY", 6)
+    monkeypatch.setattr(PokemonRed, "_pick_save", lambda self: None)  # always a new game
+    for saves, checkpoint_at, last in ((tmp_path, None, 5), (tmp_path, 3, 3 + 5), (None, None, 6), (None, 3, 6)):
+        game = pokemon.make(saves)
+        for _ in range(2):
+            game.reset()
+            for step in range(1, last + 1):
+                if step == checkpoint_at:
+                    game.unwrapped.memory[pokemon.MAP] = pokemon.HOME
+                _, _, died, out_of_time, _ = game.step(game.unwrapped.BUTTONS.index("b"))
+                assert (died, out_of_time) == (False, step == last), "running out of time is not death"
+        game.close()
+
+
+@needs_pokemon
+def test_pokemon_saves_only_in_training(tmp_path):
+    for saves in (tmp_path, None):
+        games = open_games("pokemon", copies=1, saves=saves)
+        assert games.get_attr("saves") == [saves]
+        games.close()
 
 
 @needs_pokemon

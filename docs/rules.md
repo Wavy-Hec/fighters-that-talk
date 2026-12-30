@@ -17,7 +17,7 @@ What the agents see, what they can press, what earns them points and how they le
 
 ## Learning
 
-- The method is PPO, with the usual settings for learning from pictures. The ones this project sets are in [`train.py`](../train.py). The rest are the defaults of Stable-Baselines3.
+- The method is PPO: choices that earned more points than expected become a little more likely. The settings are the usual ones for learning from pictures. The ones this project sets are in [`train.py`](../train.py). The rest are the defaults of Stable-Baselines3.
 - The agent learns after every 128 steps in each copy of the game.
 - The sooner a point comes, the more it counts: 1% less for every step it is away. After 100 steps (11 seconds in Doom, 40 in Pokémon) about a third is left.
 - Points are divided by their usual size, and one step never counts for more than ten times that. The scores you see are always the real points.
@@ -85,13 +85,15 @@ Fight six kinds of monsters in an arena.
 
 ## Pokémon Red
 
-`pokemon` ([`games/pokemon.py`](../games/pokemon.py)): explore, build a team and follow the story.
+`pokemon` ([`games/pokemon.py`](../games/pokemon.py)): follow the story to the first gym badge.
 
-- Points: +0.1 per new tile, +1 for every level of every Pokémon in the team, +2 per story event, +10 per gym badge. Nothing is ever taken away.
-- Buttons: up, down, left, right, A and B. A step lasts 24 frames (0.4 seconds).
-- Every try starts in the bedroom of a new game.
-- Time: 2,048 steps, about 14 minutes in the game. That is enough to get the first Pokémon. To aim for gym badges, raise `STEPS_PER_TRY` in `games/pokemon.py` and train on with a larger `--steps`.
-- There is no Start or Select button, which keeps the agent out of the main menu. It also means it can never use moves like Cut, so the second badge is as far as it can get. To go further, add `"start"` at the end of `BUTTONS` in the same file, rename the folder `runs/pokemon` if you have one, and train a new agent.
+- Checkpoints: the way to the badge has 25 of them, and they only count in the right order. With the first 14, the agent gets a Pokémon from Professor Oak, fetches a parcel in Viridian City and brings it to him, which opens the way north. The others lead through Viridian Forest to Pewter City, and the last one is beating Brock, the leader of the gym there. The whole list is in `games/pokemon.py`.
+- Points: +1 per checkpoint, +0.1 for every step closer to the next one than ever before, and +1 for beating a Pokémon. Every hit already pays its part of that point. Nothing is ever taken away. "Closer" means the shortest way on foot, which the code works out from the game's own map. Steps only count in the place that leads to the next checkpoint, so a wrong house or the way back after a lost fight earns nothing. Fights never run out, so more points do not always mean that the agent got further.
+- A lost fight does not end a try. As always in the game, the agent is then back in front of its house, or at the last Pokémon Center it used. On the way home with the parcel, that reaches the next checkpoint too.
+- Picture: the agent cannot read what people tell it, so a marker shows it where to go: a black square with a white middle at the next checkpoint, or at the edge if that is not on the screen. In a wrong house or on a wrong road, it shows the way back out. It never shows the way around walls and trees. There is no marker in fights. Clips and `watch.py` show the real screen.
+- Buttons: up, down, left, right, A and B. There is no Start or Select, which keeps the agent out of the main menu. A step lasts 24 frames (0.4 seconds), and a second longer when it leads to another place. Text runs fast, and there are no animations in fights.
+- Training: a try ends with the badge, or after 800 steps without a new checkpoint, about 5 minutes in the game. The game is saved at every checkpoint, in `runs/pokemon/saves/`, and a new save replaces the old one of the same checkpoint. Half of the tries start a new game. A quarter continue from the furthest checkpoint that any copy has reached. The others practise what is hard: the longer no copy has reached a checkpoint, the more tries start at the one before it. The average score that training prints only counts what a try earned itself, so it is lower than in `versus.py`.
+- Outside training, every try starts in the bedroom of a new game and ends with the badge or after 8,192 steps, about 55 minutes in the game.
 - The code checks that your copy of the game is the USA/Europe version.
 
 ## One against one
@@ -256,7 +258,7 @@ With `--gunner`, you are the red gunner instead, and your lookout is an agent. Y
 - While an agent trains by playing itself, the average score only counts the matches against its older versions, so with fewer than 4 copies there is none. Above 0 means that it beats them. They get better too, so this score can fall while the agent gets better.
 - Training also saves all its numbers, for `doom-basic` in `runs/doom-basic/log-from-0/progress.csv`.
 - `record.py` saves a clip in `runs/`, named after the number of steps. A new one with the same number replaces it, unless you add for example `--out best.gif`. Add `--seconds 20` for a longer one. In the Doom matches it leaves out the first 2 seconds, when everybody arrives in a bright flash.
-- `watch.py` shows any game in a window, as fast as a person would play it. Only Pokémon runs ten times as fast, because the agent just presses a button every 0.4 seconds there. And in Surround you always see 6 moves a second. The clips do the same.
+- `watch.py` shows any game in a window, as fast as a person would play it. Only Pokémon runs ten times as fast, because the agent just presses a button every 0.4 seconds there. And in Surround you always see 6 moves a second. The clips do the same, but Pokémon runs twenty times as fast there.
 - The clips on these pages are picked: they show the liveliest seconds of a few tries or matches. Most of the time, less happens.
 
 ## Testing the words

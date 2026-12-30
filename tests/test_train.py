@@ -22,6 +22,16 @@ from games.speaking_lessons import SpeakingLessons
 ROOT = Path(__file__).parent.parent
 
 
+def test_pokemon_trains_with_saved_games(tmp_path, monkeypatch):
+    def open_nothing(name, copies, saves=None):
+        sys.exit(f"saves in {saves}")
+
+    monkeypatch.setattr(train, "open_games", open_nothing)
+    monkeypatch.setattr(sys, "argv", ["train.py", "pokemon", "--runs", str(tmp_path)])
+    with pytest.raises(SystemExit, match="saves in .*/pokemon/saves"):
+        train.main()
+
+
 def run(*command):
     result = subprocess.run([sys.executable, *map(str, command)], cwd=ROOT, capture_output=True, text=True)
     assert result.returncode == 0, result.stderr[-2000:]

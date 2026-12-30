@@ -196,9 +196,9 @@ All scripts use your own agent once there is one, and `--runs agents` gives the 
 In [`pokemon`](docs/rules.md#pokémon-red), the goal is the first gym badge. A marker in the agent's picture shows where to go, but the clips leave it out.
 
 <p align="center">
-<img src="gifs/pokemon.gif" width="320" alt="With 2 of 35 health left, the agent's Squirtle beats Brock's Onix, and the agent gets the badge"><br>
-<b>4,000,000 steps</b><br>
-<sub>wins the badge in 27 of 48 games, mostly with Squirtle<br>this is the end of one, at 10x speed</sub>
+<img src="gifs/pokemon.gif" width="320" alt="The agent heals its Squirtle, reads the sign of the gym, beats Brock's Geodude and Onix and gets the badge"><br>
+<b>2,550,000 steps</b><br>
+<sub>wins the badge in 29 of 32 games<br>this is the end of one, at 10x speed</sub>
 </p>
 
 These are new games at earlier stages of the same training, at 20x speed. The checkpoints are averages over at least 8 whole games.
@@ -208,29 +208,29 @@ These are new games at earlier stages of the same training, at 20x speed. The ch
 <td align="center" width="50%">
 <img src="gifs/pokemon-0.gif" width="320" alt="The agent finds its way out of the house and wanders around Pallet Town"><br>
 <b>before training</b><br>
-<sub>4 of 25 checkpoints<br>random buttons</sub>
+<sub>4 of 31 checkpoints<br>random buttons</sub>
 </td>
 <td align="center" width="50%">
-<img src="gifs/pokemon-150000.gif" width="320" alt="The agent picks Bulbasaur, fights its rival's Charmander and leaves the laboratory"><br>
+<img src="gifs/pokemon-150000.gif" width="320" alt="The agent picks Charmander, fights its rival's Squirtle and wanders around Pallet Town"><br>
 <b>150,000 steps</b><br>
-<sub>6 of 25 checkpoints<br>fights its rival</sub>
+<sub>6 of 31 checkpoints<br>fights its rival</sub>
 </td>
 </tr>
 <tr valign="top">
 <td align="center" width="50%">
-<img src="gifs/pokemon-600000.gif" width="320" alt="The agent beats its rival and wild Pokémon, fetches a parcel in Viridian City, loses a fight and is back home"><br>
+<img src="gifs/pokemon-600000.gif" width="320" alt="The agent beats its rival and wild Pokémon, fetches a parcel in Viridian City and walks back"><br>
 <b>600,000 steps</b><br>
-<sub>13 of 25 checkpoints<br>fetches Professor Oak's parcel</sub>
+<sub>12 of 31 checkpoints<br>fetches Professor Oak's parcel</sub>
 </td>
 <td align="center" width="50%">
-<img src="gifs/pokemon-1000000.gif" width="320" alt="The agent brings Professor Oak the parcel, walks north and beats a trainer in Viridian Forest"><br>
+<img src="gifs/pokemon-1000000.gif" width="320" alt="The agent brings Professor Oak the parcel, heals in a Pokémon Center and walks north"><br>
 <b>1,000,000 steps</b><br>
-<sub>20 of 25 checkpoints<br>gets to Viridian Forest</sub>
+<sub>23 of 31 checkpoints<br>heals and walks to Viridian Forest</sub>
 </td>
 </tr>
 </table>
 
-The game is not included. To train or watch `pokemon`, save your own copy (USA/Europe) as `roms/PokemonRed.gb`. This agent trained with `--steps 4_000_000 --copies 48`, which takes about 4 hours on four cores and needs 10 GB of memory.
+The game is not included. To train or watch `pokemon`, save your own copy (USA/Europe) as `roms/PokemonRed.gb`. This agent trained with `--steps 2_550_000 --copies 48`, which takes about 2 hours on four cores and needs 10 GB of memory.
 
 ### Atari
 

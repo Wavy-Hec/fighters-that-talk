@@ -29,6 +29,7 @@ MAP_WIDTH, MAP_HEIGHT, MAP_BLOCKS, TILESET = 0xD369, 0xD368, 0xC6E8, 0xD52B
 FIGHT, HEALTH, FULL_HEALTH = 0xD057, 0xCFE6, 0xCFF4  # the health of the other Pokemon in a fight
 OPTIONS = 0xD355
 STORY_EVENTS = 0xD747  # one bit per event
+LAST_CENTER = 0xD719  # where a lost fight leads back to: home, or the city of the last Pokemon Center the agent used
 
 # One step ahead for every value of FACING: down, up, left and right
 AHEAD = {0: (0, 1), 4: (0, -1), 8: (-1, 0), 12: (1, 0)}
@@ -36,38 +37,54 @@ AHEAD = {0: (0, 1), 4: (0, -1), 8: (-1, 0), 12: (1, 0)}
 # The numbers of the maps on the way to the first badge
 PALLET_TOWN, VIRIDIAN_CITY, PEWTER_CITY, ROUTE_1, ROUTE_2 = 0, 1, 2, 12, 13
 HOME, BEDROOM, LABORATORY, SHOP, GYM = 37, 38, 40, 42, 54
+VIRIDIAN_CENTER, PEWTER_CENTER = 41, 58
 SOUTH_GATE, FOREST, NORTH_GATE = 50, 51, 47
 ROUTE_2_SOUTH = -ROUTE_2  # only the forest connects the two parts of Route 2, so here they are two maps
 
-# The checkpoints on that way: a map, the column and row to go to there, and a story event. A checkpoint is reached when
-# its event has happened or, if it has none, when the agent is on the map of the next checkpoint. Some rows are one step
-# outside of the map, because that is where the agent leaves it.
+
+def event(number):
+    return lambda memory: memory[STORY_EVENTS + number // 8] >> (number % 8) & 1
+
+
+def healed_in(city):
+    return lambda memory: memory[LAST_CENTER] == city
+
+
+# The checkpoints: a map, the column and row to go to there, and what has to happen. If that is None, the checkpoint is
+# reached when the agent is on the map of the next one. Some rows are one step outside of the map, because that is where
+# the agent leaves it.
 CHECKPOINTS = (
     (BEDROOM, 7, 1, None),  # the stairs
     (HOME, 3, 8, None),  # the door
-    (PALLET_TOWN, 10, -1, 0x20),  # Professor Oak comes and takes the agent to his laboratory
-    (LABORATORY, 7, 3, 0x22),  # the first Pokemon
+    (PALLET_TOWN, 10, -1, event(0x20)),  # Professor Oak comes and takes the agent to his laboratory
+    (LABORATORY, 7, 3, event(0x22)),  # the first Pokemon
     (LABORATORY, 5, 12, None),
     (PALLET_TOWN, 10, -1, None),
     (ROUTE_1, 10, -1, None),
     (VIRIDIAN_CITY, 29, 19, None),
-    (SHOP, 2, 5, 0x39),  # a parcel for Professor Oak
+    (SHOP, 2, 5, event(0x39)),  # a parcel for Professor Oak
     (SHOP, 3, 8, None),
     (VIRIDIAN_CITY, 20, 36, None),
     (ROUTE_1, 10, 36, None),
     (PALLET_TOWN, 12, 11, None),
-    (LABORATORY, 5, 2, 0x25),  # he takes the parcel and hands over a Pokedex, and that opens the way north
+    (LABORATORY, 5, 2, event(0x25)),  # he takes the parcel and hands over a Pokedex, and that opens the way north
     (LABORATORY, 5, 12, None),
     (PALLET_TOWN, 10, -1, None),
     (ROUTE_1, 10, -1, None),
+    (VIRIDIAN_CITY, 23, 25, None),
+    (VIRIDIAN_CENTER, 3, 2, healed_in(VIRIDIAN_CITY)),  # the nurse
+    (VIRIDIAN_CENTER, 3, 8, None),
     (VIRIDIAN_CITY, 18, -1, None),
     (ROUTE_2_SOUTH, 3, 43, None),
     (SOUTH_GATE, 5, -1, None),
     (FOREST, 1, -1, None),
     (NORTH_GATE, 5, -1, None),
     (ROUTE_2, 8, -1, None),
+    (PEWTER_CITY, 13, 25, None),
+    (PEWTER_CENTER, 3, 2, healed_in(PEWTER_CITY)),
+    (PEWTER_CENTER, 3, 8, None),
     (PEWTER_CITY, 16, 17, None),
-    (GYM, 4, 1, 0x77),  # Brock is beaten
+    (GYM, 4, 1, event(0x77)),  # Brock is beaten
 )
 
 PATIENCE = 800  # in training, a try ends when the agent has not got any further for so many steps
@@ -193,10 +210,10 @@ class PokemonRed(gym.Env):
     def _reached_next(self):
         if self.reached == len(CHECKPOINTS):
             return False
-        event = CHECKPOINTS[self.reached][-1]
-        if event is None:
+        has_happened = CHECKPOINTS[self.reached][-1]
+        if has_happened is None:
             return self._map() == CHECKPOINTS[self.reached + 1][0]
-        return self.memory[STORY_EVENTS + event // 8] >> (event % 8) & 1
+        return has_happened(self.memory)
 
     def _points(self):
         """Keep track of how far the agent is, and return the points for what is new: 1 for a checkpoint, 0.1 for every

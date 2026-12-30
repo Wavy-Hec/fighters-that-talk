@@ -657,6 +657,8 @@ def error_of(program):
 
 
 CTRL_C = "threading.Timer({}, os.kill, (os.getpid(), signal.SIGINT)).start()"
+# The system can also hand it to another thread than the main one, here to the one of the timer.
+CTRL_C_ELSEWHERE = "threading.Timer(1, lambda: signal.pthread_kill(threading.get_ident(), signal.SIGINT)).start()"
 FREEZE = """
 import os, signal, threading
 import numpy as np
@@ -687,11 +689,26 @@ finally:
         ("game.patience = 2", "A Doom match froze"),
         (CTRL_C.format(1), "KeyboardInterrupt"),
         ("; ".join(CTRL_C.format(when) for when in (1, 1.2, 4)), "KeyboardInterrupt"),
+        (CTRL_C_ELSEWHERE, "KeyboardInterrupt"),
     ],
-    ids=["waited too long", "Ctrl+C", "Ctrl+C three times"],
+    ids=["waited too long", "Ctrl+C", "Ctrl+C three times", "Ctrl+C in another thread"],
 )
 def test_frozen_match(happens, says):
     assert says in error_of(FREEZE.replace("HAPPENS", happens))
+
+
+def test_ctrl_c_right_after_a_job_starts():
+    """The first player is already joining the match, but the game does not have the job in its hands yet."""
+    assert "KeyboardInterrupt" in error_of("""
+from concurrent.futures import ThreadPoolExecutor
+from games.team_doom import TeamDoom
+submit = ThreadPoolExecutor.submit
+def interrupted(*job):
+    submit(*job)
+    raise KeyboardInterrupt
+ThreadPoolExecutor.submit = interrupted
+TeamDoom(matches=1)
+""")
 
 
 def test_ctrl_c_while_starting():

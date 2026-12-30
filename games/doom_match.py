@@ -9,8 +9,10 @@ import socket
 import subprocess
 import sys
 import tempfile
-from concurrent.futures import ThreadPoolExecutor, wait
-from contextlib import contextmanager
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager, suppress
 from pathlib import Path
 
 import cv2
@@ -101,12 +103,13 @@ class DoomMatches(TeamGame):
         self.length = int(seconds * 35 / TICS)  # in steps
         self.smooth = smooth
         self.first_seed = np.random.randint(2**30)  # so that fighters appear at other places every time
-        self.threads = ThreadPoolExecutor(len(self.fighters))
+        self.thread_name = f"doom-{id(self)}"
         self.folder = tempfile.TemporaryDirectory()
         self.log = Path(self.folder.name) / "doom.log"
         self.map = build_arena(arena, Path(self.folder.name) / "arena.wad")
         for attempt in range(3):
             self.ports = free_ports(matches)
+            self.threads = ThreadPoolExecutor(len(self.fighters), self.thread_name)
             try:
                 with redirect_terminal(self.log):
                     self.programs = self._everyone(self._join)
@@ -146,26 +149,38 @@ class DoomMatches(TeamGame):
 
     def _everyone(self, job):
         """Do a job for all fighters at once, because the programs of a match wait for each other."""
-        self.jobs = []
         try:
-            for f in self.fighters:
-                self.jobs.append(self.threads.submit(job, f))
-            return [future.result(timeout=self.patience) for future in self.jobs]
+            jobs = [self.threads.submit(job, f) for f in self.fighters]
+            return [self._answer(future) for future in jobs]
         except KeyboardInterrupt:
-            self._stop_jobs()
+            self._stop_threads()
             raise
         except (TimeoutError, vzd.ViZDoomUnexpectedExitException, vzd.ViZDoomErrorException) as problem:
-            self._stop_jobs()
+            self._stop_threads()
             last_lines = "\n".join(self.log.read_text(errors="replace").splitlines()[-3:])
             advice = "Type the same command again. A training carries on from its last save."
             raise RuntimeError(f"A Doom match froze or crashed. {problem}\n{last_lines}\n{advice}") from problem
 
-    def _stop_jobs(self):
-        """Wait until every job has ended. If that takes more than half a second, kill the Doom programs on our ports,
-        because asking a frozen one to close would freeze this program too."""
-        while wait(self.jobs, timeout=0.5).not_done:
-            for port in self.ports:
-                subprocess.run(["pkill", "-KILL", "-f", f"vizdoom.*-port {port}( |$)"])
+    def _answer(self, future):
+        """Wait for a job, but wake up every second. The system can hand Ctrl+C to one of the other threads, and Python
+        only notices it once this one is awake."""
+        for _ in range(self.patience - 1):
+            with suppress(TimeoutError):
+                return future.result(timeout=1)
+        return future.result(timeout=1)
+
+    def _stop_threads(self):
+        """Wait until all threads have ended, also one that was just starting when Ctrl+C came. If that takes more than
+        half a second, kill the Doom programs on our ports, because asking a frozen one to close would freeze this
+        program too."""
+        self.threads.shutdown(wait=False, cancel_futures=True)
+        last_time = time.time()
+        while any(thread.name.startswith(self.thread_name) for thread in threading.enumerate()):
+            time.sleep(0.01)
+            if time.time() > last_time + 0.5:
+                last_time = time.time()
+                for port in self.ports:
+                    subprocess.run(["pkill", "-KILL", "-f", f"vizdoom.*-port {port}( |$)"])
 
     def reset(self):
         self._check_kills()
@@ -278,8 +293,7 @@ class DoomMatches(TeamGame):
         return picture
 
     def close(self):
-        self._stop_jobs()  # after Ctrl+C a step can still be going on, and closing Doom then would crash Python
-        self.threads.shutdown()
+        self._stop_threads()  # after Ctrl+C a step can still be going on, and closing Doom then would crash Python
         for doom in self.programs:
             doom.close()
         self.folder.cleanup()

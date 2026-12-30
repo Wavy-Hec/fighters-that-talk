@@ -438,18 +438,22 @@ def test_pokemon_practises_what_is_hard(tmp_path, monkeypatch):
 
 @needs_pokemon
 def test_pokemon_tries_in_training(tmp_path, monkeypatch):
-    """In training, a try goes on for as long as it reaches new checkpoints. Everywhere else, it has a fixed length."""
+    """In training, a try goes on for as long as the agent gets further. Everywhere else, it has a fixed length."""
     monkeypatch.setattr(pokemon, "PATIENCE", 5)
     monkeypatch.setattr(pokemon, "FULL_TRY", 6)
     monkeypatch.setattr(PokemonRed, "_pick_save", lambda self: None)  # always a new game
-    for saves, checkpoint_at, last in ((tmp_path, None, 5), (tmp_path, 3, 3 + 5), (None, None, 6), (None, 3, 6)):
+    nothing, closer, checkpoint = "bbbbbbbb", "bbrbbbbb", "bb!bbbbb"
+    for saves, moves, last in (
+        (tmp_path, nothing, 5), (tmp_path, closer, 8), (tmp_path, checkpoint, 8), (None, nothing, 6), (None, closer, 6)
+    ):
         game = pokemon.make(saves)
         for _ in range(2):
             game.reset()
-            for step in range(1, last + 1):
-                if step == checkpoint_at:
+            for step, move in enumerate(moves[:last], start=1):
+                if move == "!":
                     game.unwrapped.memory[pokemon.MAP] = pokemon.HOME
-                _, _, died, out_of_time, _ = game.step(game.unwrapped.BUTTONS.index("b"))
+                button = "right" if move == "r" else "b"
+                _, _, died, out_of_time, _ = game.step(game.unwrapped.BUTTONS.index(button))
                 assert (died, out_of_time) == (False, step == last), "running out of time is not death"
         game.close()
 

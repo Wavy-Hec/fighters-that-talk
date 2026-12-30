@@ -1,7 +1,7 @@
 """Train an agent on any game.
 
     python train.py doom-basic
-    python train.py pokemon --steps 3_000_000 --copies 48  # needs about 10 GB of memory
+    python train.py pokemon --steps 4_000_000 --copies 48  # needs about 10 GB of memory
 
 The agent is saved every 50,000 steps. You can stop with Ctrl+C at any time, and the same command carries on.
 """

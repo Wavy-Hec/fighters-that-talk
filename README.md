@@ -193,7 +193,15 @@ All scripts use your own agent once there is one, and `--runs agents` gives the 
 
 ### Pokémon Red
 
-In [`pokemon`](docs/rules.md#pokémon-red), the goal is the first gym badge. A marker in the agent's picture shows where to go, but the clips leave it out. These are new games at four stages of the same training, at 20x speed. The checkpoints are averages over at least 8 whole games.
+In [`pokemon`](docs/rules.md#pokémon-red), the goal is the first gym badge. A marker in the agent's picture shows where to go, but the clips leave it out.
+
+<p align="center">
+<img src="gifs/pokemon.gif" width="320" alt="With 2 of 35 health left, the agent's Squirtle beats Brock's Onix, and the agent gets the badge"><br>
+<b>4,000,000 steps</b><br>
+<sub>wins the badge in 27 of 48 games, mostly with Squirtle<br>this is the end of one, at 10x speed</sub>
+</p>
+
+These are new games at earlier stages of the same training, at 20x speed. The checkpoints are averages over at least 8 whole games.
 
 <table align="center">
 <tr valign="top">
@@ -215,14 +223,14 @@ In [`pokemon`](docs/rules.md#pokémon-red), the goal is the first gym badge. A m
 <sub>13 of 25 checkpoints<br>fetches Professor Oak's parcel</sub>
 </td>
 <td align="center" width="50%">
-<img src="gifs/pokemon.gif" width="320" alt="The agent brings Professor Oak the parcel, walks north and beats a trainer in Viridian Forest"><br>
+<img src="gifs/pokemon-1000000.gif" width="320" alt="The agent brings Professor Oak the parcel, walks north and beats a trainer in Viridian Forest"><br>
 <b>1,000,000 steps</b><br>
 <sub>20 of 25 checkpoints<br>gets to Viridian Forest</sub>
 </td>
 </tr>
 </table>
 
-The game is not included. To train or watch `pokemon`, save your own copy (USA/Europe) as `roms/PokemonRed.gb`. The agent in these clips trained with `--copies 48` instead of 8, which needs about 10 GB of memory.
+The game is not included. To train or watch `pokemon`, save your own copy (USA/Europe) as `roms/PokemonRed.gb`. This agent trained with `--steps 4_000_000 --copies 48`, which takes about 4 hours on four cores and needs 10 GB of memory.
 
 ### Atari
 

@@ -70,7 +70,7 @@ CHECKPOINTS = (
     (GYM, 4, 1, 0x77),  # Brock is beaten
 )
 
-PATIENCE = 800  # in training, a try ends when it has not reached a new checkpoint for so many steps
+PATIENCE = 800  # in training, a try ends when the agent has not got any further for so many steps
 FULL_TRY = 8192  # everywhere else, it ends after so many steps, which is 55 minutes in the game
 
 
@@ -246,23 +246,22 @@ class PokemonRed(gym.Env):
         self._remember_way_out()
         self.health = 0  # of the other Pokemon in a fight, from 0 to 1
         self.closest = None  # the shortest distance to the next checkpoint so far
-        self.waiting = 0  # steps since the last checkpoint
+        self.waiting = 0  # steps since it last reached a checkpoint or got closer to the next one
         self._points()  # nothing yet, but from here on, every step closer counts
         return self._picture(), {}
 
     def step(self, button):
-        old_map, old_reached = self.memory[MAP], self.reached
+        old_map, old_reached, old_closest = self.memory[MAP], self.reached, self.closest
         self._press(self.BUTTONS[button])
         if self.memory[MAP] != old_map:
             self.game.tick(60, render=True)  # a second, until the new map is there
         self._remember_way_out()
         points = self._points()
         badge = self.reached == len(CHECKPOINTS)
-        self.waiting += 1
-        if self.reached > old_reached:
-            self.waiting = 0
-            if self.saves and not badge:
-                self._save()
+        got_further = self.reached > old_reached or self.closest != old_closest
+        self.waiting = 0 if got_further else self.waiting + 1
+        if self.saves and self.reached > old_reached and not badge:
+            self._save()
         out_of_time = self.saves is not None and self.waiting == PATIENCE
         return self._picture(), points, badge, out_of_time, {}
 

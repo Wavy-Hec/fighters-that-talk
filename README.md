@@ -258,7 +258,7 @@ python train.py pokemon --steps 2_000_000 --copies 48 --learning-rate 0.0001
 <td align="center" width="50%">
 <img src="gifs/space-invaders.gif" width="240" alt="A cannon shoots at rows of invaders"><br>
 <a href="docs/rules.md#atari"><b>space-invaders</b></a><br>
-<sub>1,000,000 steps</sub>
+<sub>4,500,000 steps</sub>
 </td>
 <td align="center" width="50%">
 <img src="gifs/breakout.gif" width="240" alt="A paddle bounces a ball into rows of coloured bricks"><br>

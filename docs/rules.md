@@ -34,6 +34,7 @@ What the agents see, what they can press, what earns them points and how they le
 - Picture: the last two frames laid over each other, because some things are only drawn every other frame.
 - A game starts after a random wait of up to half a second. At the start of every life, the code presses fire, which serves the ball in Breakout. Then it presses right, or up in Boxing, Donkey Kong and Mario Bros. Ms. Pac-Man and Frogger have no fire button, and Kung-Fu Master only has it together with a direction, so there it presses nothing.
 - A button never sticks. In many papers it does 25% of the time, so don't compare these scores with published ones.
+- Learning rate: `space-invaders` trained its last 1,500,000 steps with `--learning-rate 0.0001`. That took it from about 340 points to 570.
 
 ## Solo Doom
 

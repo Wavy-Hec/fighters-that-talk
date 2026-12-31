@@ -13,7 +13,7 @@ This is how many points they get per try, compared with random buttons. Both are
 | `doom-deathmatch` | 10.1 | 2.9 |
 | `pong` | 18.7 | -20 |
 | `boxing` | 82 | -0.8 |
-| `space-invaders` | 295 | 168 |
+| `space-invaders` | 567 | 138 |
 | `breakout` | 43 | 1.1 |
 | `ms-pacman` | 1,406 | 237 |
 | `kung-fu-master` | 25,898 | 488 |

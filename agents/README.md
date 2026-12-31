@@ -16,7 +16,7 @@ This is how many points they get per try, compared with random buttons. Both are
 | `space-invaders` | 295 | 168 |
 | `breakout` | 43 | 1.1 |
 | `ms-pacman` | 1,406 | 237 |
-| `kung-fu-master` | 15,528 | 488 |
+| `kung-fu-master` | 25,898 | 488 |
 | `donkey-kong` | 3,553 | 106 |
 | `mario-bros` | 600 | 500 |
 | `frogger` | 42 | 8.4 |

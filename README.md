@@ -275,7 +275,7 @@ python train.py pokemon --steps 2_000_000 --copies 48 --learning-rate 0.0001
 <td align="center" width="50%">
 <img src="gifs/kung-fu-master.gif" width="240" alt="A fighter in white knocks down one attacker after another"><br>
 <a href="docs/rules.md#atari"><b>kung-fu-master</b></a><br>
-<sub>1,000,000 steps</sub>
+<sub>3,000,000 steps</sub>
 </td>
 </tr>
 <tr valign="top">

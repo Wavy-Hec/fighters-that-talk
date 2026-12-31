@@ -119,9 +119,9 @@ python play.py boxing-1v1
 <table align="center">
 <tr valign="top">
 <td align="center" width="50%">
-<img src="gifs/boxing-1v1.gif" width="240" alt="A white and a black boxer, seen from above"><br>
+<img src="gifs/boxing-1v1.gif" width="240" alt="Two boxers from above: black has white at the ropes, then white drives him across the ring and catches up"><br>
 <a href="docs/rules.md#one-against-one"><b>boxing-1v1</b></a><br>
-<sub>1,000,000 steps<br>you are the black boxer</sub>
+<sub>3,000,000 steps<br>you are the black boxer</sub>
 </td>
 <td align="center" width="50%">
 <img src="gifs/surround-1v1.gif" width="240" alt="Two snakes fill a blue field with their trails"><br>

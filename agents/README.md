@@ -24,7 +24,7 @@ This is how many points they get per try, compared with random buttons. Both are
 
 How long they trained is below the clips on the [front page](../README.md#the-other-games).
 
-In the 1v1 and 2v2 games, they win nearly all matches against random buttons, but only about 9 of 10 in `boxing-1v1`, `pong-2v2` and `doom-crew`. They trained for 1,000,000 steps, and the one for Surround for 2,000,000.
+In the 1v1 and 2v2 games, they win nearly all matches against random buttons, but only about 9 of 10 in `pong-2v2` and `doom-crew`. They trained for 1,000,000 steps, except for the ones in `surround-1v1` with 2,000,000 and `boxing-1v1` with 3,000,000.
 
 [`versus.py`](../docs/rules.md#testing-an-agent) measures this, 8 tries or matches at a time, and compares your own agent with the one here.
 

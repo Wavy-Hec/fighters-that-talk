@@ -20,7 +20,7 @@ This is how many points they get per try, compared with random buttons. Both are
 | `donkey-kong` | 3,553 | 106 |
 | `mario-bros` | 600 | 500 |
 | `frogger` | 42 | 8.4 |
-| `pokemon` | 115 | 8.5 |
+| `pokemon` | 318 | 8.0 |
 
 How long they trained is below the clips on the [front page](../README.md#the-other-games).
 

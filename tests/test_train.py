@@ -73,13 +73,14 @@ def test_every_script(game, tmp_path):
 
 
 def test_the_same_command_carries_on(tmp_path):
-    def training(steps):
-        return run("train.py", "pong", "--steps", steps, "--copies", 2, "--runs", tmp_path)
+    def training(steps, *options):
+        return run("train.py", "pong", "--steps", steps, "--copies", 2, "--runs", tmp_path, *options)
 
     saved = tmp_path / "pong" / "agent.zip"
     assert "carries on" not in training(512)
-    assert "It carries on from 512 steps." in training(1024)
-    assert PPO.load(saved).num_timesteps == 1024
+    assert PPO.load(saved).learning_rate == 0.00025
+    assert "It carries on from 512 steps." in training(1024, "--learning-rate", 0.0001)
+    assert PPO.load(saved).num_timesteps == 1024 and PPO.load(saved).learning_rate == 0.0001
     scale = pickle.loads((tmp_path / "pong" / "scale.pkl").read_bytes())
     assert scale.ret_rms.count > 1000, "the scale only remembers the second run"
     before = saved.read_bytes()

@@ -193,44 +193,51 @@ All scripts use your own agent once there is one, and `--runs agents` gives the 
 
 ### Pokémon Red
 
-In [`pokemon`](docs/rules.md#pokémon-red), the goal is the first gym badge. A marker in the agent's picture shows where to go, but the clips leave it out.
+In [`pokemon`](docs/rules.md#pokémon-red), the goal is the second gym badge. A marker in the agent's picture shows the way three steps ahead, but the clips leave it out. The agent had to learn to follow it, to talk to people and to fight.
 
 <p align="center">
-<img src="gifs/pokemon.gif" width="320" alt="The agent heals its Squirtle, reads the sign of the gym, beats Brock's Geodude and Onix and gets the badge"><br>
-<b>2,550,000 steps</b><br>
-<sub>wins the badge in 29 of 32 games<br>this is the end of one, at 10x speed</sub>
+<img src="gifs/pokemon.gif" width="320" alt="The agent loses against Misty, walks back from the Pokémon Center, and this time its Squirtle beats her Staryu and Starmie"><br>
+<b>2,000,000 steps</b><br>
+<sub>wins both badges in 31 of 32 games<br>this is the end of one, at 10x speed</sub>
 </p>
 
-These are new games at earlier stages of the same training, at 20x speed. The checkpoints are averages over at least 8 whole games.
+These clips show earlier parts of the story, played at earlier stages of the same training, also at 10x speed. The checkpoints are averages over at least 8 whole games.
 
 <table align="center">
 <tr valign="top">
 <td align="center" width="50%">
-<img src="gifs/pokemon-0.gif" width="320" alt="The agent finds its way out of the house and wanders around Pallet Town"><br>
+<img src="gifs/pokemon-0.gif" width="320" alt="The agent reads the bookshelf in its house, steps outside for a moment and goes back in"><br>
 <b>before training</b><br>
-<sub>4 of 31 checkpoints<br>random buttons</sub>
+<sub>3 of 49 checkpoints<br>random buttons</sub>
 </td>
 <td align="center" width="50%">
-<img src="gifs/pokemon-150000.gif" width="320" alt="The agent picks Charmander, fights its rival's Squirtle and wanders around Pallet Town"><br>
+<img src="gifs/pokemon-150000.gif" width="320" alt="The agent picks Squirtle, beats its rival's Bulbasaur and walks out of town"><br>
 <b>150,000 steps</b><br>
-<sub>6 of 31 checkpoints<br>fights its rival</sub>
+<sub>12 of 49 checkpoints<br>here it beats its rival</sub>
 </td>
 </tr>
 <tr valign="top">
 <td align="center" width="50%">
-<img src="gifs/pokemon-600000.gif" width="320" alt="The agent beats its rival and wild Pokémon, fetches a parcel in Viridian City and walks back"><br>
+<img src="gifs/pokemon-600000.gif" width="320" alt="The agent walks into the gym, and its Squirtle beats Brock's Geodude and Onix"><br>
 <b>600,000 steps</b><br>
-<sub>12 of 31 checkpoints<br>fetches Professor Oak's parcel</sub>
+<sub>39 of 49 checkpoints<br>here it wins the first badge</sub>
 </td>
 <td align="center" width="50%">
-<img src="gifs/pokemon-1000000.gif" width="320" alt="The agent brings Professor Oak the parcel, heals in a Pokémon Center and walks north"><br>
+<img src="gifs/pokemon-1000000.gif" width="320" alt="In Mt. Moon, the agent beats two trainers with hardly any health left and takes a fossil"><br>
 <b>1,000,000 steps</b><br>
-<sub>23 of 31 checkpoints<br>heals and walks to Viridian Forest</sub>
+<sub>49 of 49 checkpoints<br>here it wins a fossil</sub>
 </td>
 </tr>
 </table>
 
-The game is not included. To train or watch `pokemon`, save your own copy (USA/Europe) as `roms/PokemonRed.gb`. This agent trained with `--steps 2_550_000 --copies 48`, which takes about 2 hours on four cores and needs 10 GB of memory.
+After 1,000,000 steps, the agent needed about 2 hours of game time for both badges. After 2,000,000, it takes about an hour and a half.
+
+The game is not included. To train or watch `pokemon`, save your own copy (USA/Europe) as `roms/PokemonRed.gb`. This agent trained with the two commands below, which takes about 2 hours on four cores and needs 10 GB of memory. The second one carries on from the first, but the agent changes less in every round of learning.
+
+```bash
+python train.py pokemon --steps 150_000 --copies 48
+python train.py pokemon --steps 2_000_000 --copies 48 --learning-rate 0.0001
+```
 
 ### Atari
 

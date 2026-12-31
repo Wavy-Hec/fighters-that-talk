@@ -112,4 +112,13 @@ Each player in 2v2 Doom used to get points for what all four players did, and da
 
 [Boxing](rules.md#one-against-one) had the same problem. After 1,200,000 steps, the two boxers made only 3 points together in a whole match. With points only for the punches they land, it was 161 after 250,000 steps.
 
+In [Pokémon](rules.md#pokémon-red), three rules went wrong before the agent won the second badge. Each row is one training:
+
+| Rule | What the agent did |
+|---|---|
+| Only steps closer than ever before pay | It never learned the way back after a lost fight. After 5,000,000 steps, all of 12 whole games ended on the wrong road out of Pewter City. |
+| Wild Pokémon pay nothing | It ran away from 59 of 61. After 1,000,000 steps, 5 of 10 games ended in front of Brock, at level 6 or 7. |
+| A lost fight takes points away | As soon as its Pokémon had fainted, it stopped pressing A and B, so the fight never ended. After 1,000,000 steps, 8 of 10 games stopped like that. |
+| Steps back cost points, losing does not, and every beaten Pokémon pays | After 2,000,000 steps, it won both badges in 31 of 32 games. These are the [rules](rules.md#pokémon-red) now. |
+
 An [older version of this page](https://github.com/Wavy-Hec/fighters-that-talk/blob/c764782/docs/results.md) has more of the earlier tests.

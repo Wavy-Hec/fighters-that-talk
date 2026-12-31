@@ -1,7 +1,7 @@
 """Train an agent on any game.
 
     python train.py doom-basic
-    python train.py pokemon --steps 3_000_000 --copies 48  # needs about 10 GB of memory
+    python train.py pokemon --steps 5_000_000 --copies 48 --learning-rate 0.0001  # needs about 10 GB of memory
 
 The agent is saved every 50,000 steps. You can stop with Ctrl+C at any time, and the same command carries on.
 """
@@ -45,6 +45,9 @@ def main():
     parser.add_argument("--steps", type=int, default=1_000_000,
                         help="how many steps the agent has in the end, added up over all copies and players")
     parser.add_argument("--copies", type=int, default=8, help="how many copies of the game to play at once")
+    parser.add_argument("--learning-rate", type=float, default=0.00025,
+                        help="how much the agent changes in each round of learning, usually 0.00025. If it forgets "
+                             "what it could do before, try a smaller one, and give it again when you carry on")
     parser.add_argument("--runs", type=Path, default=Path("runs"), help="where agents are saved")
     args = parser.parse_args()
 
@@ -66,7 +69,7 @@ def main():
     # Pong pays 1 point and Doom 100, so points are divided by their usual size and limited to 10 times that.
     if done:
         games = VecNormalize.load(folder / "scale.pkl", games)
-        agent = PPO.load(file, env=games)
+        agent = PPO.load(file, env=games, learning_rate=args.learning_rate)
     else:
         games = VecNormalize(games, norm_obs=False, clip_reward=10)
         # The usual settings for learning from pictures.
@@ -76,7 +79,7 @@ def main():
             n_steps=128,  # of every player, before each round of learning
             batch_size=256,
             n_epochs=4,  # how often a round goes through these steps, one batch at a time
-            learning_rate=2.5e-4,
+            learning_rate=args.learning_rate,
             clip_range=0.1,  # in one round, a choice gets at most about 10% more or less likely
             gamma=0.99,  # a point counts 1% less for every step it is away
             ent_coef=0.01,  # a small bonus for trying different things
